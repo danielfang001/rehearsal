@@ -2,12 +2,6 @@ The order of items says nothing about priority.
 
 ## From me
 
-- Characters saved, viewed and edited from the main page. Their fields will grow over time, so the editor has to
-  handle many and changing fields.
-
-- Character memories: characters should build up memories naturally, and I should be able to see, edit and
-  prompt them.
-
 - Work more on character spec (mood...): current one is good enough but worth look more into
 
 - Characters that act like real people. Since generation is agentic, characters could work in a similar way
@@ -16,6 +10,8 @@ The order of items says nothing about priority.
   actions up when needed? Either way they should act like real people: actually walk to the table with the
   coffee machine, or go outside, find they forgot the lighter, and go back for it. For rehearsal we also want
   control over this, so we can set up those moments on purpose.
+  Goes together with level of detail (next item): how much of this runs depends on how far they are from you.
+  Design for both: docs/LIFE.md.
 
 - Level of detail: simulate near the player finely (every person, every line) and far away coarsely (schedules,
   summaries), and decide how to switch between the two as the player moves. This was the hard part in
