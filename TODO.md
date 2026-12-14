@@ -39,6 +39,12 @@ The order of items says nothing about priority.
 
 ## From Claude
 
+- Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on
+  top. Each object on the map needs a direction (up, right, down, left); Turn steps through them; the browser
+  (web/src/catalog.ts) and Python (picture.py) both rotate the drawing, and the drawing check compares the turned
+  versions too. The builder gets the same option. (From the builder's gap log: the toilet's tank pointed into
+  the room.)
+
 - Builder as one long session: resume the same `claude -p` session (`--resume`) instead of starting fresh each
   message.
 
