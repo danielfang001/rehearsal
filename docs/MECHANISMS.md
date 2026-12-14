@@ -9,10 +9,13 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
   scene; your words reach them and not the others. Section 5.
 - **Clip:** what one scene does in one round, written by one model call. Section 6.
 - **Turn:** your action plus the rounds of scenes until a pause rule hands control back. Section 7.
-- **Right now:** what's true about a person or an object at this moment and can change any minute. For a person:
-  where they are, what they're doing, what's in their hands, what they're up to on their own (the "Right now"
-  part of the person panel). For an object: a few free words, "half-eaten", "gone cold" (docs/OBJECTS.md).
-  Different from who they are (their character file) and how they feel (mood: thoughts and opinions).
+- **Status** (a person): where they are, what they're doing, what's in their hands, what they're up to on their
+  own. It changes any minute. The "Status" part of the person panel. Different from who they are (their character
+  file) and how they feel (mood: thoughts and opinions).
+- **State** (an object): one of the states its kind lists, which the game acts on: a dishwasher "running" hums
+  and finishes by itself; a door "closed" blocks sight.
+- **Condition** (an object): a few free words the model writes and the game only remembers and shows:
+  "half-eaten", "gone cold", "crumpled" (docs/OBJECTS.md).
 - **Errand / routine / set-up:** something someone does on their own / an errand with a when / a routine at an
   exact time, set up on purpose. Section 15.
 

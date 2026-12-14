@@ -543,7 +543,7 @@ function npcPanel(w: World, c: Character) {
   const where = c.status === "left" ? `<span class="neg">left</span>` : `in the ${esc(c.area)}${c.hears && w.turn > 0 ? ` · ${HEARD[c.hears] ?? c.hears}` : ""}`;
   return `
     <h3>${esc(c.name)} <span class="muted">${esc(c.role)}</span></h3>
-    <div class="label">Right now</div>
+    <div class="label">Status</div>
     <p class="muted">${where}</p>
     ${c.action || c.activity ? `<p class="muted"><i>${esc(c.action || c.activity)}</i></p>` : ""}
     ${c.holding?.length ? `<p class="muted">Holding ${esc(c.holding.join(" and "))}</p>` : ""}
