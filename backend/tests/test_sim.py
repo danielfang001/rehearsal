@@ -1308,3 +1308,6 @@ def test_you_can_hand_over_what_you_hold():
     engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="wave", steps=[step], feasible=True, why_not="")))
     said = [l for l in w.log[n:] if l.kind == "speech"]
     assert [l.text for l in said] == ["Thanks for dinner!"] and said[0].speaker == me.id and "sam" in said[0].witnesses
+    beat = next(b for c in w.clips for b in c.beats if b.says == "Thanks for dinner!")
+    clip = next(c for c in w.clips if beat in c.beats)
+    assert clip.start + beat.at == said[0].time  # the beat and its log line agree on when it was said
