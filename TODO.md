@@ -36,9 +36,6 @@ The order of items says nothing about priority.
 
 - Keep talking to the builder: treat a new scenario like a coding agent I build with and keep talking to.
 
-- Playthrough (dev): a written process for checking the game, so every person or agent changing the project
-  knows how to test their change the way Claude does (walk through the game, take screenshots).
-
 - Sound effects: not needed for now. Music only.
 
 ## From Claude
@@ -71,4 +68,3 @@ The order of items says nothing about priority.
 
 - My house draft: still has the filler areas "wall space" and "laundry", and Ben's breed is blank.
 
-- Commit this session's work (nothing is committed yet).
