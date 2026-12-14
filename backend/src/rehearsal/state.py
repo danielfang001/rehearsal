@@ -112,6 +112,7 @@ class Furniture(BaseModel):
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
+    since: list = []  # [state, game second] when it got into this state, for states that end by themselves
 
 
 class Area(BaseModel):

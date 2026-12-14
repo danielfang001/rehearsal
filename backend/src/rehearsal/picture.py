@@ -54,7 +54,7 @@ def png(w: World) -> bytes:
     def solid(tx, ty):
         return r.cell((tx, ty)).wall or any(o.kind in ("wall", "glass", "window") and o.x <= tx < o.x + o.w and o.y <= ty < o.y + o.h
                                             for o in r.furniture)
-    for f in r.furniture:
+    for f in sorted(r.furniture, key=lambda f: bool(f.kind in KINDS and KINDS[f.kind].on_top)):  # on top last
         if f.kind not in KINDS:
             continue
         k = KINDS[f.kind]

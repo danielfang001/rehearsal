@@ -151,7 +151,9 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
         ]
     if not (0 <= x < w.room.width and 0 <= y < w.room.height):
         return []
-    thing = next((f for f in w.room.furniture if f.x <= x < f.x + f.w and f.y <= y < f.y + f.h), None)
+    here = [f for f in w.room.furniture if f.x <= x < f.x + f.w and f.y <= y < f.y + f.h]
+    from rehearsal.catalog import KINDS
+    thing = next((f for f in here if KINDS.get(f.kind) and KINDS[f.kind].on_top), here[0] if here else None)  # the mug, not the table
     if thing:
         return _thing_menu(w, thing, x, y)
     if (x, y) in blocked(w.room):  # a bare wall

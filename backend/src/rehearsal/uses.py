@@ -202,6 +202,7 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     """One effect (not go, wait, door or cover: those are walks and time, done elsewhere)."""
     if e.state:
         f.state = e.state
+        f.since = [e.state, w.clock]  # a state that ends by itself counts from now
         done.append(f"{the(f)} is {e.state}")
     if e.hold:
         who.holding.append(e.hold)

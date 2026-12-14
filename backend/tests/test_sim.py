@@ -1084,7 +1084,8 @@ def test_the_workshop_makes_new_objects_and_floors():
     d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
     # mistakes come back as plain messages, and nothing is saved
     assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
-    assert d.run("show_entry", {"name": "toaster"})[0].endswith("yours: none yet")
+    out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
+    assert ok and out.endswith("Yours: none yet")
     bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
     msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
@@ -1220,3 +1221,64 @@ def test_the_builder_can_put_a_person_in_the_library_early(monkeypatch):
     assert library.get(pid) and next(x for x in b.draft.data["characters"] if x["id"] == "sam")["profile"] == pid
     assert c.post("/api/build/to_library", json={"id": "sam"}).json()["profile"] == pid
     assert c.post("/api/build/to_library", json={"id": "you"}).status_code == 404
+
+
+def test_a_state_can_end_by_itself():
+    """after: a running dishwasher is clean 60 game minutes later, by itself; whoever can see it notices."""
+    from rehearsal import catalog, engine, uses
+    from rehearsal.state import Furniture
+    catalog.add_entries({"dishwasher": {"size": [1, 1], "solid": True, "states": ["dirty", "running", "clean"],
+        "state_rules": {"running": {"after": {"minutes": 60, "to": "clean", "say": "The dishwasher beeps: it's done."}}},
+        "uses": [{"label": "Run {the}", "if_state": "dirty", "effects": [{"go": "here"}, {"state": "running"}]}]}})
+    w = server.load_scenario("roommates")
+    me = w.player()
+    f = Furniture(id="dw", kind="dishwasher", x=me.pos[0] + 2, y=me.pos[1], state="dirty")
+    w.room.furniture.append(f)
+    uses.run(w, me, "dw:Run {the}")
+    assert f.state == "running"
+    started = w.clock
+    w.clock += 30 * 60; engine.tick(w, 30 * 60)
+    assert f.state == "running"
+    w.clock += 45 * 60; engine.tick(w, 45 * 60)  # it ends inside this jump: logged at the minute it ended
+    assert f.state == "clean"
+    line = w.log[-1]
+    assert line.text.startswith("The dishwasher beeps") and line.time == started + 3600 and me.id in line.witnesses
+    with pytest.raises(ValueError):  # a state it moves to must be one of its states
+        catalog.Kind.model_validate({"states": ["a"], "state_rules": {"a": {"after": {"minutes": 5, "to": "b"}}}})
+
+
+def test_small_things_can_stand_on_a_table():
+    """on_top kinds share a surface's tile (a bowl on a desk); they move and go with it, are drawn and picked
+    on top, and can't stand on a sofa, half off a desk, or on another bowl."""
+    from rehearsal import actions, catalog, draft
+    from rehearsal.layout import ascii_map
+    catalog.add_entries({"fruit bowl": {"size": [1, 1], "on_top": True, "letter": "@",
+        "look": [{"ellipse": ["T/2", "T/2", 30, 20], "fill": "#ffffff"}],
+        "uses": [{"label": "Take a piece of fruit from {the}", "effects": [{"go": "here"}, {"hold": "an apple"}]}]}})
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    desk = next(f for f in d.room().furniture if f.kind == "desk")
+    sofa = next(f for f in d.room().furniture if f.kind == "sofa")
+    assert d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y], "id": "bowl"})[1]
+    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y]})[1]  # one bowl there already
+    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [sofa.x, sofa.y]})[1]  # a sofa isn't a surface
+    assert not d.run("place_furniture", {"kind": "desk", "tile": [desk.x, desk.y]})[1]  # nor does a desk go on a desk
+    with pytest.raises(ValueError):
+        catalog.Kind.model_validate({"on_top": True, "solid": True})
+    w, _ = d.world()
+    assert ascii_map(w.room).splitlines()[desk.y][desk.x] == "@"
+    assert actions.menu(w, desk.x, desk.y)[0].label == "Take a piece of fruit from the fruit bowl"
+    # move the desk somewhere free: the bowl goes with it; remove it: the bowl goes too
+    room = d.room()
+    for x in range(1, room.width - 3):
+        for y in range(1, room.height - 1):
+            if d.run("change_furniture", {"id": desk.id, "tile": [x, y]})[1]:
+                break
+        else:
+            continue
+        break
+    bowl = next(f for f in d.room().furniture if f.id == "bowl")
+    moved = next(f for f in d.room().furniture if f.id == desk.id)
+    assert (bowl.x, bowl.y) == (moved.x, moved.y) != (desk.x, desk.y)
+    d.run("change_furniture", {"id": desk.id, "remove": True})
+    assert not any(f.id == "bowl" for f in d.room().furniture)

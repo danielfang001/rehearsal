@@ -391,6 +391,12 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - The builder's map picture (see_map, `picture.png`) draws every object from its look in its current state, at
   24 pixels a tile, the same drawing as see_object and the drawing check. An edited built-in scenario is saved as
   `<name>_mine`, next to the original.
+- A state can end by itself: `state_rules.<state>.after` {minutes, to, say}. Checked whenever game time
+  passes (engine.timers), so it ends at the end of the jump it falls in, logged at the minute it was due;
+  people who can see the object or are within 6 tiles notice the `say` line.
+- Things on surfaces: a kind with `on_top` (small, never solid) can share a tile with one whose kind has
+  `surface` (desk, counter, shelf, bench). It's drawn and picked above the surface; moving or removing the
+  surface takes it along.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
 

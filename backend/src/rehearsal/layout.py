@@ -551,7 +551,8 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
     for t in blocked_tiles(room):
         grid[t[1]][t[0]] = "#"
     letters = LETTERS
-    for f in room.furniture:
+    from rehearsal.catalog import KINDS
+    for f in sorted(room.furniture, key=lambda f: bool(KINDS.get(f.kind) and KINDS[f.kind].on_top)):  # on top last
         if f.kind in ("wall",):
             continue
         ch = "+" if in_wall(f) else letters.get(f.kind, "?")

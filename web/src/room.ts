@@ -4,7 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject, hasStates, inWall, TILES, type Where } from "./catalog";
+import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -458,8 +458,10 @@ export class RoomScene extends Phaser.Scene {
     return !this.world.room.furniture.some((f) => inWall(f.kind) && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
+  /** The object on a tile; a mug on a table, not the table. */
   private thingAt([x, y]: Tile) {
-    return this.world?.room.furniture.find((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    const here = (this.world?.room.furniture ?? []).filter((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    return here.find((f) => KINDS[f.kind]?.on_top) ?? here[0];
   }
 
   private drawHover(tile: Tile) {
@@ -584,7 +586,7 @@ export class RoomScene extends Phaser.Scene {
 
   private drawFurniture(f: Furniture) {
     // how each kind looks is data: backend/catalog/base.json
-    const g = this.add.graphics().setDepth(1);
+    const g = this.add.graphics().setDepth(KINDS[f.kind]?.on_top ? 1.1 : 1); // a mug above its table
     drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
     this.things.set(f.id, { g, x: f.x, y: f.y, x0: f.x, y0: f.y, look: lookKey(f) });
   }
