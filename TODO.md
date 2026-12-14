@@ -11,7 +11,8 @@ The order of items says nothing about priority.
   coffee machine, or go outside, find they forgot the lighter, and go back for it. For rehearsal we also want
   control over this, so we can set up those moments on purpose.
   Goes together with level of detail (next item): how much of this runs depends on how far they are from you.
-  Design for both: docs/LIFE.md.
+  Design for both: docs/LIFE.md. First version built (errands, routines, needs, mood, set-ups, who gets a
+  call); next is playing with it to tune the idle minutes and see which interactions come out of it.
 
 - Level of detail: simulate near the player finely (every person, every line) and far away coarsely (schedules,
   summaries), and decide how to switch between the two as the player moves. This was the hard part in

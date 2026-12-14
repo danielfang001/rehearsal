@@ -176,7 +176,7 @@ person stays where they are, whatever the text says. If a line's action sounds l
   a step's words (then "Update the plan" plans them again, e.g. "…and bring Theo"), or change its line.
 - Your action is a clip on your own timeline row, with id `<turn>.you`. Each beat stores the exact tile you
   ended on, so a break-in can replay it.
-- **Stay silent** takes 15 seconds. **Wait** takes the minutes you choose.
+- **Stay silent** takes 15 seconds. **Wait 5 min** lets five minutes pass, so people get on with their routines.
 
 ## 9. Agreements and suggested moves
 

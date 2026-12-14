@@ -150,7 +150,7 @@ let refocus = false; // put the cursor back in the box afterwards only if you we
 
 function setBusy(on: boolean, label = "") {
   if (on) refocus = document.activeElement === $("input");
-  for (const id of ["say", "silent", "input", "modeBtn"]) $<HTMLInputElement>(id).disabled = on;
+  for (const id of ["say", "silent", "waitBtn", "input", "modeBtn"]) $<HTMLInputElement>(id).disabled = on;
   $("status").textContent = on ? label : "";
   scene.setThinking(on, state.world);
   if (!on && refocus) $("input").focus();
@@ -584,6 +584,7 @@ $("interrupt").onclick = interrupt;
 $("suggest").onclick = followSuggestion;
 $("editPlan").onclick = editLeftover;
 $("silent").onclick = () => act({}, "You stay silent…");
+$("waitBtn").onclick = () => act({ wait_minutes: 5 }, "Waiting…");
 $("modeBtn").onclick = () => { setMode(mode === "say" ? "do" : "say"); $("input").focus(); };
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submit();

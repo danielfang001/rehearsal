@@ -70,6 +70,27 @@ try {
   await wait(300);
   check(!(await visible("#pauseMenu")), "Esc closes it again");
 
+  // 4b. people get on with their lives: in the roommates scenario, waiting lets Sam and Jordan do their routines
+  await page.click("#menuBtn");
+  await page.click("#pzScenarios");
+  await until(() => !document.getElementById("start").hidden, 5000);
+  await page.click('[data-id="roommates"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => document.getElementById("start").hidden && document.querySelectorAll("#people .person").length > 0),
+    "roommates scenario starts");
+  for (let i = 0; i < 2; i++) {
+    const t = await text("#turn");
+    await page.click("#waitBtn");
+    await until((t) => document.getElementById("turn").textContent !== t && !document.getElementById("waitBtn").disabled, 20000, t);
+  }
+  await wait(6000); // let the walks and lines play
+  const errandLines = await page.evaluate(() => fetch("/api/state").then((r) => r.json())
+    .then((s) => s.world.log.filter((l) => l.errand).map((l) => l.text)));
+  check(errandLines.length > 0, `waiting, people do their routines (${errandLines.slice(0, 3).join(" / ")})`);
+  check((await text("#log")).includes("stirs the pasta") || (await text("#log")).includes("comes out of his room"),
+    "their routine steps show in the log");
+  await shot("routines");
+
   // 5. back to the scenario list, then the builder
   await page.click("#menuBtn");
   await page.click("#pzScenarios");
