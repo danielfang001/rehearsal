@@ -2,22 +2,14 @@
 // draft, redrawn after every change it makes. Your messages, its messages and its edits are listed in the
 // order they happened. When it asks something, the box answers it (or Skip lets it guess).
 
+import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from "./catalog";
 import { api, type BuildState, type Furniture, type Payload } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
 
-// what you can add from the palette, with its size on the map (matches DEFAULT_SIZE in layout.py)
-const PALETTE: [string, string, number, number][] = [
-  ["chair", "chair", 1, 1], ["desk", "desk", 2, 1], ["table", "table", 2, 2], ["sofa", "sofa", 3, 1], ["bed", "bed", 2, 3], ["pet bed", "pet bed", 1, 1],
-  ["counter", "counter", 4, 1], ["shelf", "shelf", 2, 1], ["tv", "TV", 3, 1], ["board", "whiteboard", 3, 1],
-  ["plant", "plant", 1, 1], ["bin", "bin", 1, 1], ["bench", "bench", 3, 1], ["tree", "tree", 1, 1],
-];
-// a colour chip per piece, like its colour on the map
-const SWATCH: Record<string, string> = {
-  chair: "#5b4636", desk: "#8a5a3b", table: "#7a5232", sofa: "#7a5c8f", bed: "#6c8ebf", "pet bed": "#8a5a4a",
-  counter: "#8f969e", shelf: "#6b4a2e", tv: "#30343c", board: "#f2f2f2", plant: "#4f9148", bin: "#55595f",
-  bench: "#7a5232", tree: "#3d7a3a",
-};
+// the palette comes from the catalog; a piece is placed by its name ("table" is a 2x2 desk), which the backend
+// turns into a kind
+const key = (p: PaletteItem) => p.name.toLowerCase();
 // face parts (match backend/src/rehearsal/looks.py)
 const FLOOR_NAMES = ["wood", "carpet", "tile", "concrete", "stone", "linoleum", "dark wood", "marble", "rug", "grass"];
 // creative mode: what a left-drag on the map does
@@ -85,7 +77,7 @@ export class Builder {
     scene.onEditDrop = (what, [x, y]) => {
       if (what.person) return this.edit("change_person", { id: what.person, start: `tile:${x},${y}` });
       const f = what.furniture!;
-      if (f.kind === "door") return this.redrawKeep(); // doors stay in their wall
+      if (inWall(f.kind)) return this.redrawKeep(); // doors stay in their wall
       this.edit("change_furniture", { id: f.id, tile: [x, y] });
     };
     scene.onEditPaint = (tiles, [sx, sy]) => {
@@ -107,8 +99,8 @@ export class Builder {
         this.scene.pick({});
         this.renderPalette();
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && this.pickedF && this.pickedF.kind !== "door") this.removePicked();
-      if ((e.key === "r" || e.key === "R") && this.pickedF && this.pickedF.kind !== "door") this.turnPicked();
+      if ((e.key === "Delete" || e.key === "Backspace") && this.pickedF && !inWall(this.pickedF.kind)) this.removePicked();
+      if ((e.key === "r" || e.key === "R") && this.pickedF && !inWall(this.pickedF.kind)) this.turnPicked();
     }, true); // capture: runs before the pause menu's Esc
     $<HTMLTextAreaElement>("bInput").onkeydown = (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); }
@@ -187,7 +179,7 @@ export class Builder {
   private renderPalette() {
     const on = this.scene.placing?.kind ?? "";
     const brush = this.scene.brush?.kind ?? "";
-    const hint = on ? `Click where the ${PALETTE.find((p) => p[0] === on)?.[1]} goes · Esc to cancel`
+    const hint = on ? `Click where the ${PALETTE.find((p) => key(p) === on)?.name} goes · Esc to cancel`
       : BRUSHES.find((x) => x[0] === brush)![2];
     $("bPalette").innerHTML = `<div class="row">`
       + `<div class="group"><span class="lbl">Build</span>`
@@ -198,11 +190,11 @@ export class Builder {
           `<button data-g="${side}" title="Add 4 tiles on the ${side} edge (shift-click removes 4)">+${arrow}</button>`).join("")
       + `</div><span class="hint">${esc(hint)}</span></div>`
       + `<div class="row"><div class="group furn"><span class="lbl">Furniture</span>`
-      + PALETTE.map(([k, name]) => `<button class="${on === k ? "on" : ""}" data-k="${k}"><i style="background:${SWATCH[k] ?? "#8a6a4a"}"></i>${name}</button>`).join("") + `</div></div>`;
+      + PALETTE.map((p) => `<button class="${on === key(p) ? "on" : ""}" data-k="${esc(key(p))}"><i style="background:${p.swatch}"></i>${esc(p.name)}</button>`).join("") + `</div></div>`;
     $("bPalette").querySelectorAll<HTMLButtonElement>("button[data-k]").forEach((b) => (b.onclick = () => {
       const k = b.dataset.k!;
-      const item = PALETTE.find((p) => p[0] === k)!;
-      this.scene.placing = on === k ? null : { kind: k, w: item[2], h: item[3] };
+      const item = PALETTE.find((p) => key(p) === k)!;
+      this.scene.placing = on === k ? null : { kind: k, w: item.size[0], h: item.size[1] };
       this.note = "";
       this.renderPalette();
     }));
@@ -254,7 +246,7 @@ export class Builder {
       return;
     }
     const name = f!.label || f!.kind;
-    if (f!.kind === "door") {
+    if (inWall(f!.kind)) {
       box.innerHTML = `<span class="name"><b>${esc(name)}</b> <span class="hint">· ${f!.state || "open"}</span></span>
         <button class="small" id="pDoor">${f!.state === "closed" ? "Open" : "Close"} it</button>`
         + `<button class="small" id="pDoorDel">Remove</button>`;
@@ -321,8 +313,18 @@ export class Builder {
     }
   }
 
+  private fetchingCatalog = false;
+
   private show(st: BuildState) {
     this.st = st;
+    if (st.catalog_version !== CATALOG_VERSION && !this.fetchingCatalog) {
+      // the builder made a new kind of object or floor: learn how it looks, then draw again, view kept
+      this.fetchingCatalog = true;
+      void loadCatalog().finally(() => (this.fetchingCatalog = false)).then(() => {
+        if (this.st?.world) this.scene.redraw(this.st.world, false);
+        this.renderPalette();
+      });
+    }
     $("bEmpty").hidden = !!st.world;
     if (!st.world && this.drawn !== -2) {
       this.scene.blank();

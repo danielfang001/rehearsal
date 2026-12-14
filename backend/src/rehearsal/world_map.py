@@ -11,9 +11,10 @@ from math import hypot
 
 from rehearsal.state import Room, World
 
-BLOCKING = {"desk", "counter", "board", "plant", "glass", "wall", "window", "tree", "bench", "bin", "car", "bed", "sofa", "tv", "shelf"}
+from rehearsal import catalog
+from rehearsal.catalog import BLOCKING, SEATS, SEE_THROUGH  # noqa: E402 (from the catalog: backend/catalog/base.json)
 
-SEATS = {"chair", "bench", "sofa"}  # you can't walk through a bench or sofa, but you can end a walk on it and sit
+# SEATS: you can't walk through a bench or sofa, but you can end a walk on it and sit
 
 Tile = tuple[int, int]
 
@@ -23,14 +24,12 @@ PARTIAL = 9
 
 
 def blocked(room: Room) -> set[Tile]:
-    """Wall tiles and blocking furniture; a door makes its wall tile walkable."""
+    """Wall tiles and blocking furniture; a door (anything in a wall) makes its wall tiles walkable."""
     out: set[Tile] = room.wall_tiles()
     for f in room.furniture:
         if f.kind in BLOCKING:
-            out |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
-        if f.kind == "door":  # doors are in walls; make them walkable
-            out.discard((f.x, f.y))
-    return out
+            out |= catalog.tiles(f)
+    return out - catalog.doorways(room)
 
 
 def seat_at(room: Room, t: Tile):
@@ -53,7 +52,7 @@ def path(room: Room, start: Tile, goal: Tile) -> list[Tile]:
     Goes around closed doors when it can; through them (as if opening them) when it can't."""
     if start == goal:
         return [start]
-    closed = {(f.x, f.y) for f in room.furniture if f.kind == "door" and f.state == "closed"} - {start, goal}
+    closed = {t for f in room.furniture if catalog.in_wall(f) and catalog.rule(f, "solid") for t in catalog.tiles(f)} - {start, goal}
     walls = blocked(room) - {goal}  # a seat can be where you end up
     return (_bfs(room, start, goal, walls | closed) if closed else []) or _bfs(room, start, goal, walls)
 
@@ -154,7 +153,7 @@ def free_seat(w: World, f, mover: str) -> Tile | None:
 
 def inside(room: Room, t: Tile) -> bool:
     """Under the roof. A doorway counts as inside only if every floor next to it is inside (a front door doesn't)."""
-    if any(f.kind == "door" and (f.x, f.y) == t for f in room.furniture):
+    if t in catalog.doorways(room):
         near = [n for n in ((t[0] + 1, t[1]), (t[0] - 1, t[1]), (t[0], t[1] + 1), (t[0], t[1] - 1)) if not room.cell(n).wall]
         return bool(near) and all(room.indoors(n) for n in near)
     return room.indoors(t)
@@ -162,7 +161,7 @@ def inside(room: Room, t: Tile) -> bool:
 
 def area_of(room: Room, t: Tile) -> str:
     """The first area that contains the tile (list small areas before big ones)."""
-    if any(f.kind == "door" and (f.x, f.y) == t for f in room.furniture):
+    if t in catalog.doorways(room):
         return "doorway"
     c = room.cell(t)
     if c.area and not c.wall:
@@ -178,9 +177,32 @@ def dist(a: Tile, b: Tile) -> float:
     return hypot(a[0] - b[0], a[1] - b[1])
 
 
+def carries(w: World, source: Tile, listener: Tile, reach: int) -> bool:
+    """Does a noise from `source` reach `listener`? Walls between them halve how far it carries."""
+    d = dist(source, listener)
+    if inside(w.room, source) != inside(w.room, listener) or not sees(w.room, source, listener):
+        d *= 2
+    return d <= reach
+
+
+def noises(w: World) -> list[tuple[Tile, str, int]]:
+    """Sounds going on now: objects whose state makes noise (a TV that's on). (where, sound, reach)"""
+    out = []
+    for f in w.room.furniture:
+        r = catalog.KINDS[f.kind].state_rules.get(catalog.state(f)) if f.kind in catalog.KINDS else None
+        if r and r.noise:
+            out.append(((f.x, f.y), r.noise, r.reach))
+    return out
+
+
 def hearing(w: World, speaker: Tile, listener: Tile) -> str:
-    """'clear', 'partial' (catches fragments) or 'none'."""
+    """'clear', 'partial' (catches fragments) or 'none'. A noise near the listener (the TV on, within half its
+    reach) makes talk carry less far."""
     d = dist(speaker, listener)
+    for at, _, reach in noises(w):
+        if dist(at, listener) <= reach / 2 and carries(w, at, listener, reach):
+            d += 4
+            break
     if inside(w.room, speaker) != inside(w.room, listener):
         return "none"  # walls: nobody outside hears what's said inside, and the other way round
     a, b = area_of(w.room, speaker), area_of(w.room, listener)
@@ -188,7 +210,7 @@ def hearing(w: World, speaker: Tile, listener: Tile) -> str:
         for area in w.room.areas:
             if area.door and (a == area.name or b == area.name):
                 door = next((f for f in w.room.furniture if f.id == area.door), None)
-                if door and door.state == "closed":
+                if door and catalog.rule(door, "blocks_sound"):
                     return "none"
                 d += 3  # through an open door
     if not sees(w.room, speaker, listener):
@@ -203,17 +225,16 @@ def hearing(w: World, speaker: Tile, listener: Tile) -> str:
 # ---------------------------------------------------------------- vision
 
 SIGHT = 14  # tiles
-SEE_THROUGH = {"glass", "window", "desk", "chair", "counter", "plant", "bench", "bin", "car", "board"}
 
 
 def _opaque(room: Room) -> set[Tile]:
     """Tiles that block sight: building walls and closed doors. Furniture is low or see-through."""
     out: set[Tile] = room.wall_tiles()
     for f in room.furniture:
-        tiles = {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
-        if f.kind == "door":
+        tiles = catalog.tiles(f)
+        if catalog.in_wall(f):
             out -= tiles
-            if f.state == "closed":
+            if not catalog.rule(f, "see_through"):
                 out |= tiles
         elif f.kind in SEE_THROUGH:
             out -= tiles

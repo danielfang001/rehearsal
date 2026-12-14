@@ -4,6 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
+import { drawObject, hasStates, inWall, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -18,6 +19,7 @@ const WALL = 0x4a453d; // warm dark stone
 const MARGIN = 60; // tiles of plain ground drawn past the edge of the map, so it doesn't end in a void
 
 interface Pawn {
+  id: string;
   root: Phaser.GameObjects.Container;
   moodBar: Phaser.GameObjects.Graphics;
   ring: Phaser.GameObjects.Graphics;
@@ -48,6 +50,12 @@ export class RoomScene extends Phaser.Scene {
   private bubbles = new Map<Pawn, Phaser.GameObjects.Container>();
   private newest: Phaser.GameObjects.Container | null = null;
   private doors = new Map<string, Phaser.GameObjects.Graphics>();
+  private things = new Map<string, { g: Phaser.GameObjects.Graphics; x: number; y: number; x0: number; y0: number; look: string }>();
+  private changed = new Map<string, Tile>(); // floor tiles changed this turn, not yet repainted
+  private followers = new Map<string, string[]>(); // person id -> objects they push this turn
+  private floorFix?: Phaser.GameObjects.Graphics;
+  private lastRoom?: World["room"];
+  private walksEnd = 0; // when the last walk now playing ends (scene time, ms)
   private hover?: Phaser.GameObjects.Graphics;
   private world?: World;
   private drawnScenario = "";
@@ -103,17 +111,67 @@ export class RoomScene extends Phaser.Scene {
       this.bubbles.clear();
       this.hover = this.add.graphics().setDepth(5);
       this.pickedBox = this.add.graphics().setDepth(6);
+      this.things.clear();
+      this.changed.clear();
       this.drawWorld(world);
       this.drawnScenario = world.scenario_id;
       if (!this.keepCamera) this.fitBuilding(world);
+    } else {
+      this.updateFloor(world);
     }
-    for (const f of world.room.furniture) if (f.kind === "door") this.drawDoor(f);
+    this.lastRoom = structuredClone(world.room);
+    for (const f of world.room.furniture) if (hasStates(f.kind)) this.drawStateful(f);
     this.playerId = world.characters.find((c) => c.is_player)?.id ?? "";
     // people who walk somewhere before one of this turn's lines stay put until that line plays
     const held = new Set(newLines.filter((l) => l.speaker && (l.walk?.length ?? 0) > 1).map((l) => l.speaker!));
     let longestWalk = 0;
+    this.updateThings(world); // before anyone walks: what they push follows them
     for (const c of world.characters) longestWalk = Math.max(longestWalk, this.placePawn(c, newLines.length > 0, held.has(c.id)));
     this.showLines(newLines, Math.min(longestWalk, 1500));
+  }
+
+  // ---------------------------------------------------------------- things that change during play
+
+  /** Floors that changed this turn (grass that got mowed): each is repainted when someone walks onto it,
+   * and the rest once everyone has arrived. */
+  private updateFloor(world: World) {
+    const prev = this.lastRoom;
+    if (!prev || !this.floorFix) return;
+    const before = { ...world, room: prev } as World;
+    for (let y = 0; y < world.room.height; y++)
+      for (let x = 0; x < world.room.width; x++)
+        if (this.floorColor(before, x, y) !== this.floorColor(world, x, y)) this.changed.set(`${x},${y}`, [x, y]);
+  }
+
+  private repaint(x: number, y: number) {
+    if (!this.changed.delete(`${x},${y}`) || !this.world || !this.floorFix) return;
+    this.floorFix.fillStyle(this.floorColor(this.world, x, y)).fillRect(x * TILE, y * TILE, TILE, TILE);
+    this.floorFix.lineStyle(1, 0x000000, 0.06).strokeRect(x * TILE, y * TILE, TILE, TILE);
+  }
+
+  /** Objects added, removed or moved this turn. One that ends right behind someone who walked was pushed or
+   * carried: it follows them step by step. */
+  private updateThings(world: World) {
+    const now = new Set(world.room.furniture.filter((f) => !hasStates(f.kind)).map((f) => f.id));
+    for (const [id, t] of this.things) if (!now.has(id)) { t.g.destroy(); this.things.delete(id); }
+    this.followers.clear();
+    for (const f of world.room.furniture) {
+      if (hasStates(f.kind)) continue;
+      const t = this.things.get(f.id);
+      if (!t || t.look !== lookKey(f)) { t?.g.destroy(); this.drawFurniture(f); continue; }
+      if (t.x === f.x && t.y === f.y) continue;
+      const pusher = world.characters.find((c) => c.path.length > 2 && c.path[c.path.length - 2][0] === f.x && c.path[c.path.length - 2][1] === f.y);
+      if (pusher) this.followers.set(pusher.id, [...(this.followers.get(pusher.id) ?? []), f.id]);
+      else this.moveThing(f.id, f.x, f.y, false);
+    }
+  }
+
+  private moveThing(id: string, x: number, y: number, animate: boolean) {
+    const t = this.things.get(id);
+    if (!t) return;
+    t.x = x;
+    t.y = y;
+    this.tweens.add({ targets: t.g, x: (x - t.x0) * TILE, y: (y - t.y0) * TILE, duration: animate ? STEP_MS : 0 });
   }
 
   /** Show nothing (the builder before there's a place). */
@@ -122,6 +180,8 @@ export class RoomScene extends Phaser.Scene {
     this.pawns.clear();
     this.doors.clear();
     this.bubbles.clear();
+    this.things.clear();
+    this.changed.clear();
     this.world = undefined;
     this.drawnScenario = "";
   }
@@ -334,7 +394,7 @@ export class RoomScene extends Phaser.Scene {
     }
     const f = this.thingAt(tile);
     if (!f) return;
-    if (f.kind === "door") return this.pick({ furniture: f }); // doors stay in their wall
+    if (inWall(f.kind)) return this.pick({ furniture: f }); // doors stay in their wall
     this.grab = { furniture: f, off: [tile[0] - f.x, tile[1] - f.y], at: [f.x, f.y], moved: false };
   }
 
@@ -389,7 +449,7 @@ export class RoomScene extends Phaser.Scene {
 
   private isWall([x, y]: Tile) {
     if (!this.world || !cellAt(this.world, x, y).wall) return false;
-    return !this.world.room.furniture.some((f) => f.kind === "door" && f.x === x && f.y === y);
+    return !this.world.room.furniture.some((f) => inWall(f.kind) && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
   private thingAt([x, y]: Tile) {
@@ -402,7 +462,7 @@ export class RoomScene extends Phaser.Scene {
     g.clear();
     if (!this.inLot(tile)) return;
     const f = this.thingAt(tile);
-    if (f && f.kind !== "door") {
+    if (f && !inWall(f.kind)) {
       // outline the whole object: right-click it for what you can do with it
       g.lineStyle(2, 0xd9b04f, 0.8).strokeRoundedRect(f.x * TILE + 1, f.y * TILE + 1, f.w * TILE - 2, f.h * TILE - 2, 6);
     } else {
@@ -443,6 +503,12 @@ export class RoomScene extends Phaser.Scene {
     const a = cell.area;
     const odd = (x + y) % 2 === 1;
     const set = cell.floor || world.room.areas.find((ar) => ar.name === a)?.floor;
+    const kind = set ? TILES[set] : undefined;
+    if (kind) {
+      // a floor named in the catalog: stripes (mowed grass) run along the rows
+      const c = Phaser.Display.Color.HexStringToColor(kind.stripe && y % 2 ? kind.stripe : kind.color);
+      return kind.stripe ? c.color : odd ? c.color : c.darken(3).color;
+    }
     if (set) {
       // the scenario's colour, with a faint checker so tiles stay readable
       const c = Phaser.Display.Color.HexStringToColor(set);
@@ -476,7 +542,8 @@ export class RoomScene extends Phaser.Scene {
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
     g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
-    for (const f of world.room.furniture) if (f.kind !== "door") this.drawFurniture(f);
+    this.floorFix = this.add.graphics().setDepth(0.5); // floors changed during play (mowed grass)
+    for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
     const labelled = new Set<string>();
     // area names, faint on the floor (not the lawn, which is everywhere)
     for (const a of world.room.areas) {
@@ -484,130 +551,36 @@ export class RoomScene extends Phaser.Scene {
       labelled.add(a.name);
       this.add.text((a.x + a.w / 2) * TILE, (a.y + a.h - 0.5) * TILE, a.name.toUpperCase(), {
         fontSize: "13px", color: a.name === "street" ? "#ffffff30" : "#00000030", fontFamily: "system-ui", fontStyle: "bold",
-      }).setOrigin(0.5).setResolution(TEXT_RES).setLetterSpacing(3);
+      }).setOrigin(0.5).setResolution(TEXT_RES).setLetterSpacing(3).setDepth(2);
     }
   }
 
-  private drawDoor(f: Furniture) {
+  /** Something whose look depends on its state (a door, open or closed): its own layer, drawn again on change. */
+  private drawStateful(f: Furniture) {
     let g = this.doors.get(f.id);
     if (!g) {
       g = this.add.graphics().setDepth(3);
       this.doors.set(f.id, g);
     }
     g.clear();
-    const x = f.x * TILE, y = f.y * TILE;
-    const bld = this.world!.room.building;
-    // a door in a wall that runs left-right is drawn flat; in a wall that runs up-down, upright
-    const solid = (tx: number, ty: number) =>
-      this.isWall([tx, ty]) || this.world!.room.furniture.some((o) => ["wall", "glass", "window"].includes(o.kind) && tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
-    const vertical = bld ? !(solid(f.x - 1, f.y) || solid(f.x + 1, f.y)) : true;
-    // the door tile itself belongs to no room: paint it like the floor on the inner side
-    g.fillStyle(this.floorColor(this.world!, vertical ? f.x - 1 : f.x, vertical ? f.y : f.y - 1)).fillRect(x, y, TILE, TILE);
-    g.fillStyle(0x6b4a2e);
-    if (f.state === "closed") {
-      if (vertical) g.fillRect(x + 18, y, 12, TILE);
-      else g.fillRect(x, y + 18, TILE, 12);
-      g.fillStyle(0xe8c547).fillCircle(x + TILE / 2 + 9, y + TILE / 2 + 14, 3);
-    } else if (vertical) {
-      g.fillRect(x + 4, y + 4, TILE - 12, 8); // swung open into the room
-    } else {
-      g.fillRect(x + 2, y + 4, 8, TILE - 12);
+    let at: Where = { state: f.state };
+    if (inWall(f.kind)) {
+      // a door in a wall that runs left-right is drawn flat; in a wall that runs up-down, upright
+      const bld = this.world!.room.building;
+      const solid = (tx: number, ty: number) =>
+        this.isWall([tx, ty]) || this.world!.room.furniture.some((o) => ["wall", "glass", "window"].includes(o.kind) && tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
+      const upright = f.w > f.h ? false : f.h > f.w ? true : bld ? !(solid(f.x - 1, f.y) || solid(f.x + 1, f.y)) : true;
+      // the doorway belongs to no room: paint it like the floor on the inner side
+      at = { ...at, wall: upright ? "upright" : "flat", floor: this.floorColor(this.world!, upright ? f.x - 1 : f.x, upright ? f.y : f.y - 1) };
     }
+    drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE, at);
   }
 
   private drawFurniture(f: Furniture) {
-    const g = this.add.graphics();
-    const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE;
-    switch (f.kind) {
-      case "desk":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 6, y + 8, w - 4, h - 4, 2);
-        g.fillStyle(0x8a5a3b).fillRoundedRect(x + 2, y + 2, w - 4, h - 4, 2);
-        g.lineStyle(2, 0x6b4129).strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, 2);
-        if (/desk$/.test(f.label) && f.label !== "an empty desk") { // someone's desk: monitor and mug
-          g.fillStyle(0x30343c).fillRect(x + w / 2 - 16, y + 8, 32, h - 18); // monitor
-          g.fillStyle(0xffffff).fillCircle(x + w - 14, y + h - 14, 5); // mug
-        }
-        break;
-      case "chair":
-        g.fillStyle(0x5b4636).fillRoundedRect(x + 10, y + 10, TILE - 20, TILE - 20, 2);
-        break;
-      case "counter":
-        g.fillStyle(0x8f969e).fillRect(x, y + 4, w, h - 8);
-        g.lineStyle(2, 0x6f767e).strokeRect(x, y + 4, w, h - 8);
-        if (f.label === "Coffee") g.fillStyle(0x2e2e2e).fillRect(x + 16, y + 10, 22, 24);
-        if (f.label === "Fridge") g.fillStyle(0xf4f6f8).fillRect(x + 6, y + 6, w - 12, h - 12);
-        break;
-      case "board":
-        g.fillStyle(0xffffff).fillRect(x + 12, y, w - 24, h);
-        g.lineStyle(3, 0x9aa1a8).strokeRect(x + 12, y, w - 24, h);
-        g.lineStyle(2, 0x3366cc, 0.6).lineBetween(x + 16, y + 30, x + w - 16, y + 60);
-        g.lineStyle(2, 0xcc3333, 0.6).lineBetween(x + 16, y + 90, x + w - 16, y + 100);
-        break;
-      case "window":
-        g.fillStyle(0xa9d6f5).fillRect(x, y + 14, w, h - 28);
-        g.lineStyle(2, 0xffffff, 0.7).lineBetween(x + 10, y + 20, x + 50, y + 20);
-        break;
-      case "glass":
-        g.fillStyle(0x9cc9e8, 0.45).fillRect(x, y, w, h);
-        g.lineStyle(2, 0xdff1ff, 0.8);
-        if (f.w >= f.h) g.lineBetween(x, y + h / 2, x + w, y + h / 2);
-        else g.lineBetween(x + w / 2, y, x + w / 2, y + h);
-        break;
-      case "wall":
-        g.fillStyle(WALL).fillRect(x, y, w, h);
-        break;
-      case "pet bed": // a round cushion with a raised rim
-        g.fillStyle(0x000000, 0.18).fillEllipse(x + w / 2 + 2, y + h / 2 + 4, w - 8, h - 10);
-        g.fillStyle(0x8a5a4a).fillEllipse(x + w / 2, y + h / 2, w - 8, h - 12);
-        g.fillStyle(0xc9a88a).fillEllipse(x + w / 2, y + h / 2 + 2, w - 20, h - 24);
-        break;
-      case "bed":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 6, y + 8, w - 6, h - 6, 2);
-        g.fillStyle(0xe8e4dc).fillRoundedRect(x + 3, y + 3, w - 6, h - 6, 2);
-        g.fillStyle(0x6c8ebf).fillRoundedRect(x + 3, y + h * 0.35, w - 6, h * 0.65 - 3, 2);
-        g.fillStyle(0xffffff).fillRoundedRect(x + 8, y + 8, w - 16, h * 0.22, 2);
-        break;
-      case "sofa":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 4, y + 10, w - 4, h - 8, 2);
-        g.fillStyle(0x7a5c8f).fillRoundedRect(x + 2, y + 6, w - 4, h - 10, 2);
-        g.fillStyle(0x8f6fa6).fillRoundedRect(x + 8, y + 16, w - 16, h - 24, 2);
-        break;
-      case "tv":
-        g.fillStyle(0x1b1d22).fillRect(x + 4, y + 6, w - 8, 12);
-        g.fillStyle(0x3a5a7a).fillRect(x + 8, y + 8, w - 16, 7);
-        break;
-      case "shelf":
-        g.fillStyle(0x6b4a2e).fillRect(x + 2, y + 2, w - 4, h - 4);
-        for (let i = 0; i < (w * h) / (TILE * TILE) * 4; i++)
-          g.fillStyle([0xa8503d, 0x5a7a9a, 0xc9a34a, 0x6a8a4a][i % 4]).fillRect(x + 6 + (i * 9) % (w - 14), y + 6 + Math.floor((i * 9) / (w - 14)) * 14, 6, 10);
-        break;
-      case "tree":
-        g.fillStyle(0x000000, 0.18).fillEllipse(x + 28, y + 40, 44, 14);
-        g.fillStyle(0x3d7a3a).fillCircle(x + 24, y + 22, 21);
-        g.fillStyle(0x4f9148).fillCircle(x + 18, y + 16, 11);
-        break;
-      case "bench":
-        g.fillStyle(0x000000, 0.18).fillRect(x + 4, y + 18, w - 4, 20);
-        g.fillStyle(0x7a5232).fillRect(x + 2, y + 12, w - 4, 22);
-        g.lineStyle(2, 0x5a3a22);
-        for (let i = 1; i < 3; i++) g.lineBetween(x + 2, y + 12 + i * 7, x + w - 2, y + 12 + i * 7);
-        break;
-      case "bin":
-        g.fillStyle(0x55595f).fillCircle(x + 24, y + 26, 12);
-        g.fillStyle(0x2f3236).fillCircle(x + 24, y + 26, 7);
-        break;
-      case "car":
-        g.fillStyle(0x000000, 0.2).fillRoundedRect(x + 6, y + 10, w - 8, h - 10, 2);
-        g.fillStyle(0xb8423b).fillRoundedRect(x + 2, y + 6, w - 8, h - 12, 2);
-        g.fillStyle(0x9cc9e8).fillRect(x + w * 0.55, y + 10, 18, h - 20);
-        g.fillStyle(0x9cc9e8).fillRect(x + w * 0.22, y + 10, 14, h - 20);
-        break;
-      case "plant":
-        g.fillStyle(0x8b5a2b).fillRect(x + 14, y + 28, 20, 16);
-        g.fillStyle(0x3f8f4a).fillCircle(x + 24, y + 22, 14);
-        g.fillStyle(0x55a95f).fillCircle(x + 18, y + 18, 8);
-        break;
-    }
+    // how each kind looks is data: backend/catalog/base.json
+    const g = this.add.graphics().setDepth(1);
+    drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
+    this.things.set(f.id, { g, x: f.x, y: f.y, x0: f.x, y0: f.y, look: lookKey(f) });
   }
 
   // ---------------------------------------------------------------- characters
@@ -635,18 +608,30 @@ export class RoomScene extends Phaser.Scene {
     p.tile = route[route.length - 1];
     p.walking?.stop();
     let i = 0;
+    const pushed = this.followers.get(p.id) ?? [];
     const step = () => {
+      if (i > 0) this.repaint(...route[i - 1]); // the floor they just reached (mowed grass)
       if (i >= route.length) return;
+      if (i > 0) for (const id of pushed) this.moveThing(id, ...route[i - 1], animate); // one tile behind
       const [x, y] = center(...route[i++]);
       p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
     };
     step();
+    this.walksEnd = Math.max(this.walksEnd, this.time.now + route.length * (animate ? STEP_MS : 300));
     return route.length * STEP_MS;
   }
 
   /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
+    // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
+    this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
+      for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
+      for (const f of this.world?.room.furniture ?? []) {
+        const t = this.things.get(f.id);
+        if (t && (t.x !== f.x || t.y !== f.y)) this.moveThing(f.id, f.x, f.y, false);
+      }
+    });
   }
 
   private makePawn(c: Character, x: number, y: number): Pawn {
@@ -681,7 +666,7 @@ export class RoomScene extends Phaser.Scene {
     const root = this.add.container(x, y, [ring, body, name, moodBar, thinking]).setDepth(10);
     root.setSize(TILE, TILE).setInteractive({ useHandCursor: true });
     root.on("pointerup", (p: Phaser.Input.Pointer) => !this.drag.moved && p.button === 0 && this.onSelect(c.id));
-    return { root, moodBar, ring, thinking, tile: c.pos };
+    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos };
   }
 
   /** Make (once) a texture of this person's portrait, then call back with its key. */
@@ -790,4 +775,9 @@ export class RoomScene extends Phaser.Scene {
     this.bubbles.set(p, bubble);
     this.newest = bubble;
   }
+}
+
+/** What an object's drawing depends on, besides where it is. */
+function lookKey(f: Furniture) {
+  return `${f.kind}|${f.label}|${f.w}|${f.h}`;
 }

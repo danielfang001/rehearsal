@@ -9,11 +9,17 @@ places, and events. An old draft or scenario with a "layout" is turned into tile
 """
 
 import copy
-from typing import Callable
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from rehearsal import library
+from rehearsal.catalog import KINDS, Kind, TileKind, doorways, in_wall, kind_of
+from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
@@ -60,6 +66,8 @@ class Draft:
         except (ValueError, KeyError, TypeError, ValidationError, LayoutError) as e:
             self.data = before
             result, ok = f"couldn't do that: {_plain(e)}", False
+            if who == "agent":  # the builder hit a wall: log it, whether or not it reports a gap itself
+                log_gap(self, {"kind": "tool error", "tool": tool, "args": json.dumps(args)[:2000], "error": _plain(e)})
         changed = ok and self.data != before
         if changed:
             self.undo_stack.append(before)
@@ -187,10 +195,10 @@ def look(d: Draft) -> str:
             f"{a.name} ({'outside' if a.outside else 'inside'}, around [{a.x}, {a.y}] to [{a.x + a.w - 1}, {a.y + a.h - 1}]"
             f"{', ' + a.desc if a.desc else ''})" for a in r.areas if a.name != "lawn"))
         out.append("DOORS: " + ("; ".join(f"{f.id} at [{f.x}, {f.y}] ({f.state or 'open'}{', ' + f.label if f.label else ''})"
-                                         for f in r.furniture if f.kind == "door") or "none"))
+                                         for f in r.furniture if in_wall(f)) or "none"))
         out.append("FURNITURE (id: kind at [x, y] w x h): " + "; ".join(
             f"{f.id}: {f.kind} at [{f.x}, {f.y}] {f.w}x{f.h}{' \"' + f.label + '\"' if f.label else ''}"
-            f"{' landmark ' + f.landmark if f.landmark else ''}" for f in r.furniture if f.kind != "door"))
+            f"{' landmark ' + f.landmark if f.landmark else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
@@ -277,11 +285,11 @@ def _fits_at(room: Room, f, ignore: str = "") -> str:
     walls = room.wall_tiles()
     if any(t in walls for t in tiles):
         return "it would be inside a wall"
-    taken = {(g.x + dx, g.y + dy) for g in room.furniture if g.id not in (f.id, ignore) and g.kind != "door"
+    taken = {(g.x + dx, g.y + dy) for g in room.furniture if g.id not in (f.id, ignore) and not in_wall(g)
              for dx in range(g.w) for dy in range(g.h)}
     if any(t in taken for t in tiles):
         return "something else is already there"
-    doors = [(g.x, g.y) for g in room.furniture if g.kind == "door"]
+    doors = list(doorways(room))
     if f.kind in BLOCKING and any(abs(t[0] - d[0]) + abs(t[1] - d[1]) <= 1 for t in tiles for d in doors):
         return "it would block a doorway"
     return ""
@@ -336,12 +344,12 @@ def draw_room(d: Draft, a: DrawRoom) -> str:
         x, y, w, h = a.rect
         ring = {(xx, yy) for xx in range(x - 1, x + w + 1) for yy in (y - 1, y + h)} | \
                {(xx, yy) for yy in range(y, y + h) for xx in (x - 1, x + w)}
-        doors = {(f.x, f.y) for f in room.furniture if f.kind == "door"}
+        doors = doorways(room)
         own = set(room.area_tiles(name))
         ring = {t for t in ring if 0 <= t[0] < room.width and 0 <= t[1] < room.height and t not in doors and t not in own}
         room.paint(ring, wall=True)
         for f in list(room.furniture):
-            if f.kind != "door" and any((f.x + dx, f.y + dy) in ring for dx in range(f.w) for dy in range(f.h)):
+            if not in_wall(f) and any((f.x + dx, f.y + dy) in ring for dx in range(f.w) for dy in range(f.h)):
                 room.furniture.remove(f)
                 lost.append(f.id)
     warnings = d.save_room(room)
@@ -373,10 +381,10 @@ def paint(d: Draft, a: Paint) -> str:
             room.areas.append(Area(name=a.area, floor=_floor(a.floor) if a.floor else ""))
         n = room.paint(ts, floor=_floor(a.floor) if a.floor else None, area=a.area, wall=a.wall)
     if a.wall:  # a wall can't stand on furniture, and a door stays a door
-        room.furniture = [f for f in room.furniture if f.kind == "door"
+        room.furniture = [f for f in room.furniture if in_wall(f)
                           or not any((f.x + dx, f.y + dy) in set(ts) for dx in range(f.w) for dy in range(f.h))]
     if a.wall is False or a.ground:
-        room.furniture = [f for f in room.furniture if not (f.kind == "door" and (f.x, f.y) in set(ts))]
+        room.furniture = [f for f in room.furniture if not (in_wall(f) and tiles_of(f) & set(ts))]
     warnings = d.save_room(room)
     return f"Painted {n} tiles. " + " ".join(warnings) + " " + _summary(d)
 
@@ -400,7 +408,7 @@ def change_area(d: Draft, a: AreaChange) -> str:
     if a.remove:
         room.paint(tiles, floor="", area="", wall=False)
         room.areas = [x for x in room.areas if x.name != a.name]
-        room.furniture = [f for f in room.furniture if f.kind == "door" or (f.x, f.y) not in set(tiles)]
+        room.furniture = [f for f in room.furniture if in_wall(f) or (f.x, f.y) not in set(tiles)]
     else:
         if a.new_name:
             new = a.new_name.strip().lower()
@@ -432,30 +440,46 @@ class AddDoor(BaseModel):
     id: str = ""
     label: str = ""  # "the front door"
     state: str = "closed"  # open / closed
+    kind: str = "door"  # anything that goes in a wall: "door", "double door"
 
 
 @tool(AddDoor, "Put a door in a wall: at a wall tile, or in the middle of the wall two areas share.")
 def add_door(d: Draft, a: AddDoor) -> str:
     from rehearsal.state import Furniture
     room = d.room()
+    kind = kind_of(a.kind or "door")
+    k = KINDS.get(kind)
+    if not k or not k.in_wall:
+        raise ValueError(f"{a.kind} isn't something that goes in a wall; those are: "
+                         + ", ".join(n for n, v in KINDS.items() if v.in_wall))
+    n = max(k.size)  # a wide door runs along the wall
     walls = room.wall_tiles()
+    taken = doorways(room)
     side = lambda t: ([(t[0] - 1, t[1]), (t[0] + 1, t[1])], [(t[0], t[1] - 1), (t[0], t[1] + 1)])  # noqa: E731
-    def ok(t, pair=None):
-        if t not in walls or any(f.kind == "door" and (f.x, f.y) == t for f in room.furniture):
+
+    def run(t):
+        """The tiles a door starting at t would take, along the wall: left-right if the wall runs that way."""
+        flat = not room.cell((t[0], t[1] - 1)).wall and not room.cell((t[0], t[1] + 1)).wall
+        return [(t[0] + i, t[1]) if flat else (t[0], t[1] + i) for i in range(n)]
+
+    def ok_tile(t, pair=None):
+        if t not in walls or t in taken:
             return False
         for p, q in side(t):
             ap, aq = room.cell(p), room.cell(q)
             if not ap.wall and not aq.wall:
                 if pair is None:
                     return True
-                names = {ap.area or "lawn", aq.area or "lawn"}
-                if names == set(pair):
+                if {ap.area or "lawn", aq.area or "lawn"} == set(pair):
                     return True
         return False
+
+    def ok(t, pair=None):
+        return all(ok_tile(u, pair) for u in run(t))
     if a.tile:
         t = (a.tile[0], a.tile[1])
         if not ok(t):
-            raise ValueError(f"{a.tile} isn't a wall with floor on both sides")
+            raise ValueError(f"{a.tile} isn't a wall with floor on both sides" + (f" for all {n} tiles" if n > 1 else ""))
     elif len(a.between) == 2:
         pair = [b.strip().lower() for b in a.between]
         for p in pair:
@@ -463,14 +487,18 @@ def add_door(d: Draft, a: AddDoor) -> str:
                 raise ValueError(f"no area called {p}")
         cand = sorted(t for t in walls if ok(t, pair))
         if not cand:
-            raise ValueError(f"the {pair[0]} and the {pair[1]} don't share a wall")
+            raise ValueError(f"the {pair[0]} and the {pair[1]} don't share a wall" + (f" {n} tiles long" if n > 1 else ""))
         t = cand[len(cand) // 2]
     else:
         raise ValueError("give `tile` or two areas in `between`")
-    fid = _unique_id(room, a.id or f"door {room.cell(side(t)[0][0]).area or 'outside'}")
-    room.furniture.append(Furniture(id=fid, kind="door", x=t[0], y=t[1], label=a.label, state=a.state or "closed"))
+    tl = run(t)
+    w, h = (tl[-1][0] - t[0] + 1, tl[-1][1] - t[1] + 1)
+    beside = [room.cell(u) for pair in side(t) for u in pair if not room.cell(u).wall]  # the floor on each side
+    fid = _unique_id(room, a.id or f"door {next((c.area for c in beside if c.area), 'outside')}")
+    room.furniture.append(Furniture(id=fid, kind=kind, x=t[0], y=t[1], w=w, h=h, label=a.label,
+                                    state=a.state or ("closed" if "closed" in k.states else k.default_state)))
     d.save_room(room)
-    return f"Added door {fid} at {list(t)}. " + _summary(d)
+    return f"Added {kind} {fid} at {list(t)}. " + _summary(d)
 
 
 class DoorChange(BaseModel):
@@ -484,7 +512,7 @@ class DoorChange(BaseModel):
 def change_door(d: Draft, a: DoorChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
-    if f.kind != "door":
+    if not in_wall(f):
         raise ValueError(f"{a.id} isn't a door")
     if a.remove:
         room.furniture.remove(f)
@@ -576,7 +604,7 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
     if a.landmark:
         room.spots.pop(f.landmark, None) if f.landmark else None
         f.landmark = a.landmark
-    if f.kind != "door":
+    if not in_wall(f):
         why = _fits_at(room, f)
         if why:
             raise ValueError(f"{a.id} can't go there: {why}")
@@ -751,3 +779,111 @@ def tool_list() -> list[dict]:
     """Tools in the form an MCP client wants."""
     return [{"name": t.name, "description": t.desc, "inputSchema": t.schema()} for t in TOOLS.values()]
 
+
+
+# ---------------------------------------------------------------- gaps
+
+# What the builder couldn't do, or what got in its way: one JSON line each. The to-do list for new building blocks
+# and tool fixes (docs/WORKSHOP.md). Git ignores it: it quotes the user's requests.
+GAPS_DIR = Path(os.environ.get("REHEARSAL_GAPS") or Path(__file__).resolve().parents[2] / "gaps")
+
+
+def log_gap(d: Draft, entry: dict) -> None:
+    """Append one line to the gap log: a gap the builder reported, or a tool call of its that failed."""
+    entry = {"at": datetime.now().isoformat(timespec="seconds"),
+             "scenario": d.data.get("scenario_id") or d.data.get("title", ""), **entry}
+    GAPS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(GAPS_DIR / "gaps.jsonl", "a") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
+class Gap(BaseModel):
+    asked: str  # what the user wanted, in their words
+    blocked_by: str  # what the game or a tool couldn't do, or what got in the way, concretely
+    did_instead: str  # what you did instead ("" if nothing)
+    severity: Literal["blocked", "worked around"]
+    fix: str = ""  # optional: a GENERAL fix (a building block or tool change for many requests), never a one-off
+    other_uses: list[str] = []  # required with a fix: at least two other cases it would help, besides this one
+
+
+@tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
+           "that falls short, something awkward), then carry on with what you can do. A proposed `fix` must be "
+           "general, a building block or tool change that serves many requests, with at least two `other_uses` "
+           "besides this one. Bad: 'add a mow_lawn effect'. Good: 'a cover effect that walks every tile of an area "
+           "and runs effects on each' (other uses: vacuuming a room, raking leaves). No general fix? Leave fix empty.")
+def report_gap(d: Draft, a: Gap) -> str:
+    if a.fix.strip() and len([u for u in a.other_uses if u.strip()]) < 2:
+        raise ValueError("a fix needs at least two other cases it would help, besides this one; "
+                         "if you can't name two, it's a one-off: report the gap with fix empty")
+    log_gap(d, {"kind": "reported", **a.model_dump()})
+    return "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can."
+
+
+# ---------------------------------------------------------------- the workshop: new kinds of objects and floors
+
+class MakeObject(BaseModel):
+    name: str  # what it's called, lower case: "lawn mower"
+    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md)
+
+
+@tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
+                  "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
+                  "pixels); `uses` are what people can do with it, each a list of effects, the game's building "
+                  "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
+                  "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
+                  "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
+                  "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
+                  "only while they don't, as for 'Push'). Only these: if what "
+                  "the user wants needs something else, call report_gap and tell them. Then look at it with "
+                  "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
+                  "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
+def make_object(d: Draft, a: MakeObject) -> str:
+    from rehearsal import catalog
+    from rehearsal.picture import object_png
+    k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
+    name = a.name.lower().strip()
+    before = catalog.KINDS.get(name)
+    catalog.KINDS[name] = k  # try drawing it before saving anything
+    try:
+        object_png(name)
+    except ValueError as e:
+        if before:
+            catalog.KINDS[name] = before
+        else:
+            del catalog.KINDS[name]
+        raise ValueError(f"its look can't be drawn: {e}")
+    catalog.save_entry(name, k)
+    uses = "; ".join(u.label for u in k.uses) or "none"
+    return (f"Saved {a.name.lower().strip()} to the catalog (uses: {uses}). Look at it with see_object, and place "
+            f"it with place_furniture (kind {a.name.lower().strip()!r}).")
+
+
+class MakeTile(BaseModel):
+    name: str  # "long grass"
+    entry: TileKind  # colour, and stripe for every other row
+
+
+@tool(MakeTile, "Make a new kind of floor (\"long grass\", \"wet sand\"), saved to the catalog. Paint it with "
+                "paint_tiles, or let a use change floors into it with the tile effect.")
+def make_tile(d: Draft, a: MakeTile) -> str:
+    from rehearsal import catalog
+    t = catalog.check_entry(a.name, tile=a.entry.model_dump())
+    catalog.save_entry(a.name, t)
+    return f"Saved the floor {a.name.lower().strip()!r} to the catalog."
+
+
+class ShowEntry(BaseModel):
+    name: str  # a kind of object or floor: "lawn cart", "sofa", "cut grass"
+
+
+@tool(ShowEntry, "Read a catalog entry exactly as saved (an object or a floor, built in or made with make_object), "
+                 "to change it with make_object without losing what it had.")
+def show_entry(d: Draft, a: ShowEntry) -> str:
+    from rehearsal import catalog
+    n = catalog.kind_of(a.name)
+    if n in catalog.KINDS:
+        return json.dumps(catalog.KINDS[n].model_dump(exclude_none=True, exclude_defaults=True))
+    if a.name.lower().strip() in catalog.TILES:
+        return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
+    raise ValueError(f"no object or floor called {a.name}; " + "yours: "
+                     + (", ".join(sorted((set(catalog.KINDS) | set(catalog.TILES)) - catalog.BASE)) or "none yet"))

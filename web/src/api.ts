@@ -26,6 +26,7 @@ export interface Character {
   action: string;
   hears: string;
   activity: string;
+  holding?: string[]; // things in their hands: "a coffee"
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
@@ -159,6 +160,7 @@ export interface BuildState {
   draft: { title: string; premise: string; setting: string; player_goal: string; start_time: string;
            characters: DraftPerson[]; events: { id: string; text: string; earliest_minute: number }[] };
   version: number;
+  catalog_version: number;
   world: World | null;
   problems: string[];
   chat: { who: string; text: string; after: number }[];

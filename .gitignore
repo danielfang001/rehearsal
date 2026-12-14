@@ -8,3 +8,5 @@ backend/scenarios/mine/
 backend/characters/
 playthrough/
 backend/leaks/
+backend/gaps/
+backend/catalog/mine/

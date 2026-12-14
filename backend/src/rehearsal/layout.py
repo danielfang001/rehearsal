@@ -35,17 +35,12 @@ from rehearsal.state import Area, Furniture, Rect, Room
 Tile = tuple[int, int]
 Side = Literal["north", "south", "east", "west"]
 
-# kinds people can't walk through (keep in step with world_map.BLOCKING; seats are handled there)
-BLOCKING = {"desk", "counter", "board", "plant", "glass", "wall", "window", "tree", "bench", "bin", "car", "bed",
-            "sofa", "tv", "shelf"}
-KIND_ALIASES = {"table": "desk", "couch": "sofa", "bookshelf": "shelf", "bookcase": "shelf", "whiteboard": "board",
-                "fridge": "counter", "stove": "counter", "sink": "counter", "cabinet": "shelf", "armchair": "chair",
-                "stool": "chair", "television": "tv", "potted plant": "plant", "trash": "bin", "bin": "bin"}
-DEFAULT_SIZE = {"desk": (2, 1), "counter": (4, 1), "sofa": (3, 1), "bed": (2, 3), "pet bed": (1, 1), "shelf": (2, 1), "tv": (3, 1),
-                "board": (3, 1), "bench": (3, 1), "car": (4, 2), "glass": (3, 1), "window": (3, 1)}
-FLOORS = {"wood": "#c9a27a", "carpet": "#9aa3b5", "tile": "#e4e6ea", "concrete": "#b8b8b8", "stone": "#b5b0a4",
-          "grass": "#7aa65a", "asphalt": "#4a4d55", "sidewalk": "#c8c2b4", "linoleum": "#d9d2bd",
-          "dark wood": "#8a6446", "marble": "#ece9e2", "rug": "#b88a7a"}
+# kinds, their other names and default sizes come from the catalog (backend/catalog/base.json)
+from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS, doorways, in_wall  # noqa: E402
+from rehearsal.catalog import tiles as tiles_of  # noqa: E402
+from rehearsal.catalog import TILES  # noqa: E402
+
+FLOORS = {n: t.color for n, t in TILES.items() if not t.stripe}  # floors a new map can be built with, as colours
 OUTSIDE_FLOOR = {"street": "asphalt", "road": "asphalt", "parking": "asphalt", "sidewalk": "sidewalk",
                  "patio": "stone", "yard": "grass", "lawn": "grass", "garden": "grass", "terrace": "stone"}
 
@@ -409,10 +404,10 @@ def _fits(room: Room, r: Rect, f: Furniture) -> bool:
     tiles = {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
     if not all(_in(r, t) for t in tiles):
         return False
-    taken = {(g.x + dx, g.y + dy) for g in room.furniture if g.kind != "door" for dx in range(g.w) for dy in range(g.h)}
+    taken = {(g.x + dx, g.y + dy) for g in room.furniture if not in_wall(g) for dx in range(g.w) for dy in range(g.h)}
     if tiles & taken:
         return False
-    doors = [(g.x, g.y) for g in room.furniture if g.kind == "door"]
+    doors = list(doorways(room))
     if any(abs(t[0] - d[0]) + abs(t[1] - d[1]) <= 1 for t in tiles for d in doors):
         return False  # keep doorways clear
     if f.kind not in BLOCKING:
@@ -447,7 +442,7 @@ def _free_beside(room: Room, f: Furniture, prefer: Tile = (0, 1)) -> Tile | None
     for dy in range(f.h):
         sides += [((f.x + f.w, f.y + dy), (1, 0)), ((f.x - 1, f.y + dy), (-1, 0))]
     sides.sort(key=lambda s: s[1] != prefer)
-    doors = {(g.x, g.y) for g in room.furniture if g.kind == "door"}
+    doors = doorways(room)
     for t, _ in sides:
         if (0 <= t[0] < room.width and 0 <= t[1] < room.height and t not in walls and t not in taken
                 and t not in doors and (room.building is None or not _corner(t, room.building))):
@@ -467,8 +462,10 @@ def check_map(room: Room, people: dict[str, Tile] | None = None) -> list[str]:
     for f in room.furniture:
         if not (inside((f.x, f.y)) and inside((f.x + f.w - 1, f.y + f.h - 1))):
             problems.append(f"{f.label or f.id} is off the map")
-    for d in (f for f in room.furniture if f.kind == "door"):
-        free = [t for t in ((d.x + 1, d.y), (d.x - 1, d.y), (d.x, d.y + 1), (d.x, d.y - 1)) if inside(t) and t not in walls]
+    for d in (f for f in room.furniture if in_wall(f)):
+        own = tiles_of(d)
+        free = {(x + dx, y + dy) for x, y in own for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+        free = [t for t in free - own if inside(t) and t not in walls]
         if len(free) < 2:
             problems.append(f"{d.label or d.id} is blocked on one side")
     floor = [(x, y) for x in range(room.width) for y in range(room.height) if (x, y) not in walls]
@@ -505,7 +502,7 @@ def start_tile(room: Room, where: str, taken: set[Tile]) -> Tile | None:
     """Where a character starts: a landmark, a furniture id (a seat is sat on), a room name, or "tile:x,y"."""
     walls = blocked_tiles(room)
     target: Tile | None = None
-    seats = ("chair", "bench", "sofa")
+    seats = SEATS
     # a furniture id, or the landmark named on a piece of furniture ("back_sofa" is often both)
     f = next((f for f in room.furniture if f.id == where), None) \
         or next((f for f in room.furniture if f.landmark and f.landmark == where), None)
@@ -553,12 +550,11 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
                 grid[y][x] = "." if room.indoors((x, y)) else ":"
     for t in blocked_tiles(room):
         grid[t[1]][t[0]] = "#"
-    letters = {"desk": "d", "chair": "c", "counter": "k", "sofa": "s", "bed": "b", "pet bed": "o", "shelf": "h", "tv": "t", "plant": "p",
-               "tree": "T", "bench": "n", "car": "C", "board": "w", "glass": "g", "window": "g", "bin": "o"}
+    letters = LETTERS
     for f in room.furniture:
         if f.kind in ("wall",):
             continue
-        ch = "+" if f.kind == "door" else letters.get(f.kind, "?")
+        ch = "+" if in_wall(f) else letters.get(f.kind, "?")
         for dx in range(f.w):
             for dy in range(f.h):
                 if 0 <= f.y + dy < room.height and 0 <= f.x + dx < room.width:
@@ -573,8 +569,10 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
 def resolve_scenario(d: dict) -> tuple[dict, list[str]]:
     """A scenario file as written (maybe with a "layout" and "start" places) -> one with a "room" and every
     character's "pos". Returns the scenario and the problems found (empty if the map is fine)."""
-    from rehearsal import library
+    from rehearsal import catalog, library
     d = library.apply(dict(d))  # people linked to a character file get who they are from it
+    if d.get("catalog"):  # objects and floors made in the workshop, saved with the scenario
+        catalog.add_entries(d["catalog"].get("objects"), d["catalog"].get("tiles"))
     problems: list[str] = []
     if not d.get("room"):
         if not d.get("layout"):

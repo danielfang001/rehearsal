@@ -362,6 +362,33 @@ you watch the map.
   what they should remember next time.
 - Offline mode proposes the last thing the player said that each person heard clearly.
 
+### Object kinds (the catalog)
+
+`backend/catalog/base.json`, `catalog.py`, `web/src/catalog.ts`. Every kind of object is an entry: its look
+(shapes), default size, other names, whether it blocks walking or sight, and whether you can sit on it. The rest of
+the game reads these from the catalog instead of keeping its own lists. Plan for the rest: docs/WORKSHOP.md.
+- Each kind's `uses` (made of `go`, `wait`, `door`) make its right-click menu. An action step or a scene beat can
+  name one (`use: "<object id>:<use label>"`); the engine then walks the person there (beside a door, onto a
+  seat) and opens or closes the door. `uses.py`.
+- A kind can have states that change how it behaves (`state_rules`: a closed door is solid, opaque and blocks
+  sound) and can stand in a wall (`in_wall`). Doors are such kinds: every tile of one is a doorway, so a
+  `double door` (2 tiles) works like a door. Its look can differ by state.
+- Uses can also change an object's state (the TV goes on), put things in hands (`hold`, `give`) or take them
+  out (`drop`), and add or remove objects. People carry a `holding` list; everyone who sees them is told what
+  they hold. `uses.apply` does these after the walk and any door.
+- Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
+  changes the floor under the person, for example grass to cut grass.
+- `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
+  over a patch of floor, doing its `each_tile` effects on every tile: mowing is cover + tile.
+- Noise: a use's `noise` effect is a "Sound: ..." line heard by everyone within its reach (half as far through
+  walls). An object in a noisy state (the TV on) is heard by people within reach, and talk near it carries
+  less far: someone 3 tiles away is only half heard.
+- Your own entries: the builder's make_object and make_tile save to `backend/catalog/mine/`, loaded after
+  base.json. A scenario keeps a copy of the ones it uses. An edited built-in scenario is saved as
+  `<name>_mine`, next to the original.
+- Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
+  you don't).
+
 ## 14. Faces
 
 `looks.py`, `web/src/face.ts`.

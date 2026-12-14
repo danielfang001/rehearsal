@@ -52,6 +52,7 @@ class Character(BaseModel):
     path: list[tuple[int, int]] = []  # the walk they took this turn, for animation
     status: Literal["present", "left"] = "present"
     action: str = ""  # visible action this turn: "crosses arms"
+    holding: list[str] = []  # things in their hands: "a coffee"
     hears: str = ""  # how well they heard the player this turn: clear / partial / none
     activity: str = ""  # what they're doing when nothing new happens: "typing the staffing plan"
     beliefs: list[str] = []  # their own short notes about what's going on; can be wrong
@@ -110,6 +111,7 @@ class Furniture(BaseModel):
     landmark: str = ""  # a name for the free spot beside it that people can walk to ("coffee_machine")
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
+    carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
 
 
 class Area(BaseModel):
@@ -299,7 +301,8 @@ def _bake(room: "Room") -> None:
     for f in room.furniture:
         if f.kind == "wall":
             walls |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
-    doors = {(f.x, f.y) for f in room.furniture if f.kind == "door"}
+    from rehearsal.catalog import doorways
+    doors = doorways(room)
     for a in room.areas:  # the old rule: an area inside the building's box is indoors
         cx, cy = a.x + a.w // 2, a.y + a.h // 2
         a.outside = a.name == "lawn" or not (b and b.x < cx < b.x + b.w - 1 and b.y < cy < b.y + b.h - 1)
@@ -360,6 +363,7 @@ class Beat(BaseModel):
     action: str
     move_to: str
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
+    use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 

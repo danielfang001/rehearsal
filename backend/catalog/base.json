@@ -1,0 +1,238 @@
+{
+  "_about": "Every kind of object the game knows: how it looks and how it behaves. Design: docs/WORKSHOP.md. Looks are shapes drawn in order. Numbers can be formulas (strings) using w and h (the object's size in pixels), fw and fh (its size in tiles), T (one tile in pixels, 48) and i (the count in a repeat); + - * / %, brackets and floor() are allowed.",
+  "objects": {
+    "door": {
+      "size": [1, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
+      "states": ["open", "closed"], "default_state": "open",
+      "state_rules": {
+        "open": { "see_through": true },
+        "closed": { "solid": true, "blocks_sound": true }
+      },
+      "look": {
+        "open": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [4, 4, "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [2, 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } }
+        ],
+        "closed": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [18, 0, 12, "h"], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [0, 18, "w", 12], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "circle": ["w/2+9", "h/2+14", 3], "fill": "#e8c547" }
+        ]
+      },
+      "uses": [
+        { "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "door": "open" }, { "wait": 0.1 }] },
+        { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "door": "closed" }, { "wait": 0.1 }] }
+      ]
+    },
+    "double door": {
+      "aliases": ["double doors", "french doors"],
+      "size": [2, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
+      "states": ["open", "closed"], "default_state": "closed",
+      "state_rules": {
+        "open": { "see_through": true },
+        "closed": { "solid": true, "blocks_sound": true }
+      },
+      "look": {
+        "open": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [2, 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": ["w-10", 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": [4, 2, "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [4, "h-10", "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } }
+        ],
+        "closed": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [0, 18, "w", 12], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": [18, 0, 12, "h"], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "line": ["w/2", 18, "w/2", 30], "stroke": "#4a3220", "width": 2, "when": { "wall": "flat" } },
+          { "line": [18, "h/2", 30, "h/2"], "stroke": "#4a3220", "width": 2, "when": { "wall": "upright" } },
+          { "circle": ["w/2-6", 32, 3], "fill": "#e8c547", "when": { "wall": "flat" } },
+          { "circle": ["w/2+6", 32, 3], "fill": "#e8c547", "when": { "wall": "flat" } }
+        ]
+      },
+      "uses": [
+        { "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "door": "open" }, { "wait": 0.1 }] },
+        { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "door": "closed" }, { "wait": 0.1 }] }
+      ]
+    },
+    "desk": {
+      "aliases": ["table"],
+      "size": [2, 1], "letter": "d", "solid": true, "see_through": true, "color": "#8a5a3b",
+      "uses": [{ "label": "Wait by {the}", "effects": [{ "go": "here" }, { "wait": 1 }] }, { "label": "Leave a note on {the}…", "prefill": "leave a note on {the} that says: " }],
+      "look": [
+        { "rrect": [6, 8, "w-4", "h-4"], "r": 2, "fill": "#000000", "alpha": 0.18 },
+        { "rrect": [2, 2, "w-4", "h-4"], "r": 2, "fill": "#8a5a3b" },
+        { "rrect": [2, 2, "w-4", "h-4"], "r": 2, "stroke": "#6b4129", "width": 2 },
+        { "rect": ["w/2-16", 8, 32, "h-18"], "fill": "#30343c", "when": { "label_ends": "desk", "label_not": "an empty desk" } },
+        { "circle": ["w-14", "h-14", 5], "fill": "#ffffff", "when": { "label_ends": "desk", "label_not": "an empty desk" } }
+      ]
+    },
+    "chair": {
+      "aliases": ["armchair", "stool"],
+      "size": [1, 1], "letter": "c", "seat": true, "see_through": true, "color": "#5b4636",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
+      "look": [{ "rrect": [10, 10, "T-20", "T-20"], "r": 2, "fill": "#5b4636" }]
+    },
+    "counter": {
+      "aliases": ["fridge", "stove", "sink"],
+      "size": [4, 1], "letter": "k", "solid": true, "see_through": true, "color": "#8f969e",
+      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": ["make a coffee for {name}", "bring {name} the coffee"], "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 3 }, { "go": "person" }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
+      "look": [
+        { "rect": [0, 4, "w", "h-8"], "fill": "#8f969e" },
+        { "rect": [0, 4, "w", "h-8"], "stroke": "#6f767e", "width": 2 },
+        { "rect": [16, 10, 22, 24], "fill": "#2e2e2e", "when": { "label": "Coffee" } },
+        { "rect": [6, 6, "w-12", "h-12"], "fill": "#f4f6f8", "when": { "label": "Fridge" } }
+      ]
+    },
+    "board": {
+      "aliases": ["whiteboard"],
+      "size": [3, 1], "letter": "w", "solid": true, "see_through": true, "color": "#f2f2f2",
+      "uses": [{ "label": "Write on the whiteboard…", "prefill": "write on the whiteboard: " }],
+      "look": [
+        { "rect": [12, 0, "w-24", "h"], "fill": "#ffffff" },
+        { "rect": [12, 0, "w-24", "h"], "stroke": "#9aa1a8", "width": 3 },
+        { "line": [16, 30, "w-16", 60], "stroke": "#3366cc", "width": 2, "alpha": 0.6 },
+        { "line": [16, 90, "w-16", 100], "stroke": "#cc3333", "width": 2, "alpha": 0.6 }
+      ]
+    },
+    "window": {
+      "size": [3, 1], "letter": "g", "solid": true, "see_through": true, "color": "#a9d6f5",
+      "uses": [{ "label": "Look out the window", "say": "look out the window for a moment", "effects": [{ "go": "here" }, { "wait": 1 }] }],
+      "look": [
+        { "rect": [0, 14, "w", "h-28"], "fill": "#a9d6f5" },
+        { "line": [10, 20, 50, 20], "stroke": "#ffffff", "width": 2, "alpha": 0.7 }
+      ]
+    },
+    "glass": {
+      "size": [3, 1], "letter": "g", "solid": true, "see_through": true, "color": "#a9d6f5",
+      "look": [
+        { "rect": [0, 0, "w", "h"], "fill": "#9cc9e8", "alpha": 0.45 },
+        { "line": [0, "h/2", "w", "h/2"], "stroke": "#dff1ff", "width": 2, "alpha": 0.8, "when": { "wide": true } },
+        { "line": ["w/2", 0, "w/2", "h"], "stroke": "#dff1ff", "width": 2, "alpha": 0.8, "when": { "wide": false } }
+      ]
+    },
+    "wall": {
+      "size": [1, 1], "solid": true, "color": "#4a453d",
+      "look": [{ "rect": [0, 0, "w", "h"], "fill": "#4a453d" }]
+    },
+    "pet bed": {
+      "size": [1, 1], "letter": "o", "color": "#8a5a4a",
+      "look": [
+        { "ellipse": ["w/2+2", "h/2+4", "w-8", "h-10"], "fill": "#000000", "alpha": 0.18 },
+        { "ellipse": ["w/2", "h/2", "w-8", "h-12"], "fill": "#8a5a4a" },
+        { "ellipse": ["w/2", "h/2+2", "w-20", "h-24"], "fill": "#c9a88a" }
+      ]
+    },
+    "bed": {
+      "size": [2, 3], "letter": "b", "solid": true, "color": "#6c8ebf",
+      "uses": [{ "label": "Lie down for a few minutes", "say": "lie down on {the} for a few minutes", "effects": [{ "go": "here" }, { "wait": 5 }] }],
+      "look": [
+        { "rrect": [6, 8, "w-6", "h-6"], "r": 2, "fill": "#000000", "alpha": 0.18 },
+        { "rrect": [3, 3, "w-6", "h-6"], "r": 2, "fill": "#e8e4dc" },
+        { "rrect": [3, "h*0.35", "w-6", "h*0.65-3"], "r": 2, "fill": "#6c8ebf" },
+        { "rrect": [8, 8, "w-16", "h*0.22"], "r": 2, "fill": "#ffffff" }
+      ]
+    },
+    "sofa": {
+      "aliases": ["couch"],
+      "size": [3, 1], "letter": "s", "solid": true, "seat": true, "color": "#7a5c8f",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
+      "look": [
+        { "rrect": [4, 10, "w-4", "h-8"], "r": 2, "fill": "#000000", "alpha": 0.18 },
+        { "rrect": [2, 6, "w-4", "h-10"], "r": 2, "fill": "#7a5c8f" },
+        { "rrect": [8, 16, "w-16", "h-24"], "r": 2, "fill": "#8f6fa6" }
+      ]
+    },
+    "tv": {
+      "aliases": ["television"],
+      "size": [3, 1], "letter": "t", "solid": true, "color": "#30343c",
+      "states": ["off", "on"], "default_state": "off",
+      "state_rules": { "on": { "noise": "the TV playing", "reach": 6 } },
+      "uses": [{ "label": "Turn the TV on", "if_state": "off", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "on" }] }, { "label": "Turn the TV off", "if_state": "on", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "off" }] }],
+      "look": [
+        { "rect": [4, 6, "w-8", 12], "fill": "#1b1d22" },
+        { "rect": [8, 8, "w-16", 7], "fill": "#3a5a7a" }
+      ]
+    },
+    "shelf": {
+      "aliases": ["bookshelf", "bookcase", "cabinet"],
+      "size": [2, 1], "letter": "h", "solid": true, "color": "#6b4a2e",
+      "look": [
+        { "rect": [2, 2, "w-4", "h-4"], "fill": "#6b4a2e" },
+        { "repeat": "fw*fh*4", "rect": ["6+(i*9)%(w-14)", "6+floor((i*9)/(w-14))*14", 6, 10],
+          "colors": ["#a8503d", "#5a7a9a", "#c9a34a", "#6a8a4a"] }
+      ]
+    },
+    "tree": {
+      "size": [1, 1], "letter": "T", "solid": true, "color": "#3d7a3a",
+      "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
+      "look": [
+        { "ellipse": [28, 40, 44, 14], "fill": "#000000", "alpha": 0.18 },
+        { "circle": [24, 22, 21], "fill": "#3d7a3a" },
+        { "circle": [18, 16, 11], "fill": "#4f9148" }
+      ]
+    },
+    "bench": {
+      "size": [3, 1], "letter": "n", "solid": true, "seat": true, "see_through": true, "color": "#7a5232",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
+      "look": [
+        { "rect": [4, 18, "w-4", 20], "fill": "#000000", "alpha": 0.18 },
+        { "rect": [2, 12, "w-4", 22], "fill": "#7a5232" },
+        { "repeat": 2, "line": [2, "12+(i+1)*7", "w-2", "12+(i+1)*7"], "stroke": "#5a3a22", "width": 2 }
+      ]
+    },
+    "bin": {
+      "aliases": ["trash"],
+      "size": [1, 1], "letter": "o", "solid": true, "see_through": true, "color": "#55595f",
+      "uses": [{ "label": "Have a smoke", "say": "light a cigarette by the ashtray and smoke it", "effects": [{ "go": "here" }, { "wait": 5 }] }, { "label": "Throw away {held}", "say": "throw {held} in {the}", "if_holding": "*", "when": { "label_ends": "bin" }, "effects": [{ "go": "here" }, { "drop": "*" }] }],
+      "look": [
+        { "circle": [24, 26, 12], "fill": "#55595f" },
+        { "circle": [24, 26, 7], "fill": "#2f3236" }
+      ]
+    },
+    "car": {
+      "size": [4, 2], "letter": "C", "solid": true, "see_through": true, "color": "#c0504d",
+      "uses": [{ "label": "Lean on the car", "say": "lean on the parked car", "effects": [{ "go": "here" }, { "wait": 1 }] }],
+      "look": [
+        { "rrect": [6, 10, "w-8", "h-10"], "r": 2, "fill": "#000000", "alpha": 0.2 },
+        { "rrect": [2, 6, "w-8", "h-12"], "r": 2, "fill": "#b8423b" },
+        { "rect": ["w*0.55", 10, 18, "h-20"], "fill": "#9cc9e8" },
+        { "rect": ["w*0.22", 10, 14, "h-20"], "fill": "#9cc9e8" }
+      ]
+    },
+    "plant": {
+      "aliases": ["potted plant"],
+      "size": [1, 1], "letter": "p", "solid": true, "see_through": true, "color": "#4f9a4a",
+      "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
+      "look": [
+        { "rect": [14, 28, 20, 16], "fill": "#8b5a2b" },
+        { "circle": [24, 22, 14], "fill": "#3f8f4a" },
+        { "circle": [18, 16, 8], "fill": "#55a95f" }
+      ]
+    }
+  },
+  "tiles": {
+    "wood": { "color": "#c9a27a" },
+    "carpet": { "color": "#9aa3b5" },
+    "tile": { "color": "#e4e6ea" },
+    "concrete": { "color": "#b8b8b8" },
+    "stone": { "color": "#b5b0a4" },
+    "grass": { "color": "#7aa65a", "aliases": ["lawn"] },
+    "long grass": { "color": "#5b6f3b", "aliases": ["tall grass", "overgrown grass"] },
+    "cut grass": { "color": "#7a9650", "stripe": "#889f5c", "aliases": ["mowed grass", "mown grass"] },
+    "asphalt": { "color": "#4a4d55" },
+    "sidewalk": { "color": "#c8c2b4" },
+    "linoleum": { "color": "#d9d2bd" },
+    "dark wood": { "color": "#8a6446" },
+    "marble": { "color": "#ece9e2" },
+    "rug": { "color": "#b88a7a" }
+  },
+  "palette": [
+    { "kind": "chair" }, { "kind": "desk" }, { "kind": "desk", "name": "table", "size": [2, 2], "swatch": "#7a5232" },
+    { "kind": "sofa" }, { "kind": "bed" }, { "kind": "pet bed" }, { "kind": "counter" }, { "kind": "shelf" },
+    { "kind": "tv", "name": "TV" }, { "kind": "board", "name": "whiteboard" }, { "kind": "plant" }, { "kind": "bin" },
+    { "kind": "bench" }, { "kind": "tree" }
+  ]
+}

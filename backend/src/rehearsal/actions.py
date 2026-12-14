@@ -11,7 +11,7 @@ import re
 
 from pydantic import BaseModel
 
-from rehearsal import llm
+from rehearsal import catalog, llm, uses
 from rehearsal.state import Furniture, World
 from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
 
@@ -22,6 +22,7 @@ class PlanStep(BaseModel):
     door: str  # "<door id>:open" / "<door id>:closed", or ""
     through: bool = False  # go through the door in this step (closing it behind you)
     minutes: float  # time for the step itself, not counting the walk
+    use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
 
 
 class ActionPlan(BaseModel):
@@ -66,6 +67,8 @@ Rules:
   (time for the step itself, not counting walking, 0.05 to 30). For a door step leave `move_to` empty: the
   player walks to the door. "All the doors" means one step per door, in a sensible walking order. Only use ids
   from the lists.
+  `use`: if the step is one of the OBJECT USES listed, "<object id>:<use label>" exactly as listed (the
+  simulator then knows what the player did with what); otherwise "".
 - `feasible`: false only if it's impossible here (no such object, physically absurd). Then explain in `why_not`.
   Unusual or socially awkward actions are feasible. The point is to see what happens."""
 
@@ -99,11 +102,14 @@ def check_plan(w: World, p: ActionPlan) -> ActionPlan:
 def place_description(w: World) -> str:
     lines = [f"TIME: {w.time_str()}", "AREAS: " + ", ".join(a.name for a in w.room.areas)]
     lines.append("LANDMARKS: " + ", ".join(f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items()))
-    doors = [f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, in/near the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind == "door"]
+    doors = [f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, in/near the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if catalog.in_wall(f)]
     lines.append("DOORS: " + ", ".join(doors))
     things = [f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x + f.w // 2, f.y + f.h // 2))}{', a seat' if f.kind in SEATS else ''})"
-              for f in w.room.furniture if f.kind not in ("door", "wall", "glass", "tree")]
+              for f in w.room.furniture if f.kind not in ("wall", "glass", "tree") and not catalog.in_wall(f)]
     lines.append("OBJECTS: " + ", ".join(things))
+    lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
+                 "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
+                 "works): " + uses.listing(w, w.room.furniture))
     p = w.player()
     lines.append("PEOPLE:")
     for c in w.characters:
@@ -119,9 +125,10 @@ def place_description(w: World) -> str:
 
 # ---------------------------------------------------------------- right-click menus
 
-def _plan(summary: str, move_to: str, minutes: float, door: str = "") -> ActionPlan:
+def _plan(summary: str, move_to: str, minutes: float, door: str = "", use: str = "") -> ActionPlan:
     """A one-step plan, for menu items."""
-    return ActionPlan(summary=summary, steps=[PlanStep(text=summary, move_to=move_to, door=door, through=False, minutes=minutes)], feasible=True, why_not="")
+    return ActionPlan(summary=summary, steps=[PlanStep(text=summary, move_to=move_to, door=door, through=False,
+                                                       minutes=minutes, use=use)], feasible=True, why_not="")
 
 
 def menu(w: World, x: int, y: int) -> list[MenuItem]:
@@ -163,40 +170,27 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
 
 
 def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
-    label = thing.label or f"the {thing.kind}"
-    the = label if label.startswith(("the ", "a ", "an ", "your ")) or "'s " in label else f"the {label.lower()}"
+    """An object's menu: its uses from the catalog, then walking over and doing something else with it."""
+    the = uses.the(thing)
     here = f"tile:{x},{y}"
     people = [c for c in w.npcs() if c.status == "present"]
     items: list[MenuItem] = []
-    if thing.kind == "counter" and thing.label == "Coffee":
-        items += [MenuItem(label="Make yourself a coffee", plan=_plan("make yourself a coffee", here, 2))]
-        items += [MenuItem(label=f"Make a coffee for {c.name}", plan=_plan(f"make a coffee and bring it to {c.name}", f"near:{c.id}", 3)) for c in people]
-    elif thing.kind == "counter":
-        items += [MenuItem(label=f"Get something from {the}", plan=_plan(f"grab a drink from {the}", here, 1))]
-    elif thing.kind == "door":
-        closed = thing.state == "closed"
-        verb = "Open" if closed else "Close"
-        items += [MenuItem(label=f"{verb} {the}", plan=_plan(f"{verb.lower()} {the}", here, 0.1, f"{thing.id}:{'open' if closed else 'closed'}"))]
-    elif thing.kind == "board":
-        items += [MenuItem(label="Write on the whiteboard…", prefill="write on the whiteboard: ", mode="do")]
-    elif thing.kind == "window":
-        items += [MenuItem(label="Look out the window", plan=_plan("look out the window for a moment", here, 1))]
-    elif thing.kind == "desk":
-        items += [MenuItem(label=f"Wait by {the}", plan=_plan(f"wait by {the}", here, 1)),
-                  MenuItem(label=f"Leave a note on {the}…", prefill=f"leave a note on {the} that says: ", mode="do")]
-    elif thing.kind == "bed":
-        items += [MenuItem(label="Lie down for a few minutes", plan=_plan(f"lie down on {the} for a few minutes", here, 5))]
-    elif thing.kind == "tv":
-        items += [MenuItem(label="Turn the TV on", plan=_plan("turn the TV on", here, 0.2)),
-                  MenuItem(label="Turn the TV off", plan=_plan("turn the TV off", here, 0.2))]
-    elif thing.kind in ("chair", "bench", "sofa"):
-        items += [MenuItem(label=f"Sit on {the}", plan=_plan(f"sit down on {the}", f"at:{thing.id}", 0.2))]
-    elif thing.kind == "bin":
-        items += [MenuItem(label="Have a smoke", plan=_plan("light a cigarette by the ashtray and smoke it", here, 5))]
-    elif thing.kind in ("plant", "tree"):
-        items += [MenuItem(label=f"Stand by {the} for a minute", plan=_plan(f"stand by {the} for a minute", here, 1))]
-    elif thing.kind == "car":
-        items += [MenuItem(label="Lean on the car", plan=_plan("lean on the parked car", here, 1))]
+    me = w.player()
+    for u in uses.uses_of(thing, me):
+        item = uses.held(u, me)
+        if u.prefill:
+            items.append(MenuItem(label=uses.fill(u.label, thing, item=item), prefill=uses.fill(u.prefill, thing, item=item), mode="do"))
+            continue
+        for c in (people if u.for_each_person else [None]):
+            ps = uses.plans(thing, u, here, (c.id, c.name) if c else None, item)
+            r = uses.ref(thing, u, c.id if c else "")
+            if len(ps) == 1:
+                plan = _plan(ps[0].text, ps[0].move_to, ps[0].minutes, ps[0].door, r)
+            else:  # one step per walk: the counter, then Priya
+                plan = ActionPlan(summary=uses.plan(thing, u, here, (c.id, c.name) if c else None, item).text, feasible=True,
+                                  why_not="", steps=[PlanStep(text=p.text, move_to=p.move_to, door=p.door, through=False,
+                                                              minutes=p.minutes, use=f"{r}#{n + 1}") for n, p in enumerate(ps)])
+            items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else "", item), plan=plan))
     items += [MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
               MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
     return items

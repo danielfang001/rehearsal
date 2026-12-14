@@ -19,7 +19,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from rehearsal import storyteller
+from rehearsal import catalog, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
 from rehearsal.scenes import Director, SceneOut
@@ -58,7 +58,14 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
     goal = resolve(w, where, c.id)
     if goal is None or goal == tuple(c.pos):
         return 0
+    carried = [f for f in w.room.furniture if f.carried_by == c.id]
+    for f in carried:  # what you push doesn't stand in your way
+        w.room.furniture.remove(f)
     route = path(w.room, tuple(c.pos), goal)
+    if route and len(route) >= 2:
+        for f in carried:  # it ends up one tile behind you
+            f.x, f.y = route[-2]
+    w.room.furniture += carried
     if not route:
         return 0
     c.path = c.path + route[1:] if keep_path and c.path else route
@@ -70,8 +77,8 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
 
 def set_door(w: World, spec: str) -> bool:
     door_id, _, state = spec.partition(":")
-    door = next((f for f in w.room.furniture if f.id == door_id and f.kind == "door"), None)
-    if door and state in ("open", "closed"):
+    door = next((f for f in w.room.furniture if f.id == door_id and catalog.in_wall(f)), None)
+    if door and state in (catalog.KINDS[door.kind].states or ("open", "closed")):
         door.state = state
         return True
     return False
@@ -97,26 +104,64 @@ def watchers(w: World) -> set[str]:
     return visible_people(w, w.player()) & {c.id for c in w.npcs()}
 
 
+def _fill_from_use(w: World, x, who) -> tuple | None:
+    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog,
+    unless it already says. Returns the use, looked up now (before a door it opens changes what applies), for
+    uses.apply after the walk. Unknown uses are ignored: the free text still happens."""
+    if not getattr(x, "use", ""):
+        return None
+    found = uses.find(w, x.use)
+    if not found:
+        log_.warning("unknown use %r", x.use)
+        return None
+    p = uses.plan_of(w, x.use, who)
+    if not x.move_to and not x.door:
+        x.move_to = p.move_to
+    if not x.door and p.door:
+        x.door = p.door
+    return found
+
+
+def _split_uses(w: World, steps: list[PlanStep]) -> list[PlanStep]:
+    """A step naming a whole use with several walks ("make a coffee for Priya": the counter, then Priya)
+    becomes one step per walk."""
+    out = []
+    for s in steps:
+        later = uses.later_parts(w, s.use) if s.use and not s.move_to else []
+        if not later:
+            out.append(s)
+            continue
+        first = uses.plan_of(w, s.use, w.player())
+        out.append(s.model_copy(update={"use": s.use + "#1", "text": first.text, "minutes": first.minutes}))
+        out += [PlanStep(text=pl.text, move_to="", door="", through=False, minutes=pl.minutes, use=r) for pl, r in later]
+    return out
+
+
 def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
     """Do the player's steps one by one, moving the clock. Each step is logged with who saw it from
     where the player was at that moment. With checkpoints, stop right after a step that brings the
     player into a new person's view, so they can react. Returns the steps not done yet."""
     p = w.player()
+    steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
-        door = next((f for f in w.room.furniture if f.kind == "door" and f.id == step.door.partition(":")[0]), None)
+        used = _fill_from_use(w, step, p)
+        door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
         if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
-            if dist((door.x, door.y), tuple(p.pos)) > 1.5:
-                route = path(w.room, tuple(p.pos), (door.x, door.y))
+            spot = min(catalog.tiles(door), key=lambda t: dist(t, tuple(p.pos)))  # its nearest tile (wide doors)
+            if dist(spot, tuple(p.pos)) > 1.5:
+                route = path(w.room, tuple(p.pos), spot)
                 if len(route) >= 2:
                     w.clock += walk(w, p, f"tile:{route[-2][0]},{route[-2][1]}", keep_path=True)
             if step.through:  # walk onto the door tile; closing it below moves you out the far side
-                w.clock += walk(w, p, f"tile:{door.x},{door.y}", keep_path=True)
+                w.clock += walk(w, p, f"tile:{spot[0]},{spot[1]}", keep_path=True)
         elif step.move_to:
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
+        if used:
+            uses.apply(w, p, used, step.use, clock=True)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
-        if door and tuple(p.pos) == (door.x, door.y):
+        if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
         clip.beats.append(Beat(at=w.clock - clip.start, character=p.id, says="", action=step.text,
@@ -264,6 +309,13 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
+            used = _fill_from_use(w, b, c)
+            if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
+                # using a door: stop beside it, not in the doorway it's about to close
+                d = next(f for f in w.room.furniture if f.id == b.door.partition(":")[0])
+                spot = min(catalog.tiles(d), key=lambda t: dist(t, tuple(c.pos)))
+                route = path(w.room, tuple(c.pos), spot) if dist(spot, tuple(c.pos)) > 1.5 else []
+                b.move_to = f"tile:{route[-2][0]},{route[-2][1]}" if len(route) >= 2 else ""
             t = clip.start + b.at
             if b.move_to:
                 start, n = tuple(c.pos), len(c.path)
@@ -274,6 +326,20 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
+            if used:
+                def track(do):  # a walk inside a use (the counter, then Priya; mowing a lawn) plays before the line
+                    start, n = tuple(c.pos), len(c.path)
+                    do()
+                    if len(c.path) > n:
+                        walked[c.id] = walked.get(c.id) or [start]
+                        walked[c.id] += c.path[n:] if n else c.path[1:]
+                track(lambda: uses.apply(w, c, used, b.use))
+                for pl, r in uses.later_parts(w, b.use):
+                    if pl.move_to:
+                        track(lambda: walk(w, c, pl.move_to, keep_path=True))
+                    nxt = uses.find(w, r)
+                    if nxt:
+                        track(lambda: uses.apply(w, c, nxt, r))
             n_log = len(w.log)
             if b.action:
                 c.action = b.action
@@ -471,9 +537,13 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
     for b in target.beats:
         if b.at > at:
             break
+        used = uses.find(w, b.use) if b.use else None  # before the door changes what applies
         run_steps(w, clip, [PlanStep(text=b.action, move_to=b.move_to, door="", minutes=0)], set(), checkpoints=False)
         if b.door:
             set_door(w, b.door)
+        who = next((c for c in w.characters if c.id == b.character), None)
+        if used and who:
+            uses.apply(w, who, used, b.use)
         clip.beats[-1].door = b.door
     w.clock = max(w.clock, clip.start + int(at))
     clip.duration, clip.cut_at = target.duration, at

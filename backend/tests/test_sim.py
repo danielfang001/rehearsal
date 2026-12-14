@@ -11,7 +11,7 @@ from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.engine import apply_clip, break_in, break_in_action, check_breaks, make_clip, take_turn, tick
 from rehearsal.perception import as_witnessed, perceive, scenes, witnesses
 from rehearsal.scenes import MockDirector, SceneOut
-from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought
+from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought, World
 from rehearsal.world_map import area_of, blocked, hearing, path, perceives, resolve, sees
 
 YOU, MARCUS, PRIYA = (6, 7), (9, 7), (14, 7)
@@ -840,3 +840,327 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
     saved = [json.loads(x) for f in scenes.LEAKS_DIR.glob("*.jsonl") for x in f.read_text().splitlines()]
     assert len(saved) == 1 and saved[0]["leaks"][0]["why"] == "nobody told him about the job"
     assert "ONLY MARCUS KNOWS" in saved[0]["blocks"]["marcus"] and saved[0]["still_there"] == []
+
+
+def test_builder_reports_gaps_and_only_general_fixes():
+    """report_gap appends to the gap log. A proposed fix needs two other uses; otherwise it's refused."""
+    from rehearsal import draft
+    d = draft.Draft()
+    base = {"asked": "let me mow the lawn", "blocked_by": "no way to change tiles as someone walks",
+            "did_instead": "left the lawn as is", "severity": "blocked"}
+    _, ok = d.run("report_gap", {**base, "fix": "add a mow_lawn effect"})
+    assert not ok
+    _, ok = d.run("report_gap", {**base, "fix": "a cover effect: walk every tile of an area, running effects on each",
+                                 "other_uses": ["vacuuming a room", "raking leaves"]})
+    assert ok
+    _, ok = d.run("report_gap", base)  # no fix is fine
+    assert ok
+    lines = [json.loads(x) for x in (draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()]
+    reported = [x for x in lines if x["kind"] == "reported"]
+    assert len(reported) == 2 and reported[0]["other_uses"] == ["vacuuming a room", "raking leaves"] and reported[1]["fix"] == ""
+    # every failed tool call of the builder's is logged too (here: the refused one-off fix); yours by hand aren't
+    errors = [x for x in lines if x["kind"] == "tool error"]
+    assert len(errors) == 1 and errors[0]["tool"] == "report_gap" and "two other" in errors[0]["error"]
+    d.run("make_tile", {"name": "grass", "entry": {"color": "#00ff00"}}, who="you")
+    assert len((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()) == len(lines)
+
+
+def test_catalog_drives_walking_sight_and_names():
+    """Object kinds are data (backend/catalog/base.json): walking, sight, seats and other names come from it, and
+    a look with a bad formula or no colour is refused."""
+    import pytest
+    from rehearsal import catalog
+    from rehearsal.catalog import Kind
+    assert {"sofa", "door", "double door"} <= set(catalog.KINDS) and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
+    assert "sofa" in catalog.BLOCKING and "sofa" in catalog.SEATS and "chair" not in catalog.BLOCKING
+    assert "window" in catalog.SEE_THROUGH and "shelf" not in catalog.SEE_THROUGH
+    Kind.model_validate({"look": [{"rect": [0, 0, "w-4", "floor(h/2)"], "fill": "#ffffff"}]})
+    for bad in [{"rect": [0, 0, "w-4", "__import__('os')"], "fill": "#fff"},  # not a formula
+                {"rect": [0, 0, "w", "h"]},  # no colour
+                {"circle": [1, 2], "fill": "#fff"},  # wrong count
+                {"rect": [0, 0, "w", "h"], "circle": [1, 2, 3], "fill": "#fff"}]:  # two shapes
+        with pytest.raises(ValueError):
+            Kind.model_validate({"look": [bad]})
+
+
+def test_a_beat_that_names_a_use_walks_there_and_does_it():
+    """Uses come from the catalog: a beat naming "<door id>:Open {the}" walks the person up beside the door and
+    opens it; a beat naming a seat's use sits them on it; the menu lists the same uses."""
+    from rehearsal import uses
+    from rehearsal.actions import menu
+    w = server.load_scenario("roommates")
+    door = next(f for f in w.room.furniture if f.kind == "door")
+    door.state = "closed"
+    assert [u.label for u in uses.uses_of(door)] == ["Open {the}"]
+    assert any(m.label.startswith("Open ") and m.plan.steps[0].use == f"{door.id}:Open {{the}}" for m in menu(w, door.x, door.y))
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    beats = [Beat(at=1, character="sam", says="", action="gets up to open the door", move_to="", use=f"{door.id}:Open {{the}}", causes=[]),
+             Beat(at=9, character="jordan", says="", action="flops onto the sofa", move_to="", use=f"{sofa.id}:Sit on {{the}}", causes=[])]
+    clip = make_clip(w, ["you", "sam", "jordan"], scene_out(beats=beats), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    sam, jordan = w.char("sam"), w.char("jordan")
+    d = next(f for f in w.room.furniture if f.id == door.id)
+    assert d.state == "open" and abs(sam.pos[0] - d.x) + abs(sam.pos[1] - d.y) == 1  # beside it, not in it
+    assert sofa.x <= jordan.pos[0] < sofa.x + sofa.w and sofa.y <= jordan.pos[1] < sofa.y + sofa.h
+
+
+def test_a_double_door_is_two_doorway_tiles_that_open_and_close_together():
+    """Doors are catalog objects that stand in a wall. A double door takes two wall tiles: both are doorways,
+    a closed one blocks sight and is walked around when it can be, and its menu works from either tile."""
+    from rehearsal import catalog
+    from rehearsal.actions import menu
+    from rehearsal.draft import Draft
+    from rehearsal.world_map import _opaque, area_of, blocked, path
+    d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
+    msg, ok = d.run("add_door", {"between": ["your room", "living room"], "kind": "double door"})
+    assert ok, msg
+    w, _ = d.world()
+    dd = next(f for f in w.room.furniture if f.kind == "double door")
+    assert (dd.w, dd.h) == (2, 1) and dd.state == "closed" and dd.id != "door_outside"
+    tiles = catalog.tiles(dd)
+    assert all(area_of(w.room, t) == "doorway" for t in tiles) and not tiles & blocked(w.room)
+    assert tiles <= _opaque(w.room)  # closed: you can't see through it
+    for t in tiles:
+        assert any(m.label.startswith("Open ") for m in menu(w, *t))
+    dd.state = "open"
+    assert not tiles & _opaque(w.room)
+    above, below = (dd.x, dd.y - 1), (dd.x + 1, dd.y + 1)
+    assert set(path(w.room, above, below)) & tiles  # the short way is through it
+
+
+def test_uses_change_state_and_what_people_hold():
+    """Effects beyond walking: the TV's state decides which of its uses shows; making a coffee puts one in your
+    hands, making one for someone puts one in theirs; a use that needs something in hand only shows when you
+    hold it, and drops it. Everyone nearby sees what you hold."""
+    from rehearsal import uses
+    from rehearsal.actions import menu
+    from rehearsal.perception import perceive
+    w = server.load_scenario("roommates")
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    assert [u.label for u in uses.uses_of(tv)] == ["Turn the TV on"]
+    clip = make_clip(w, ["you", "sam"], scene_out(beats=[
+        Beat(at=1, character="sam", says="", action="turns the TV on", move_to="", use=f"{tv.id}:Turn the TV on", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    assert tv.state == "on" and [u.label for u in uses.uses_of(tv)] == ["Turn the TV off"]
+
+    w = server.load_scenario("resignation")
+    me, other = w.player(), next(c for c in w.characters if not c.is_player)
+    coffee = next(f for f in w.room.furniture if f.id == "coffee")
+    bin_ = next(f for f in w.room.furniture if f.id == "ashtray")
+    assert not any(m.label.startswith("Throw away") for m in menu(w, bin_.x, bin_.y))  # empty hands
+    assert uses.run(w, me, "coffee:Make yourself a coffee") and me.holding == ["a coffee"]
+    r = f"coffee:Make a coffee for {{name}}@{other.id}"
+    assert not uses.run(w, me, r + "#1") and uses.run(w, me, r + "#2") and other.holding == ["a coffee"]
+    other.pos = list(me.pos)
+    other.pos[0] += 1
+    assert "holding a coffee" in perceive(w, other)
+    labels = [m.label for m in menu(w, bin_.x, bin_.y)]
+    assert "Throw away a coffee" in labels
+    assert uses.run(w, me, "ashtray:Throw away {held}") and me.holding == []
+    assert not uses.run(w, me, "ashtray:Throw away {held}")  # nothing left to throw away
+    w2 = server.load_scenario("resignation")
+    assert uses.find(w2, "coffee:Make a coffee for Marcus@marcus")  # the name filled in, as the model writes it
+
+
+def test_a_use_with_two_walks_is_two_steps():
+    """Making a coffee for someone walks to the counter first, then to them: one step per walk in the menu,
+    and a beat that names the whole use walks both legs before its line shows."""
+    from rehearsal.actions import menu
+    w = server.load_scenario("resignation")
+    coffee = next(f for f in w.room.furniture if f.id == "coffee")
+    m = next(m for m in menu(w, coffee.x, coffee.y) if m.label == "Make a coffee for Marcus")
+    assert [s.move_to.split(":")[0] for s in m.plan.steps] == ["tile", "near"]
+    assert [s.use[-2:] for s in m.plan.steps] == ["#1", "#2"]
+    priya, marcus = w.char("priya"), w.char("marcus")
+    marcus.holding = []
+    clip = make_clip(w, ["you", "priya", "marcus"], scene_out(beats=[
+        Beat(at=1, character="priya", says="Here, you look like you need it.", action="",
+             move_to="", use="coffee:Make a coffee for {name}@marcus", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    line = next(l for l in w.log if l.speaker == "priya" and l.text.startswith("Here"))
+    assert any(abs(x - coffee.x) + abs(y - coffee.y) <= 2 for x, y in line.walk)  # went by the counter
+    assert abs(priya.pos[0] - marcus.pos[0]) + abs(priya.pos[1] - marcus.pos[1]) <= 2  # ended by Marcus
+    assert marcus.holding == ["a coffee"]
+
+
+def test_a_use_can_change_the_floor_under_you():
+    """Floors are tile kinds in the catalog; older maps store colours, which still name a kind. A `tile` effect
+    changes the floor under the person, only from the kind it names, and the change stays in the map."""
+    from rehearsal import catalog, uses
+    from rehearsal.catalog import Use, tile_kind
+    w = server.load_scenario("roommates")
+    me = w.player()
+    outside = next((x, y) for y in range(w.room.height) for x in range(w.room.width)
+                   if not w.room.cell((x, y)).area and (x, y) not in catalog.doorways(w.room))
+    me.pos = outside
+    assert tile_kind(w.room.cell(outside).floor) == "grass" and tile_kind("#c9a27a") == "wood"
+    tree = next(f for f in w.room.furniture if f.kind == "tree")
+    mow = Use(label="Mow here", effects=[{"tile": {"to": "cut grass", "only": "grass"}}])
+    assert uses.apply(w, me, (tree, mow, ""))
+    assert w.room.cell(outside).floor == "cut grass" and w.room.cell(outside).area == ""
+    w2 = World.model_validate_json(w.model_dump_json())  # saved and loaded: still cut
+    assert tile_kind(w2.room.cell(outside).floor) == "cut grass"
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    me.pos = (sofa.x, sofa.y + 1)
+    assert not uses.apply(w, me, (tree, mow, ""))  # indoors there's no grass to cut
+
+
+MOWER = {
+    "size": [1, 1], "color": "#b8423b", "solid": True, "see_through": True,
+    "states": ["off", "running"], "default_state": "off",
+    "uses": [{"label": "Mow the lawn", "say": "mow the lawn", "if_state": "off", "effects": [
+        {"go": "here"}, {"take_along": True}, {"state": "running"},
+        {"noise": {"sound": "a lawn mower roaring", "reach": 12}},
+        {"cover": {"radius": 2, "minutes_per_tile": 0.1, "each_tile": [{"tile": {"to": "cut grass", "only": "grass"}}]}},
+        {"state": "off"}, {"take_along": False}]}],
+}
+
+
+def test_mowing_walks_the_lawn_cuts_the_grass_and_pushes_the_mower(monkeypatch):
+    """`cover` walks a person over every free grass tile near them, row by row, cutting each one; `take_along`
+    makes the mower follow one tile behind until they let go. A beat that mows shows the whole walk."""
+    from rehearsal import catalog
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import blocked
+    monkeypatch.setitem(catalog.KINDS, "lawn mower", catalog.Kind.model_validate(MOWER))
+    w = server.load_scenario("roommates")
+    b = w.room.building
+    spot = (b.x + 3, b.y + b.h + 3)  # out on the lawn, below the building
+    assert not w.room.cell(spot).area and spot not in blocked(w.room)
+    w.room.furniture.append(Furniture(id="mower", kind="lawn mower", x=spot[0], y=spot[1]))
+    sam = w.char("sam")
+    clip = make_clip(w, ["you", "sam"], scene_out(beats=[
+        Beat(at=1, character="sam", says="Somebody had to do it.", action="", move_to="", use="mower:Mow the lawn", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    mower = next(f for f in w.room.furniture if f.id == "mower")
+    cut = [(x, y) for y in range(w.room.height) for x in range(w.room.width) if w.room.cell((x, y)).floor == "cut grass"]
+    assert len(cut) >= 12  # a 5x5 patch, less the map edge and a tree
+    assert all(abs(x - sam.pos[0]) <= 4 and abs(y - sam.pos[1]) <= 4 for x, y in cut)
+    assert mower.state == "off" and not mower.carried_by and (mower.x, mower.y) != spot  # pushed, then let go
+    assert abs(mower.x - sam.pos[0]) + abs(mower.y - sam.pos[1]) == 1  # left right behind Sam
+    line = next(l for l in w.log if l.speaker == "sam" and l.text.startswith("Somebody"))
+    assert len(line.walk) >= 12 and set(cut) <= set(map(tuple, line.walk))  # the map plays every tile walked
+
+
+def test_noise_is_heard_nearby_and_covers_talk(monkeypatch):
+    """A use's noise is a sound in the log, heard by people within reach (less far through walls). An object
+    whose state makes noise (the TV on) is heard nearby, and talk near it carries less far."""
+    from rehearsal import catalog, uses
+    from rehearsal.perception import perceive
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import hearing
+    monkeypatch.setitem(catalog.KINDS, "lawn mower", catalog.Kind.model_validate(MOWER))
+    w = server.load_scenario("roommates")
+    b = w.room.building
+    w.room.furniture.append(Furniture(id="mower", kind="lawn mower", x=b.x + 3, y=b.y + b.h + 2))
+    sam = w.char("sam")
+    uses.run(w, sam, "mower:Mow the lawn")
+    sound = next(l for l in w.log if l.text.startswith("Sound: a lawn mower"))
+    assert "sam" in sound.witnesses
+
+    w = server.load_scenario("roommates")
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    me, sam = w.player(), w.char("sam")
+    me.pos, sam.pos = (tv.x, tv.y + 1), (tv.x + 3, tv.y + 1)
+    before = hearing(w, tuple(sam.pos), tuple(me.pos))
+    assert "can hear" not in perceive(w, me)
+    tv.state = "on"
+    assert "You can hear: the TV playing" in perceive(w, me)
+    after = hearing(w, tuple(sam.pos), tuple(me.pos))
+    assert (before, after) == ("clear", "partial")
+
+
+def test_the_workshop_makes_new_objects_and_floors():
+    """make_tile and make_object check an entry, save it to catalog/mine/ and add it now; it can be placed and
+    drawn at once, loads again after a restart, and a scenario keeps a copy so it loads without the file."""
+    from rehearsal import catalog
+    from rehearsal.draft import Draft
+    from rehearsal.layout import resolve_scenario
+    from rehearsal.picture import object_png
+    d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
+    # mistakes come back as plain messages, and nothing is saved
+    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    assert d.run("show_entry", {"name": "toaster"})[0].endswith("yours: none yet")
+    bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
+    msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
+    assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
+    msg, ok = d.run("make_object", {"name": "blob", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
+    assert not ok and "zero" in msg and "blob" not in catalog.KINDS
+    # a floor, then an object whose use changes floors into it
+    assert d.run("make_tile", {"name": "Short Grass", "entry": {"color": "#7a9650", "stripe": "#889f5c"}})[1]
+    mower = {**MOWER, "look": [{"rrect": [6, 10, "w-12", "h-18"], "r": 5, "fill": "#d23c32"}],
+             "uses": [{**MOWER["uses"][0], "effects": [
+                 {"go": "here"}, {"take_along": True},
+                 {"cover": {"radius": 2, "each_tile": [{"tile": {"to": "short grass", "only": "grass"}}]}},
+                 {"take_along": False}]}]}
+    msg, ok = d.run("make_object", {"name": "Lawn Mower", "entry": mower})
+    assert ok and "Mow the lawn" in msg, msg
+    assert {p.name for p in catalog.MINE.glob("*.json")} == {"short_grass.json", "lawn_mower.json"}
+    assert object_png("lawn mower")[:4] == b"\x89PNG" and "lawn mower" in catalog.BLOCKING
+    assert catalog.LETTERS["lawn mower"] not in {v for n, v in catalog.LETTERS.items() if n != "lawn mower"}
+    shown = json.loads(d.run("show_entry", {"name": "Lawn Mower"})[0])
+    assert shown["uses"][0]["label"] == "Mow the lawn" and shown["solid"] is True
+    b = d.room().building
+    msg, ok = d.run("place_furniture", {"kind": "lawn mower", "tile": [b.x + 3, b.y + b.h + 2], "id": "mower"})
+    assert ok, msg
+    # after a restart it's still there; a scenario that uses it carries a copy
+    catalog.reload()
+    assert "lawn mower" in catalog.KINDS and "short grass" in catalog.TILES
+    saved = {**d.data, "catalog": catalog.entries_used(d.room())}
+    assert set(saved["catalog"]["objects"]) == {"lawn mower"} and set(saved["catalog"]["tiles"]) == {"short grass"}
+    for p in catalog.MINE.glob("*.json"):
+        p.unlink()
+    catalog.reload()
+    assert "lawn mower" not in catalog.KINDS
+    resolve_scenario(saved)
+    assert "lawn mower" in catalog.KINDS and "short grass" in catalog.TILES
+
+
+def test_saving_an_edited_built_in_scenario_keeps_both(client, tmp_path, monkeypatch):
+    """Opening a built-in scenario in the builder and pressing Save and play plays your edit (saved as
+    <name>_mine), not the original, which stays as it was."""
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    monkeypatch.setattr(server, "builder", None)
+    monkeypatch.setattr(server, "DRAFT", tmp_path / "draft.json")
+    client.post("/api/build/new", json={"scenario": "roommates"})
+    b = client.get("/api/build").json()["world"]["room"]["building"]
+    client.post("/api/build/tool", json={"name": "place_furniture", "args": {"kind": "bench", "tile": [b["x"] + 3, b["y"] + b["h"] + 2], "id": "newbench"}})
+    p = client.post("/api/build/save").json()
+    assert p["world"]["scenario_id"] == "roommates_mine" and (tmp_path / "roommates_mine.json").exists()
+    assert any(f["id"] == "newbench" for f in p["world"]["room"]["furniture"])
+
+
+def test_short_colours_are_spelled_out_so_both_drawings_agree():
+    """#222 means #222222 everywhere. (The browser read it as 0x000222, Python didn't read it at all: the
+    builder's handles and wheels vanished from its pictures.) Anything that isn't a colour is refused."""
+    from rehearsal import catalog
+    k = catalog.Kind.model_validate({"color": "#ABC", "look": [{"rect": [0, 0, 4, 4], "fill": "#222", "stroke": "#f00"},
+                                                               {"rect": [0, 0, 4, 4], "fill": "floor"}]})
+    assert k.color == "#aabbcc" and k.look[0].fill == "#222222" and k.look[0].stroke == "#ff0000" and k.look[1].fill == "floor"
+    for bad in ("red", "#12", "222222"):
+        with pytest.raises(ValueError):
+            catalog.Kind.model_validate({"look": [{"rect": [0, 0, 4, 4], "fill": bad}]})
+
+
+def test_a_use_can_depend_on_whether_you_push_the_thing():
+    """if_carried: "Push" only while you aren't pushing it, "Let go" only while you are."""
+    from rehearsal import catalog, uses
+    from rehearsal.state import Furniture
+    cart = {"size": [1, 1], "solid": True, "uses": [
+        {"label": "Push {the}", "if_carried": False, "effects": [{"go": "here"}, {"take_along": True}]},
+        {"label": "Let go of {the}", "if_carried": True, "effects": [{"take_along": False}]}]}
+    catalog.add_entries({"cart": cart})
+    w = server.load_scenario("roommates")
+    me, sam = w.player(), w.char("sam")
+    f = Furniture(id="cart", kind="cart", x=1, y=1)
+    w.room.furniture.append(f)
+    assert [u.label for u in uses.uses_of(f, me)] == ["Push {the}"]
+    uses.run(w, me, "cart:Push {the}")
+    assert f.carried_by == me.id and [u.label for u in uses.uses_of(f, me)] == ["Let go of {the}"]
+    assert [u.label for u in uses.uses_of(f, sam)] == ["Push {the}"]  # Sam isn't pushing it
+    uses.run(w, me, "cart:Let go of {the}")
+    assert not f.carried_by

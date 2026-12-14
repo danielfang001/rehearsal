@@ -29,7 +29,7 @@ The order of items says nothing about priority.
   take screenshots of the game and check the result. Needs rules and a system prompt: what it may change, which
   tests must pass, how it checks its work, and how a person reviews and undoes a change. This also covers the
   old "Workshop" idea: the builder making new objects, tools and interactions in the world (how they look and
-  what you can do with them), not just placing furniture that already exists.
+  what you can do with them), not just placing furniture that already exists. Design: docs/WORKSHOP.md.
 
 - Keep talking to the builder: treat a new scenario like a coding agent I build with and keep talking to.
 

@@ -1,3 +1,4 @@
+import { loadCatalog } from "./catalog";
 import * as music from "./music";
 import { CharactersTab } from "./characters";
 import { openRemember } from "./remember";
@@ -52,6 +53,7 @@ function select(id: string, focus: boolean) {
 }
 
 async function boot() {
+  await loadCatalog();
   state = await api.state();
   // Draw at the screen's real pixel density, then shrink with CSS, so it's sharp on Retina.
   const game = new Phaser.Game({
@@ -489,6 +491,7 @@ function npcPanel(w: World, c: Character) {
     <h3>${esc(c.name)} <span class="muted">${esc(c.role)}</span></h3>
     <p class="muted">${where}</p>
     ${c.action || c.activity ? `<p class="muted"><i>${esc(c.action || c.activity)}</i></p>` : ""}
+    ${c.holding?.length ? `<p class="muted">Holding ${esc(c.holding.join(" and "))}</p>` : ""}
     ${c.plan ? `<p class="muted">Agreed to: ${esc(c.plan.label)}</p>` : ""}
     <div class="label">Mood <b>${c.mood_now}</b></div>
     <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>

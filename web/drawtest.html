@@ -1,0 +1,16 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><title>Drawing check</title><link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<style>
+  body { font: 13px system-ui; background: #222; color: #ddd; margin: 16px; }
+  #out { display: flex; gap: 16px; align-items: flex-start; }
+  #out figure { margin: 0; } figcaption { margin-bottom: 4px; }
+  .bad { color: #ff8080; }
+</style></head>
+<body>
+<p>Every kind of object in every state, drawn by the browser (the game's own code) and by the backend (Python,
+for the builder's pictures). They must look the same. <span id="result">Drawing…</span></p>
+<div id="out"></div>
+<script type="module" src="/src/drawtest.ts"></script>
+</body>
+</html>

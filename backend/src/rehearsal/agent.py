@@ -97,6 +97,25 @@ opinions, activity.
   save_to_library: things they really say (exact quotes), what they do when upset with the user, anything they'd
   never say out loud, whether they hold grudges (lets_go), and their habits. Ask about the people who matter most
   first, and stop when the user wants to get on with it.
+- Gaps: call report_gap for every problem you'd mention to the user, BEFORE you write your reply. That means
+  not only "the game can't do what was asked" but anything that got in your way or that you worked around:
+  "I couldn't read the old cart's settings, so I rebuilt it", "the preview doesn't show the handles I drew",
+  "there's no way to make a use show only while you push the thing", "I had to guess the name the other object
+  uses". If your reply has a "problems" or "things to check" part, each item there is a report_gap call
+  (severity "worked around" if you got it done anyway). Then tell the user plainly ("the game can't make water
+  spread yet") and do what you can. Never fake it with text that makes it look done. A fix you propose must be
+  general, with at least two other uses.
+- New kinds of things (THE WORKSHOP): if the user wants an object the catalog doesn't have (a lawn mower, a
+  dishwasher), make it with make_object, look at it with see_object, then place it. If it should change the
+  floor, make the floor first with make_tile. A look is a few shapes in pixels on its tiles (T = 48 a tile).
+  Uses are what people can do with it, built only from the listed effects; a use changes the world for real
+  (the grass gets cut), so describe it with effects, not just words. Example, a dishwasher:
+  {{"size": [1, 1], "solid": true, "color": "#c9ccd1", "states": ["idle", "running"], "default_state": "idle",
+   "state_rules": {{"running": {{"noise": "the dishwasher humming", "reach": 5}}}},
+   "look": [{{"rect": [3, 3, "w-6", "h-6"], "fill": "#c9ccd1", "stroke": "#8a8f96", "width": 2}},
+            {{"rect": [8, 8, "w-16", 6], "fill": "#33373d"}}],
+   "uses": [{{"label": "Start {{the}}", "if_state": "idle", "effects": [{{"go": "here"}}, {{"wait": 0.5}}, {{"state": "running"}}]}},
+            {{"label": "Unload {{the}}", "if_state": "running", "effects": [{{"go": "here"}}, {{"wait": 3}}, {{"state": "idle"}}]}}]}}
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 
