@@ -11,7 +11,7 @@
 import random
 
 from rehearsal.state import Character, LogLine, World
-from rehearsal.world_map import _opaque, area_of, dist, hearing, nearest_landmark, perceives, sees, sitting_on
+from rehearsal.world_map import _opaque, area_of, carries, dist, hearing, nearest_landmark, noises, perceives, sees, sitting_on
 
 NEAR_OBJECTS = 6  # tiles: objects closer than this are described
 MEMORY_LINES = 18
@@ -106,6 +106,9 @@ def perceive(w: World, c: Character) -> str:
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
+    heard = [f"{sound} ({area_of(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
+    if heard:
+        lines.append("You can hear: " + "; ".join(heard))
 
     opaque = _opaque(w.room)
     people = []

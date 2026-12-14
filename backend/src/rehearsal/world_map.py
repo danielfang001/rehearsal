@@ -177,9 +177,32 @@ def dist(a: Tile, b: Tile) -> float:
     return hypot(a[0] - b[0], a[1] - b[1])
 
 
+def carries(w: World, source: Tile, listener: Tile, reach: int) -> bool:
+    """Does a noise from `source` reach `listener`? Walls between them halve how far it carries."""
+    d = dist(source, listener)
+    if inside(w.room, source) != inside(w.room, listener) or not sees(w.room, source, listener):
+        d *= 2
+    return d <= reach
+
+
+def noises(w: World) -> list[tuple[Tile, str, int]]:
+    """Sounds going on now: objects whose state makes noise (a TV that's on). (where, sound, reach)"""
+    out = []
+    for f in w.room.furniture:
+        r = catalog.KINDS[f.kind].state_rules.get(catalog.state(f)) if f.kind in catalog.KINDS else None
+        if r and r.noise:
+            out.append(((f.x, f.y), r.noise, r.reach))
+    return out
+
+
 def hearing(w: World, speaker: Tile, listener: Tile) -> str:
-    """'clear', 'partial' (catches fragments) or 'none'."""
+    """'clear', 'partial' (catches fragments) or 'none'. A noise near the listener (the TV on, within half its
+    reach) makes talk carry less far."""
     d = dist(speaker, listener)
+    for at, _, reach in noises(w):
+        if dist(at, listener) <= reach / 2 and carries(w, at, listener, reach):
+            d += 4
+            break
     if inside(w.room, speaker) != inside(w.room, listener):
         return "none"  # walls: nobody outside hears what's said inside, and the other way round
     a, b = area_of(w.room, speaker), area_of(w.room, listener)

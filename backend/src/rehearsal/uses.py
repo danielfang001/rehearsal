@@ -232,6 +232,14 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     elif e.take_along is False and f.carried_by:
         f.carried_by = ""
         done.append(f"{who.name} leaves {the(f)}")
+    if e.noise:
+        from rehearsal.engine import log
+        from rehearsal.world_map import area_of, carries
+        at = (f.x, f.y)
+        line = log(w, "event", f"Sound: {e.noise.sound} (from the {area_of(w.room, at)})")
+        line.witnesses = {c.id: "clear" for c in w.characters if c.status == "present"
+                          and (c.id == who.id or carries(w, at, (c.pos[0], c.pos[1]), e.noise.reach))}
+        done.append(f"{e.noise.sound}, heard by {len(line.witnesses)}")
     if e.remove and f in w.room.furniture:
         w.room.furniture.remove(f)
         done.append(f"{the(f)} is gone")

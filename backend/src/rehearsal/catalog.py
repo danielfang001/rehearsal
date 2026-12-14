@@ -95,6 +95,8 @@ class StateRule(BaseModel):
     solid: bool | None = None
     see_through: bool | None = None
     blocks_sound: bool | None = None
+    noise: str = ""  # a sound it makes all the time in this state ("the TV playing"): heard nearby, covers quiet talk
+    reach: int = 8  # how many tiles away the noise is heard
 
 
 class TileChange(BaseModel):
@@ -111,6 +113,12 @@ class Cover(BaseModel):
     each_tile: list["Effect"] = []
 
 
+class Noise(BaseModel):
+    """A sound the use makes, heard by everyone within `reach` tiles (about half as far through walls)."""
+    sound: str  # "a lawn mower roaring"
+    reach: int = 10
+
+
 class Effect(BaseModel):
     """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
     go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
@@ -125,6 +133,7 @@ class Effect(BaseModel):
     tile: TileChange | None = None  # change the floor under the person
     take_along: bool | None = None  # true: the object follows the person from now on (pushed, carried); false: let go
     cover: Cover | None = None  # walk over a patch of floor, doing something on every tile
+    noise: Noise | None = None  # make a sound people nearby hear
 
     @model_validator(mode="after")
     def _one(self):

@@ -380,6 +380,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   changes the floor under the person, for example grass to cut grass.
 - `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
   over a patch of floor, doing its `each_tile` effects on every tile: mowing is cover + tile.
+- Noise: a use's `noise` effect is a "Sound: ..." line heard by everyone within its reach (half as far through
+  walls). An object in a noisy state (the TV on) is heard by people within reach, and talk near it carries
+  less far: someone 3 tiles away is only half heard.
 
 ## 14. Faces
 

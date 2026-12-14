@@ -1007,6 +1007,7 @@ MOWER = {
     "states": ["off", "running"], "default_state": "off",
     "uses": [{"label": "Mow the lawn", "say": "mow the lawn", "if_state": "off", "effects": [
         {"go": "here"}, {"take_along": True}, {"state": "running"},
+        {"noise": {"sound": "a lawn mower roaring", "reach": 12}},
         {"cover": {"radius": 2, "minutes_per_tile": 0.1, "each_tile": [{"tile": {"to": "cut grass", "only": "grass"}}]}},
         {"state": "off"}, {"take_along": False}]}],
 }
@@ -1037,3 +1038,31 @@ def test_mowing_walks_the_lawn_cuts_the_grass_and_pushes_the_mower(monkeypatch):
     assert abs(mower.x - sam.pos[0]) + abs(mower.y - sam.pos[1]) == 1  # left right behind Sam
     line = next(l for l in w.log if l.speaker == "sam" and l.text.startswith("Somebody"))
     assert len(line.walk) >= 12 and set(cut) <= set(map(tuple, line.walk))  # the map plays every tile walked
+
+
+def test_noise_is_heard_nearby_and_covers_talk(monkeypatch):
+    """A use's noise is a sound in the log, heard by people within reach (less far through walls). An object
+    whose state makes noise (the TV on) is heard nearby, and talk near it carries less far."""
+    from rehearsal import catalog, uses
+    from rehearsal.perception import perceive
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import hearing
+    monkeypatch.setitem(catalog.KINDS, "lawn mower", catalog.Kind.model_validate(MOWER))
+    w = server.load_scenario("roommates")
+    b = w.room.building
+    w.room.furniture.append(Furniture(id="mower", kind="lawn mower", x=b.x + 3, y=b.y + b.h + 2))
+    sam = w.char("sam")
+    uses.run(w, sam, "mower:Mow the lawn")
+    sound = next(l for l in w.log if l.text.startswith("Sound: a lawn mower"))
+    assert "sam" in sound.witnesses
+
+    w = server.load_scenario("roommates")
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    me, sam = w.player(), w.char("sam")
+    me.pos, sam.pos = (tv.x, tv.y + 1), (tv.x + 3, tv.y + 1)
+    before = hearing(w, tuple(sam.pos), tuple(me.pos))
+    assert "can hear" not in perceive(w, me)
+    tv.state = "on"
+    assert "You can hear: the TV playing" in perceive(w, me)
+    after = hearing(w, tuple(sam.pos), tuple(me.pos))
+    assert (before, after) == ("clear", "partial")

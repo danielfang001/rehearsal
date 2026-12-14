@@ -149,6 +149,7 @@
       "aliases": ["television"],
       "size": [3, 1], "letter": "t", "solid": true, "color": "#30343c",
       "states": ["off", "on"], "default_state": "off",
+      "state_rules": { "on": { "noise": "the TV playing", "reach": 6 } },
       "uses": [{ "label": "Turn the TV on", "if_state": "off", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "on" }] }, { "label": "Turn the TV off", "if_state": "on", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "off" }] }],
       "look": [
         { "rect": [4, 6, "w-8", 12], "fill": "#1b1d22" },
