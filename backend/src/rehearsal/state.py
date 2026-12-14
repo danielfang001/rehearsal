@@ -59,6 +59,7 @@ class Character(BaseModel):
     last_seen: dict[str, str] = {}  # character id -> "2:03 PM in the kitchen, making coffee"
     seen_upto: int = 0  # log index: lines before this were already shown to them in a call
     plan: "Commitment | None" = None  # something they agreed to do with the player
+    errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
     # from their character file in the library (see library.py), when the scenario links one
     profile: str = ""  # the character file's id
@@ -89,6 +90,28 @@ class Character(BaseModel):
     def opinion(self, of: str) -> int:
         total = self.opinion_base.get(of, 0) + sum(m.delta for m in self.memories if m.about == of)
         return max(-100, min(100, total))
+
+
+class ErrandStep(BaseModel):
+    """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
+
+    text: str  # what it looks like to others: "goes out to the back step"
+    move_to: str = ""  # where to go first (same forms as a plan step: "at:bench", "near:sam", "area:kitchen")
+    use: str = ""  # an object use, as in a plan step: "bowl:Take a piece of fruit from {the}"
+    door: str = ""  # a door to set on the way: "d1:open"
+    minutes: float = 0  # time spent on the step once there
+    say: str = ""  # a line said on the way (to nobody in particular)
+
+
+class Errand(BaseModel):
+    """One small thing someone sets out to do on their own. The simulator carries it out with no model call."""
+
+    goal: str  # "have a smoke on the back step"
+    steps: list[ErrandStep]
+    needs: list[str] = []  # things they must hold for it: "a lighter"
+    why: str = ""  # where it came from: "routine", "scene", "set-up", "mood"
+    step: int = 0  # the next step to start
+    until: int = 0  # clock (seconds) when the current step is done and the next can start
 
 
 class Commitment(BaseModel):

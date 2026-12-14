@@ -1311,3 +1311,37 @@ def test_you_can_hand_over_what_you_hold():
     beat = next(b for c in w.clips for b in c.beats if b.says == "Thanks for dinner!")
     clip = next(c for c in w.clips if beat in c.beats)
     assert clip.start + beat.at == said[0].time  # the beat and its log line agree on when it was said
+
+
+def test_errands_run_by_themselves():
+    """An errand's steps happen as game time passes, with no model call: the walk, the use, the minutes spent.
+    Each step is logged when it started, seen by whoever could see it, and is the person's visible action."""
+    from rehearsal import catalog, engine, errands
+    from rehearsal.perception import perceive
+    from rehearsal.state import Errand, ErrandStep, Furniture
+    catalog.add_entries({"kettle": {"size": [1, 1], "solid": True, "states": ["cold", "boiling"],
+        "state_rules": {"boiling": {"after": {"minutes": 3, "to": "cold"}}},
+        "uses": [{"label": "Boil {the}", "if_state": "cold", "effects": [{"go": "here"}, {"state": "boiling"}]}]}})
+    w = server.load_scenario("roommates")
+    me, sam = w.player(), w.char("sam")
+    k = Furniture(id="kettle", kind="kettle", x=me.pos[0] + 2, y=me.pos[1], state="cold")
+    w.room.furniture.append(k)
+    t0 = w.clock
+    errands.start(w, sam, Errand(goal="make tea", why="routine", steps=[
+        ErrandStep(text="puts the kettle on", use="kettle:Boil {the}", minutes=4),
+        ErrandStep(text="drinks the tea", minutes=10)]))
+    n = len(w.log)
+    w.clock += 60; tick(w, 60)
+    assert k.state == "boiling" and errands.doing(sam) == "puts the kettle on"
+    first = w.log[n]
+    assert first.speaker == "sam" and first.text == "puts the kettle on." and first.time > t0  # after the walk
+    assert first.walk and first.walk[-1] == tuple(sam.pos) and me.id in first.witnesses
+    assert "in the middle of: make tea (now: puts the kettle on; then drinks the tea)" in perceive(w, sam)
+    w.clock += 30 * 60; tick(w, 30 * 60)  # both steps end inside this jump
+    assert [l.text for l in w.log[n:] if l.speaker == "sam"] == ["puts the kettle on.", "drinks the tea."]
+    assert sam.errand is None and k.state == "cold"
+    # a turn doesn't stop an errand; the step they're on stays their visible action
+    errands.start(w, sam, Errand(goal="read", steps=[ErrandStep(text="reads on the sofa", minutes=20)]))
+    w.clock += 1; tick(w, 1)
+    w = take_turn(w, MockDirector(), say("hi"))
+    assert w.char("sam").errand.goal == "read" and errands.doing(w.char("sam")) == "reads on the sofa"

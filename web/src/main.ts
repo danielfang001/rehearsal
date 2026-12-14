@@ -545,6 +545,7 @@ function npcPanel(w: World, c: Character) {
     ${c.action || c.activity ? `<p class="muted"><i>${esc(c.action || c.activity)}</i></p>` : ""}
     ${c.holding?.length ? `<p class="muted">Holding ${esc(c.holding.join(" and "))}</p>` : ""}
     ${c.plan ? `<p class="muted">Agreed to: ${esc(c.plan.label)}</p>` : ""}
+    ${c.errand ? `<p class="muted" title="${esc(c.errand.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n"))}">Up to: ${esc(c.errand.goal)}${c.errand.why ? ` <span class="small">(${esc(c.errand.why)})</span>` : ""}</p>` : ""}
     <div class="label">Mood <b>${c.mood_now}</b></div>
     <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>
     <div class="label">Thoughts <span class="muted">(base ${c.base_mood})</span></div>

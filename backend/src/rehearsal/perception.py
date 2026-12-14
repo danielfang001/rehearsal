@@ -106,6 +106,12 @@ def perceive(w: World, c: Character) -> str:
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
+    if c.errand:
+        now = c.errand.steps[c.errand.step - 1].text if c.errand.step else "about to start"
+        left = [s.text for s in c.errand.steps[c.errand.step:]]
+        lines.append(f"On your own you're in the middle of: {c.errand.goal} (now: {now}"
+                     + (f"; then {', then '.join(left)}" if left else "") + "). You carry on with it unless something"
+                     " more important comes up.")
     heard = [f"{sound} ({area_of(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
     if heard:
         lines.append("You can hear: " + "; ".join(heard))

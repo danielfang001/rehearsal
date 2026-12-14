@@ -19,7 +19,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from rehearsal import catalog, storyteller, uses
+from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
 from rehearsal.scenes import Director, SceneOut
@@ -162,6 +162,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             uses.apply(w, p, used, step.use, clock=True)
         if step.give:
             uses.hand_over(w, p, step.give)
+        p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
         if step.say.strip():  # a line said as part of the step: heard like any Say, from where you are now
@@ -391,7 +392,7 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
     w.pause_reason = ""
     rng = random.Random(f"{w.seed}-{w.turn}")
     for c in w.characters:
-        c.action, c.path, c.hears = "", [], ""
+        c.action, c.path, c.hears = errands.doing(c), [], ""
     start = w.clock
     left = apply_player(w, act)
     tick(w, w.clock - start)
@@ -564,6 +565,7 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
 def tick(w: World, seconds: float) -> None:
     """Thoughts and memories fade with game time, and states that end by themselves end (the dishwasher's run)."""
     timers(w)
+    errands.run(w)
     mins = seconds / 60
     for c in w.characters:
         for t in c.thoughts:

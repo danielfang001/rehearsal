@@ -136,7 +136,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
 `engine.take_turn`.
 
 1. **Your action** (section 8) moves the clock forward.
-2. The clock **ticks**: thoughts fade and scripted events may fire (`storyteller.py`).
+2. The clock **ticks**: thoughts fade, objects' timers end (the dishwasher finishes), errands move on (section
+   15), and scripted events may fire (`storyteller.py`).
 3. **Rounds:** run every scene with news at once, apply the clips, and move the clock by the longest clip.
    Then check the **pause rules**, which hand control back to you when:
    - someone wants your answer (`player_should_respond`)
@@ -434,6 +435,21 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   is logged as an action instead of speech.
 - The builder agent can set looks when you describe someone ("grey beard, glasses"). In the builder, each
   person card has a face editor (hair, hair color, skin, beard, glasses, **New face**). It works for you too.
+
+## 15. Errands: people doing things on their own
+
+`errands.py`. Design and what's still to come: docs/LIFE.md.
+
+- An **errand** is one small thing someone sets out to do: a goal ("make tea") and steps. Each step can walk
+  somewhere (`move_to`), use an object (`use`, e.g. `kettle:Boil {the}`), set a door, say a line, and take some
+  minutes.
+- The simulator carries errands out with **no model call**. Every time the clock moves (`tick`), each step that's
+  due starts: the person walks, the use happens, and the step is logged as their action at the time it started,
+  with the walk attached so the browser plays it first. Witnesses are worked out as for any action.
+- The step someone is on is their visible action, so others' prompts show "Sam (…, puts the kettle on)". Their
+  own prompt says what they're in the middle of and what's left; they carry on unless something more important
+  comes up.
+- The inspector shows "Up to: make tea"; hover for the steps.
 
 ## Known gaps
 
