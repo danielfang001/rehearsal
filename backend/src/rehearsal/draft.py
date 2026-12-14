@@ -824,9 +824,12 @@ class MakeObject(BaseModel):
                   "pixels); `uses` are what people can do with it, each a list of effects, the game's building "
                   "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
                   "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
-                  "(walk every free tile of the floor nearby, with each_tile effects), noise. Only these: if what "
+                  "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
+                  "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
+                  "only while they don't, as for 'Push'). Only these: if what "
                   "the user wants needs something else, call report_gap and tell them. Then look at it with "
-                  "see_object and place it with place_furniture.")
+                  "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
+                  "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png
@@ -860,3 +863,20 @@ def make_tile(d: Draft, a: MakeTile) -> str:
     t = catalog.check_entry(a.name, tile=a.entry.model_dump())
     catalog.save_entry(a.name, t)
     return f"Saved the floor {a.name.lower().strip()!r} to the catalog."
+
+
+class ShowEntry(BaseModel):
+    name: str  # a kind of object or floor: "lawn cart", "sofa", "cut grass"
+
+
+@tool(ShowEntry, "Read a catalog entry exactly as saved (an object or a floor, built in or made with make_object), "
+                 "to change it with make_object without losing what it had.")
+def show_entry(d: Draft, a: ShowEntry) -> str:
+    from rehearsal import catalog
+    n = catalog.kind_of(a.name)
+    if n in catalog.KINDS:
+        return json.dumps(catalog.KINDS[n].model_dump(exclude_none=True, exclude_defaults=True))
+    if a.name.lower().strip() in catalog.TILES:
+        return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
+    raise ValueError(f"no object or floor called {a.name}; " + "yours: "
+                     + (", ".join(sorted(set(catalog.KINDS) | set(catalog.TILES) - catalog.BASE)) or "none yet"))

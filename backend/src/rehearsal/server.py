@@ -453,6 +453,9 @@ def build_save():
             c["profile"] = library.save(library.from_person(c, library.free_id(c["id"]))).id
     data = {k: v for k, v in b.draft.data.items() if v is not None and k != "layout"}
     data["scenario_id"] = data.get("scenario_id") or "my_scenario"
+    if (SCENARIOS / f"{data['scenario_id']}.json").exists():  # an edited built-in: yours sits next to it
+        data["scenario_id"] += "_mine"
+        b.draft.data["scenario_id"] = data["scenario_id"]
     from rehearsal import catalog
     data["catalog"] = catalog.entries_used(w.room)  # so it loads even if those entries are deleted
     if not data["catalog"]:

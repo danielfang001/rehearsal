@@ -1094,6 +1094,9 @@ def test_the_workshop_makes_new_objects_and_floors():
     assert ok and "Mow the lawn" in msg, msg
     assert {p.name for p in catalog.MINE.glob("*.json")} == {"short_grass.json", "lawn_mower.json"}
     assert object_png("lawn mower")[:4] == b"\x89PNG" and "lawn mower" in catalog.BLOCKING
+    assert catalog.LETTERS["lawn mower"] not in {v for n, v in catalog.LETTERS.items() if n != "lawn mower"}
+    shown = json.loads(d.run("show_entry", {"name": "Lawn Mower"})[0])
+    assert shown["uses"][0]["label"] == "Mow the lawn" and shown["solid"] is True
     b = d.room().building
     msg, ok = d.run("place_furniture", {"kind": "lawn mower", "tile": [b.x + 3, b.y + b.h + 2], "id": "mower"})
     assert ok, msg
@@ -1108,3 +1111,49 @@ def test_the_workshop_makes_new_objects_and_floors():
     assert "lawn mower" not in catalog.KINDS
     resolve_scenario(saved)
     assert "lawn mower" in catalog.KINDS and "short grass" in catalog.TILES
+
+
+def test_saving_an_edited_built_in_scenario_keeps_both(client, tmp_path, monkeypatch):
+    """Opening a built-in scenario in the builder and pressing Save and play plays your edit (saved as
+    <name>_mine), not the original, which stays as it was."""
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    monkeypatch.setattr(server, "builder", None)
+    monkeypatch.setattr(server, "DRAFT", tmp_path / "draft.json")
+    client.post("/api/build/new", json={"scenario": "roommates"})
+    b = client.get("/api/build").json()["world"]["room"]["building"]
+    client.post("/api/build/tool", json={"name": "place_furniture", "args": {"kind": "bench", "tile": [b["x"] + 3, b["y"] + b["h"] + 2], "id": "newbench"}})
+    p = client.post("/api/build/save").json()
+    assert p["world"]["scenario_id"] == "roommates_mine" and (tmp_path / "roommates_mine.json").exists()
+    assert any(f["id"] == "newbench" for f in p["world"]["room"]["furniture"])
+
+
+def test_short_colours_are_spelled_out_so_both_drawings_agree():
+    """#222 means #222222 everywhere. (The browser read it as 0x000222, Python didn't read it at all: the
+    builder's handles and wheels vanished from its pictures.) Anything that isn't a colour is refused."""
+    from rehearsal import catalog
+    k = catalog.Kind.model_validate({"color": "#ABC", "look": [{"rect": [0, 0, 4, 4], "fill": "#222", "stroke": "#f00"},
+                                                               {"rect": [0, 0, 4, 4], "fill": "floor"}]})
+    assert k.color == "#aabbcc" and k.look[0].fill == "#222222" and k.look[0].stroke == "#ff0000" and k.look[1].fill == "floor"
+    for bad in ("red", "#12", "222222"):
+        with pytest.raises(ValueError):
+            catalog.Kind.model_validate({"look": [{"rect": [0, 0, 4, 4], "fill": bad}]})
+
+
+def test_a_use_can_depend_on_whether_you_push_the_thing():
+    """if_carried: "Push" only while you aren't pushing it, "Let go" only while you are."""
+    from rehearsal import catalog, uses
+    from rehearsal.state import Furniture
+    cart = {"size": [1, 1], "solid": True, "uses": [
+        {"label": "Push {the}", "if_carried": False, "effects": [{"go": "here"}, {"take_along": True}]},
+        {"label": "Let go of {the}", "if_carried": True, "effects": [{"take_along": False}]}]}
+    catalog.add_entries({"cart": cart})
+    w = server.load_scenario("roommates")
+    me, sam = w.player(), w.char("sam")
+    f = Furniture(id="cart", kind="cart", x=1, y=1)
+    w.room.furniture.append(f)
+    assert [u.label for u in uses.uses_of(f, me)] == ["Push {the}"]
+    uses.run(w, me, "cart:Push {the}")
+    assert f.carried_by == me.id and [u.label for u in uses.uses_of(f, me)] == ["Let go of {the}"]
+    assert [u.label for u in uses.uses_of(f, sam)] == ["Push {the}"]  # Sam isn't pushing it
+    uses.run(w, me, "cart:Let go of {the}")
+    assert not f.carried_by

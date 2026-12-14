@@ -56,7 +56,8 @@ def uses_of(f: Furniture, who: Character | None = None) -> list[Use]:
         return []
     st = state_of(f)
     return [u for u in k.uses if _applies(u.when, f) and (not u.if_state or u.if_state == st)
-            and (who is None or not u.if_holding or held(u, who))]
+            and (who is None or not u.if_holding or held(u, who))
+            and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
 
 
 def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:
@@ -301,6 +302,8 @@ def listing(w: World, things: list[Furniture]) -> str:
             continue
         st = state_of(f)
         names = [u.label + ("@<person id>" if u.for_each_person else "")
-                 + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "") for u in us]
+                 + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
+                 + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
+                 for u in us]
         out.append(f"{f.id} ({the(f)}{', ' + st if st else ''}): " + " | ".join(names))
     return "; ".join(out)

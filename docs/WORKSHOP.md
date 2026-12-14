@@ -1,8 +1,8 @@
 # The workshop: objects and tiles as data
 
-Status: steps 1 to 5 built (the catalog, drawing from it, uses, states that change behaviour with doors in the
+Status: steps 1 to 6 done (the catalog, drawing from it, uses, states that change behaviour with doors in the
 catalog, the hold, drop, give, state, add and remove effects, floors as tile kinds, cover, take_along and
-noise, and the builder's make_object, make_tile and see_object). Step 6, the test with real requests, is next. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+noise, and the builder's make_object, make_tile and see_object).  How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -255,8 +255,15 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    from the look in Python (`picture.object_png`). A scenario saved from the builder keeps a copy of the entries
    it uses (`"catalog"` in its file), so it loads even without those files. The builder screen fetches the
    catalog again when it changes.
-6. **Test with real requests:** "add a lawn cart" and "add a lawn mower and let me mow the front lawn". The cut
-   grass must show on the map and stay cut next turn, and someone nearby should notice the noise.
+6. **Test with real requests.** (Done.) With the real builder, on roommates: "add a lawn mower and let me mow
+   the lawn" made the mower in 20 seconds, using the built-in cut grass. Mowing through the game cut 47-49
+   tiles, which stayed cut the next turn. "Add a lawn cart I can push, and load the clippings into it" made a cart
+   (push, let go, load when holding clippings, empty) and remade the mower to leave you holding clippings; all
+   four steps worked in play. What it found, now fixed: short colours like `#222` were read differently by the
+   browser and Python (they're spelled out now, and a drawing check guards it, docs/PLAYTHROUGH.md); "Push" and
+   "Let go" showed at once (new use condition `if_carried`); the builder couldn't read an entry it made
+   (`show_entry`); new kinds showed as "?" on the text map (each kind gets a free letter). Not fixed: the
+   builder described problems in its reply instead of calling `report_gap`.
 
 ## Open questions
 

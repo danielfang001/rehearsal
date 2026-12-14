@@ -76,6 +76,17 @@ def eval_formula(f: Num, v: dict[str, float]) -> float:
     return ev(ast.parse(f, mode="eval"))
 
 
+def colour(v: str, floor_ok: bool = False) -> str:
+    """A colour as #rrggbb. #rgb is spelled out (#222 -> #222222), so the browser and Python read it alike."""
+    if not v or (floor_ok and v == "floor"):
+        return v
+    m = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", v.strip())
+    if not m:
+        raise ValueError(f"{v!r} isn't a colour like #7aa65a" + (' (or "floor")' if floor_ok else ""))
+    h = m.group(1)
+    return "#" + ("".join(c * 2 for c in h) if len(h) == 3 else h).lower()
+
+
 class When(BaseModel):
     label: str | None = None  # the label is exactly this
     label_ends: str | None = None
@@ -101,6 +112,21 @@ class Shape(BaseModel):
     when: When | None = None
     repeat: Num | None = None  # draw this many times, with i = 0, 1, 2...
     colors: list[str] = []  # with repeat: colour i is colors[i % len]
+
+    @field_validator("fill")
+    @classmethod
+    def _fill(cls, v: str) -> str:
+        return colour(v, floor_ok=True)
+
+    @field_validator("stroke")
+    @classmethod
+    def _stroke(cls, v: str) -> str:
+        return colour(v)
+
+    @field_validator("colors")
+    @classmethod
+    def _colors(cls, v: list[str]) -> list[str]:
+        return [colour(c) for c in v]
 
     @model_validator(mode="after")
     def _one_shape(self):
@@ -178,6 +204,7 @@ class Use(BaseModel):
     for_each_person: bool = False  # one menu item per person here: "Make a coffee for Priya"
     when: When | None = None  # only for objects with this label or shape
     if_state: str = ""  # only when the object is in this state
+    if_carried: bool | None = None  # only while this person pushes or carries it (true), or while they don't (false)
     if_holding: str = ""  # only when the person holds this; "*" = anything. {held} in the label is the thing
     prefill: str = ""  # instead of effects: put this text in the Do box, for the player to finish
     effects: list[Effect] = []
@@ -211,6 +238,11 @@ class Kind(BaseModel):
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
+
+    @field_validator("color")
+    @classmethod
+    def _color(cls, v: str) -> str:
+        return colour(v)
 
     @model_validator(mode="after")
     def _states_known(self):
@@ -248,9 +280,7 @@ class TileKind(BaseModel):
     @field_validator("color", "stripe")
     @classmethod
     def _hex(cls, v: str) -> str:
-        if v and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
-            raise ValueError(f"{v!r} isn't a colour like #7aa65a")
-        return v
+        return colour(v)
 
 
 class Catalog(BaseModel):
@@ -304,6 +334,12 @@ def _derive() -> None:
     ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases})
     DEFAULT_SIZE.update({k: v.size for k, v in KINDS.items()})
     LETTERS.update({k: v.letter for k, v in KINDS.items() if v.letter})
+    for k in sorted(KINDS):  # no letter of its own: one from its name that nothing else uses
+        if k not in LETTERS:
+            used = set(LETTERS.values())
+            c = next((c for c in k + k.upper() if c.isalpha() and c not in used), "")
+            if c:
+                LETTERS[k] = c
     VERSION[0] += 1
 
 
