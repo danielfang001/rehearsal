@@ -1,0 +1,65 @@
+# Checking your change
+
+Anyone changing this project, person or agent, checks their work the same way before calling it done.
+Unit tests catch broken rules. They don't catch a button covering the map, a menu that won't close, or people
+standing next to the sofa instead of on it. For that you have to look at the game, so this guide has both.
+
+## 1. Run the checks
+
+From the repo root:
+
+```bash
+cd backend && REHEARSAL_BACKEND=mock uv run pytest -q    # rules: engine, map, builder tools
+cd web && npx tsc --noEmit                                # the web code type-checks
+scripts/playthrough.sh                                    # the game in a browser (about 30 seconds)
+```
+
+All three must pass. `REHEARSAL_BACKEND=mock` runs offline: no Claude calls, no cost, the same answers every
+time.
+
+## 2. The playthrough
+
+`scripts/playthrough.sh` plays through the app in a headless Chrome and checks each step:
+
+1. The start screen shows and lists the scenarios.
+2. An example scenario (the café) starts and shows its people.
+3. You say a line, a turn runs, and your line is in the log.
+4. Esc opens the pause menu and closes it again.
+5. "Choose a scenario" goes back to the start screen, and "New scenario" opens the builder, which makes a draft.
+6. A sofa placed from the furniture bar ends up in the draft.
+
+It prints `ok` or `FAIL` per check, and saves a numbered screenshot per step in `playthrough/` (git ignores the
+folder). It fails if the page shows any error.
+
+**It runs its own copy of the app**: an offline backend on port 8100 with an empty temporary save folder, and a
+web server on port 5174. Your own servers (8000 and 5173), your saves in `backend/sessions/` and your scenarios
+in `backend/scenarios/mine/` are never touched, so you can keep playing while it runs.
+
+Needs Google Chrome. If it isn't in the usual macOS place, set `CHROME=/path/to/chrome`.
+
+## 3. Look at the screenshots
+
+Passing checks aren't enough. Open the screenshots for the screens your change touches and look:
+
+- Does anything overlap or get cut off (panels over the map, buttons over buttons, text out of its box)?
+- Is the thing you changed actually visible, and does it look like the rest of the game?
+- Are people where the scenario says they are (on the sofa, at the counter, in the right room)?
+
+## 4. Check your own change
+
+The playthrough covers the main path. For what you changed, add a check:
+
+- **A rule** (engine, map, builder tools): add a test to `backend/tests/test_sim.py`.
+- **Something on screen**: add a step to `web/scripts/playthrough.mjs` if it's part of the main path, or write a
+  one-off script next to it for a closer look. In the browser, `window.scene` is the map scene (dev builds
+  only): `window.scene.tileToScreen([x, y])` gives the screen point of a tile, so a script can click a tile.
+
+## Rules
+
+- **Never test against someone's real saves.** Use `scripts/playthrough.sh`, which uses its own folder. If you
+  must use the main app, copy `backend/sessions/` first and put it back after.
+- **Don't change backend files while someone is using the builder.** The backend restarts on every saved
+  change, which stops the builder agent mid-answer. Check first that no builder turn is running
+  (`ps aux | grep "claude -p"`).
+- **Say what you checked and what you didn't.** "The playthrough passed and I looked at the builder
+  screenshots" is useful. "Done" isn't. If you couldn't check something (a sound, a real Claude answer), say so.

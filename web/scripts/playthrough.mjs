@@ -1,0 +1,115 @@
+// The playthrough: a headless browser goes through the app the way a person would and checks each step.
+// Run it with scripts/playthrough.sh (which starts a safe test copy of the app), not against your own servers.
+//   node scripts/playthrough.mjs <app url> <screenshot folder>
+// Prints one line per check, saves a numbered screenshot per step, and exits with 1 if anything failed.
+// Chrome: set CHROME to its path if it isn't in the usual macOS place.
+
+import puppeteer from "puppeteer-core";
+
+const [URL = "http://localhost:5174", OUT = "playthrough"] = process.argv.slice(2);
+const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new",
+  defaultViewport: { width: 1440, height: 900, deviceScaleFactor: 2 } });
+const page = await browser.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+let failed = 0, step = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
+const shot = async (name) => {
+  const file = `${OUT}/${String(++step).padStart(2, "0")}-${name}.png`;
+  await page.screenshot({ path: file });
+  console.log(`     screenshot ${file}`);
+};
+const visible = (sel) => page.$eval(sel, (e) => !e.hidden && e.getBoundingClientRect().height > 0).catch(() => false);
+const text = (sel) => page.$eval(sel, (e) => e.textContent ?? "").catch(() => "");
+// wait until a condition holds in the page, up to ms
+const until = (fn, ms = 15000, arg) => page.waitForFunction(fn, { timeout: ms }, arg).then(() => true, () => false);
+
+try {
+  // 1. start screen
+  await page.goto(URL, { waitUntil: "networkidle0" });
+  await wait(800);
+  check(await visible("#start"), "start screen shows");
+  const cards = await page.$$eval("#startList .lvl[data-id]", (els) => els.map((e) => e.dataset.id));
+  check(cards.includes("new") && cards.includes("cafe"), `scenario cards listed (${cards.join(", ")})`);
+  await page.keyboard.press("Escape");
+  await wait(200);
+  check(!(await visible("#pauseMenu")), "Esc on the start screen does nothing");
+  await shot("start");
+
+  // 2. play an example scenario
+  await page.click('[data-id="cafe"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => document.getElementById("start").hidden && document.querySelectorAll("#people .person").length > 0),
+    "cafe scenario starts and shows its people");
+  await wait(1500);
+  await shot("game");
+
+  // 3. say something and wait for the turn to finish
+  const turn0 = await text("#turn");
+  await page.click("#input");
+  await page.keyboard.type("Hi, sorry I'm late.");
+  await page.keyboard.press("Enter");
+  check(await until((t) => document.getElementById("turn").textContent !== t, 20000, turn0), `a turn runs (${turn0} → ${await text("#turn")})`);
+  check(await until(() => document.getElementById("log").textContent.includes("sorry I'm late"), 5000), "your line is in the log");
+  await wait(2500); // let speech bubbles play
+  await shot("after-say");
+
+  // 4. pause menu
+  await page.mouse.click(700, 450);
+  await page.keyboard.press("Escape");
+  await wait(300);
+  check(await visible("#pauseMenu"), "Esc opens the pause menu");
+  check(await visible("#restart"), "Restart is shown while playing");
+  await shot("pause");
+  await page.keyboard.press("Escape");
+  await wait(300);
+  check(!(await visible("#pauseMenu")), "Esc closes it again");
+
+  // 5. back to the scenario list, then the builder
+  await page.click("#menuBtn");
+  await page.click("#pzScenarios");
+  check(await until(() => !document.getElementById("start").hidden, 5000), "Choose a scenario goes back to the start screen");
+  await page.click('[data-id="new"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("builder").hidden, 5000), "New scenario opens the builder");
+  await page.type("#bInput", "Telling my two roommates I'm moving out, in our kitchen.");
+  await page.click("#bSend");
+  check(await until(() => !!document.querySelector("#bPeople details"), 30000), "the builder makes people (offline sample)");
+  await wait(1500);
+  await shot("builder");
+
+  // 6. edit the map by hand: a sofa from the furniture bar, placed on the first free floor tile
+  const before = await page.evaluate(() => fetch("/api/build").then((r) => r.json()).then((s) => s.world.room.furniture.length));
+  await page.click('#bPalette button[data-k="sofa"]');
+  const spot = await page.evaluate(async () => {
+    const s = await (await fetch("/api/build")).json();
+    const r = s.world.room;
+    const used = new Set(r.furniture.flatMap((f) => { const t = []; for (let x = f.x - 1; x <= f.x + f.w; x++) for (let y = f.y - 1; y <= f.y + f.h; y++) t.push(`${x},${y}`); return t; }));
+    for (let y = 1; y < r.height - 1; y++) for (let x = 1; x < r.width - 3; x++) {
+      const ok = [0, 1, 2].every((d) => { const c = r.key[r.tiles[y][x + d]]; return c && !c.wall && c.area && !used.has(`${x + d},${y}`); });
+      if (ok) return window.scene.tileToScreen([x + 1, y]);
+    }
+    return null;
+  });
+  check(!!spot, "found a free floor spot for the sofa");
+  if (spot) {
+    await page.mouse.click(spot[0], spot[1]);
+    check(await until((n) => fetch("/api/build").then((r) => r.json()).then((s) => s.world.room.furniture.length > n), 5000, before),
+      "placing a sofa adds it to the draft");
+  }
+  await wait(800);
+  await shot("builder-edit");
+} catch (e) {
+  check(false, `the playthrough crashed: ${e.message}`);
+  await shot("crash").catch(() => {});
+}
+
+check(errors.length === 0, `no errors in the page${errors.length ? ":\n       " + errors.join("\n       ") : ""}`);
+await browser.close();
+console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
+process.exit(failed ? 1 : 0);

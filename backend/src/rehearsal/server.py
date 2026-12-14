@@ -26,12 +26,15 @@ from rehearsal.state import Clip, LogLine, World
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / "scenarios"
-MINE = SCENARIOS / "mine"  # your own scenarios (real people from your life): git ignores this folder
+# your own scenarios (real people from your life): git ignores this folder.
+# REHEARSAL_MINE and REHEARSAL_SESSIONS move these folders, so a test copy of the app never touches yours.
+MINE = Path(os.environ.get("REHEARSAL_MINE") or SCENARIOS / "mine")
+SESSIONS = Path(os.environ.get("REHEARSAL_SESSIONS") or ROOT / "sessions")
 
 
 def scenario_files() -> list[Path]:
     return sorted(SCENARIOS.glob("*.json")) + sorted(MINE.glob("*.json"))
-SAVE = ROOT / "sessions" / "current.json"
+SAVE = SESSIONS / "current.json"
 
 
 def load_scenario(name: str) -> World:
@@ -275,7 +278,7 @@ def reset(body: ResetIn):
 # ---------------------------------------------------------------- the scenario builder
 
 builder: BuildSession | None = None
-DRAFT = ROOT / "sessions" / "draft.json"  # the draft in progress, so a backend restart doesn't lose it
+DRAFT = SESSIONS / "draft.json"  # the draft in progress, so a backend restart doesn't lose it
 _persisted = (-1, -1)
 
 
