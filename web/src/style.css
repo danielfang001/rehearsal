@@ -371,3 +371,4 @@ body:not(.building) #bPeople { display: none; }
 #pauseMenu button[hidden] { display: none; }
 #pauseMenu .set { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 3px 0; cursor: pointer; }
 #pauseMenu .set input[type="range"] { width: 130px; }
+#bPeople .pop .lib { color: var(--muted); font-size: 11.5px; }

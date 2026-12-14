@@ -58,6 +58,9 @@ class Person(BaseModel):
     thoughts: list[StartThought]
     activity: str
     start: str  # room name, landmark or furniture id
+    # the id of a character in the library (LIBRARY in look). Their name, looks, personality, how they talk,
+    # relationships and memories come from there; the fields here are their part in this scene.
+    profile: str = ""
     # how they look. Set presentation ("masc"/"femme") only when the person's pronouns are clear; leave anything
     # else out and it's made up. Set a detail (hair, beard, glasses, age, skin) when the user describes it.
     looks: Looks | None = None
@@ -287,6 +290,8 @@ def _apply_people(draft: dict, story: Story | None, people: list[Person], remove
              "opinion_base": {o.of: max(-100, min(100, o.value)) for o in p.opinions if o.of != pid},
              "thoughts": [{"label": t.label, "mood": max(-20, min(20, t.mood)), "minutes_left": max(1, t.minutes)} for t in p.thoughts],
              "activity": p.activity, "start": p.start}
+        if p.profile or (old and old.get("profile")):
+            c["profile"] = p.profile or old["profile"]
         if p.looks:
             c["looks"] = p.looks.model_dump(exclude_none=True, exclude={"skin_hex", "hair_hex"})
         elif old and old.get("looks"):

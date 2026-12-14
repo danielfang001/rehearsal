@@ -15,7 +15,7 @@ DATA="$(mktemp -d)"
 cleanup() { kill $BACK $WEB 2>/dev/null; rm -rf "$DATA"; }
 trap cleanup EXIT
 
-(cd backend && REHEARSAL_BACKEND=mock REHEARSAL_PORT=8100 REHEARSAL_SESSIONS="$DATA/sessions" REHEARSAL_MINE="$DATA/mine" \
+(cd backend && REHEARSAL_BACKEND=mock REHEARSAL_PORT=8100 REHEARSAL_SESSIONS="$DATA/sessions" REHEARSAL_MINE="$DATA/mine" REHEARSAL_CHARACTERS="$DATA/characters" \
   exec uv run uvicorn rehearsal.server:app --port 8100 --log-level warning) &
 BACK=$!
 (cd web && REHEARSAL_API=http://localhost:8100 exec npx vite --port 5174 --strictPort --bypass-lock --logLevel warn) &

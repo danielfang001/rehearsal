@@ -137,7 +137,15 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.is_animal:
             kind = f"{c.looks.breed} {c.looks.species}".strip() if c.looks.breed else c.looks.species
             out.append(ANIMAL_RULES.format(name=c.name, kind=kind) + SPECIES_NOTES.get(c.looks.species, ""))
+        if c.about:
+            out.append(f"who they are: {c.about}")
+        if c.voice:
+            out.append(f"how they talk: {c.voice}")
         out.append(f"traits: {', '.join(c.traits)}")
+        if c.relationships:
+            out.append("relationships: " + "; ".join(c.relationships))
+        if c.past:
+            out.append("they remember, from before today: " + " | ".join(c.past[-12:]))
         out.append(f"private: {c.private}")
         th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")

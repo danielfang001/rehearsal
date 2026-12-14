@@ -78,7 +78,20 @@ Every piece of furniture gets an `id` (lowercase) so you can change it later.
 THE PEOPLE AND STORY
 {PEOPLE_SYSTEM.split("Write:", 1)[1].split("- `assumptions`")[0]}
 Use set_story for the story fields, set_person for each person (opinions as a list of {{of, value}}; thoughts as
-a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as lists)."""
+a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as lists).
+
+THE CHARACTER LIBRARY
+People the user has used before are saved in a character library (LIBRARY in look). A library character holds
+who someone is: name, looks, personality (`about`), how they talk (`voice`), lasting traits, relationships and
+memories from past rehearsals. A scenario holds only their part in this scene: role, private, start, mood,
+opinions, activity.
+- Before making a person, check LIBRARY. If the user means someone already there (the same real person, like
+  "my mom"), use set_person with `profile` set to their id. Don't make a second copy. If you're not sure it's
+  the same person, ask.
+- When the user tells you something lasting about a person (personality, history, how they talk, how they get
+  on with someone), save it with save_to_library. Things true only today (tired, in a hurry, what they plan to
+  say) go in the scene fields instead.
+- Everyone in the scenario is saved to the library when the user presses Save and play."""
 
 TOOLS = "mcp__rehearsal"
 

@@ -573,7 +573,8 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
 def resolve_scenario(d: dict) -> tuple[dict, list[str]]:
     """A scenario file as written (maybe with a "layout" and "start" places) -> one with a "room" and every
     character's "pos". Returns the scenario and the problems found (empty if the map is fine)."""
-    d = dict(d)
+    from rehearsal import library
+    d = library.apply(dict(d))  # people linked to a character file get who they are from it
     problems: list[str] = []
     if not d.get("room"):
         if not d.get("layout"):

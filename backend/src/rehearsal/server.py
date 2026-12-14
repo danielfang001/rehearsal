@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
+from rehearsal import library
 from rehearsal import actions, llm
 from rehearsal.actions import PlayerAction
 from rehearsal.engine import break_in, break_in_action, expand, take_turn
@@ -418,6 +419,10 @@ def build_save():
     w, problems = b.draft.world()
     if w is None or problems:
         raise HTTPException(400, "Fix these first: " + "; ".join(problems))
+    # everyone not yet in the character library gets a file there, so they can be reused and edited
+    for c in b.draft.data.get("characters", []):
+        if not c.get("is_player") and not (c.get("profile") and library.get(c["profile"])):
+            c["profile"] = library.save(library.from_person(c, library.free_id(c["id"]))).id
     data = {k: v for k, v in b.draft.data.items() if v is not None and k != "layout"}
     data["scenario_id"] = data.get("scenario_id") or "my_scenario"
     MINE.mkdir(parents=True, exist_ok=True)
@@ -425,3 +430,45 @@ def build_save():
     session = Session.new(data["scenario_id"])
     session.save()
     return payload()
+
+
+# ---------------------------------------------------------------- the character library (see library.py)
+
+@app.get("/api/characters")
+def characters_list():
+    """Every saved character, and which scenarios use each one."""
+    used: dict[str, list[str]] = {}
+    for path in scenario_files():
+        try:
+            for c in json.loads(path.read_text()).get("characters", []):
+                if c.get("profile"):
+                    used.setdefault(c["profile"], []).append(path.stem)
+        except ValueError:
+            pass
+    return [{**p.model_dump(), "scenarios": used.get(p.id, [])} for p in library.all_profiles()]
+
+
+@app.get("/api/characters/{cid}")
+def character_get(cid: str):
+    p = library.get(cid)
+    if p is None:
+        raise HTTPException(404, f"no character {cid}")
+    return p.model_dump()
+
+
+@app.put("/api/characters/{cid}")
+def character_put(cid: str, body: dict):
+    """Create or replace a character file."""
+    try:
+        p = library.Profile.model_validate({**body, "id": cid})
+        return library.save(p).model_dump()
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.delete("/api/characters/{cid}")
+def character_delete(cid: str):
+    """Delete a character file. Scenarios that use it keep their own copy of name and looks."""
+    if not library.delete(cid):
+        raise HTTPException(404, f"no character {cid}")
+    return {"ok": True}

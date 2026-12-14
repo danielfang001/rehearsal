@@ -423,6 +423,8 @@ export class Builder {
             <button class="small" data-roll>New face</button></div></div>` : "";
       return `<details data-id="${c.id}" ${open.has(c.id) ? "open" : ""}><summary title="${esc(c.role)}"><span class="bface">${faceOf(c.id, c.color)}</span><b>${esc(c.name)}</b></summary>
         <div class="pop panel"><p><b>${esc(c.name)}</b> · ${esc(c.role)}</p>
+        ${c.is_player ? "" : `<p class="lib">${c.profile ? `In the character library as <b>${esc(c.profile)}</b>`
+          : "Not in the character library yet (Save and play adds them)"}</p>`}
         ${editor}
         ${c.is_player ? "" : `<p><i>${esc(c.activity ?? "")}</i></p><p>${esc((c.traits ?? []).join(", "))}</p><p>${esc(c.private ?? "")}</p>`}</div></details>`;
     }).join("");

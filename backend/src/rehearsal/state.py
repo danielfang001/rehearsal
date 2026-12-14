@@ -59,6 +59,12 @@ class Character(BaseModel):
     seen_upto: int = 0  # log index: lines before this were already shown to them in a call
     plan: "Commitment | None" = None  # something they agreed to do with the player
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
+    # from their character file in the library (see library.py), when the scenario links one
+    profile: str = ""  # the character file's id
+    about: str = ""  # who they are
+    voice: str = ""  # how they talk
+    relationships: list[str] = []  # "you: her son; close, but she worries he works too much"
+    past: list[str] = []  # what they remember from past rehearsals: "2026-12-13: You told me you're moving out."
 
     @model_validator(mode="after")
     def _fill_looks(self):

@@ -291,6 +291,25 @@ you watch the map.
 - `look` shows the text map with x and y rulers, so the agent can name exact tiles. `see_map` gives it a picture
   of the map (a small PNG made without an image library).
 
+### The character library
+
+`library.py`. One file per character in `backend/characters/` (git ignores it: these are real people).
+
+- A character file holds who someone is: name, looks, `about` (personality, background), `voice` (how they
+  talk), lasting traits, relationships, and memories from past rehearsals. Unknown fields are kept, so the file
+  can grow.
+- A scenario holds their part in one scene (role, private, start, mood, opinions, activity) and links the file
+  with `"profile": "<id>"`. When a scenario loads (`resolve_scenario`), the file fills in the person: name and
+  looks from the file, lasting traits first and then the scene's own. Editing Mom once changes her in every
+  scenario. The scenario keeps its own name and looks, so it still loads if the file is deleted.
+- In the scene prompt each linked person also gets "who they are", "how they talk", "relationships" and "they
+  remember, from before today" (the last 12 memories).
+- The builder sees the library in `look`, links people with `set_person profile=<id>`, and saves lasting facts
+  with `save_to_library`. Changing a linked person's name or looks changes the file too. Save and play adds
+  everyone not yet in the library.
+- API: `GET /api/characters` (each with the scenarios that use it), `GET`, `PUT` and `DELETE
+  /api/characters/{id}`.
+
 ## 14. Faces
 
 `looks.py`, `web/src/face.ts`.

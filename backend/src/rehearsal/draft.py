@@ -13,6 +13,7 @@ from typing import Callable
 
 from pydantic import BaseModel, ValidationError
 
+from rehearsal import library
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
@@ -193,10 +194,14 @@ def look(d: Draft) -> str:
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
-        out.append(f"PERSON {c['id']} ({c['name']}, {who}): starts at {c.get('start') or c.get('pos')}; "
+        linked = f" [library: {c['profile']}]" if c.get("profile") else ""
+        out.append(f"PERSON {c['id']} ({c['name']}, {who}){linked}: starts at {c.get('start') or c.get('pos')}; "
                    f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}")
     for e in s.get("events", []):
         out.append(f"EVENT {e['id']} (after {e['earliest_minute']} min): {e['text']}")
+    lib = library.all_profiles()
+    out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
+        f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
 
@@ -631,6 +636,7 @@ class PersonChange(BaseModel):
     activity: str = ""
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
+    profile: str = ""  # link this person to a character in the library
     remove: bool = False
 
 
@@ -645,7 +651,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
             raise ValueError("the player can't be removed")
         d.data["characters"] = [x for x in chars if x["id"] != a.id]
         return f"Removed {c['name']}. " + _summary(d)
-    for k in ("name", "role", "private", "activity", "start"):
+    for k in ("name", "role", "private", "activity", "start", "profile"):
         if getattr(a, k):
             c[k] = getattr(a, k)
     if a.traits:
@@ -654,8 +660,44 @@ def change_person(d: Draft, a: PersonChange) -> str:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:
         c["looks"] = {**c.get("looks", {}), **a.looks.model_dump(exclude_unset=True)}
+    # name and looks belong to the character file when there is one, so they change there too
+    p = library.get(c["profile"]) if c.get("profile") else None
+    if p and (a.name or a.looks):
+        p.name = a.name or p.name
+        if a.looks:
+            p.looks = {**(p.looks or {}), **a.looks.model_dump(exclude_unset=True)}
+        library.save(p)
     c.pop("pos", None) if a.start else None
     return f"Changed {c['name']}. " + _summary(d)
+
+
+class LibrarySave(BaseModel):
+    person: str  # the person's id in this draft
+    about: str = ""  # who they are, beyond this scene: personality, background, what matters to them
+    voice: str = ""  # how they talk
+    traits: list[str] = []  # lasting traits (scene-only moods stay on the person)
+    relationships: list[library.Relationship] = []  # replaces the list when given; `who` is "you" or a library id
+
+
+@tool(LibrarySave, "Save a person to the character library, or update their file if they're already linked. Put "
+                   "there what stays true beyond this scene (who they are, how they talk, lasting traits, "
+                   "relationships), so other scenarios can use them. Empty fields keep what the file has.")
+def save_to_library(d: Draft, a: LibrarySave) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player isn't saved to the library")
+    p = library.get(c["profile"]) if c.get("profile") else None
+    if p is None:
+        p = library.from_person(c, library.free_id(c["id"]))
+    p.about = a.about or p.about
+    p.voice = a.voice or p.voice
+    p.traits = a.traits or p.traits
+    p.relationships = a.relationships or p.relationships
+    library.save(p)
+    c["profile"] = p.id
+    return f"{p.name} is saved in the library as {p.id}."
 
 
 class Opinion(BaseModel):

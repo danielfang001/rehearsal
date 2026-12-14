@@ -635,3 +635,67 @@ def test_starting_on_a_sofa_sits_on_it():
     b = start_tile(room, "couch", taken)
     assert a == (4, 3) and b == (5, 3)
     assert start_tile(room, "tile:6,3", set()) == (6, 3)
+
+
+def test_a_library_character_fills_in_who_they_are_in_every_scenario():
+    """Who someone is comes from their character file; their part in the scene stays with the scenario."""
+    from rehearsal import library
+    from rehearsal.scenes import _blocks
+    library.save(library.Profile(id="mom", name="Linda", looks={"hair": "bun", "glasses": True},
+                                 about="retired nurse, practical", voice="short sentences", traits=["warm"],
+                                 relationships=[library.Relationship(who="you", text="her son")],
+                                 memories=[library.PastMemory(date="2026-12-13", text="You said you're moving out.")]))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    sam = next(c for c in d["characters"] if c["id"] == "sam")
+    sam["profile"] = "mom"
+    w = server.World.model_validate(_scenario(d))
+    c = w.char("sam")
+    assert c.name == "Linda" and c.looks.hair == "bun" and c.looks.glasses
+    assert c.traits[0] == "warm" and "proud" in c.traits  # lasting traits first, then the scene's own
+    assert c.role == sam["role"] and c.private == sam["private"]  # the scene part is untouched
+    prompt = _blocks(w, ["sam"])
+    assert "retired nurse" in prompt and "short sentences" in prompt and "her son" in prompt and "moving out" in prompt
+    # the file is gone: the scenario still works with its own copy
+    library.delete("mom")
+    assert server.World.model_validate(_scenario(d)).char("sam").name == "Sam"
+
+
+def _scenario(d):
+    from rehearsal.layout import resolve_scenario
+    return resolve_scenario(d)[0]
+
+
+def test_the_builder_saves_people_to_the_library_and_reuses_them(client, tmp_path, monkeypatch):
+    import time
+    from rehearsal import library
+    from rehearsal.draft import Draft
+    from rehearsal.builder import MOCK_LAYOUT, MOCK_PEOPLE
+    d = Draft()
+    d.run("set_layout", MOCK_LAYOUT)
+    d.run("set_story", MOCK_PEOPLE["story"])
+    d.run("set_person", MOCK_PEOPLE["people"][0])
+    text, ok = d.run("save_to_library", {"person": "sam", "about": "your manager for six years", "voice": "dry"})
+    assert ok and library.get("sam").about == "your manager for six years"
+    assert next(c for c in d.data["characters"] if c["id"] == "sam")["profile"] == "sam"
+    assert "LIBRARY" in d.run("look", {})[0] and "sam: Sam" in d.run("look", {})[0]
+    # changing their looks in a scenario changes the file too
+    d.run("change_person", {"id": "sam", "looks": {"glasses": True}})
+    assert library.get("sam").looks["glasses"] is True
+    # Save and play puts everyone not yet in the library there
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    monkeypatch.setattr(server, "builder", None)
+    monkeypatch.setattr(server, "DRAFT", tmp_path / "draft.json")
+    client.post("/api/build/new", json={})
+    client.post("/api/build/say", json={"text": "asking my manager for a raise"})
+    for _ in range(100):
+        if not client.get("/api/build").json()["running"]:
+            break
+        time.sleep(0.02)
+    client.post("/api/build/save")
+    lib = client.get("/api/characters").json()
+    assert lib and all(p["scenarios"] for p in lib if p["id"] != "sam")
+    # the API edits and deletes files
+    linked = lib[-1]["id"]
+    assert client.put(f"/api/characters/{linked}", json={**lib[-1], "about": "new"}).json()["about"] == "new"
+    assert client.delete(f"/api/characters/{linked}").json()["ok"]
+    assert client.get(f"/api/characters/{linked}").status_code == 404

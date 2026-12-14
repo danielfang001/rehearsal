@@ -148,7 +148,7 @@ export const api = {
 export interface BuildStep { n: number; who: string; tool: string; args: Record<string, unknown>; result: string; ok: boolean }
 
 export interface DraftPerson {
-  id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string;
+  id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
   activity?: string; start?: string; color: string;
 }
 

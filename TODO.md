@@ -40,11 +40,6 @@ The order of items says nothing about priority.
 
 ## From Claude
 
-- Character library: one file per character in `characters/`, reused across scenarios. Split "who they are"
-  (name, looks, personality, how they talk, backstory, relationships, long-term memories) from "their part in
-  this scenario" (role, what they want or hide here, start, starting mood). A scenario lists "Mom from the
-  library" plus the scene-only details, so editing Mom once changes her everywhere.
-
 - Characters tab on the main page, next to Scenarios: a card per character, a form for the simple fields, a list
   of memories to edit or delete, and a chat box using the same agent as the builder. Build the form from the
   character's field list, so a new field shows up without editor work.
