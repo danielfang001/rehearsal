@@ -86,7 +86,15 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
   Describe people where they really are: the blocks say who is sitting on what and where everyone stands.
 - Characters have their own lives. Usually 0-1 characters speak. Lines are short, real speech.
-  Only talk to someone within ~4 tiles; walk over first otherwise.
+  Only talk to someone within ~4 tiles; walk over first otherwise. When nothing is aimed at them, they get on
+  with their habits and their day (the block says what those are).
+- Speak only as well as this person speaks. Most people don't name their feelings: they hint, joke, go
+  practical, change the subject or go quiet. "I feel hurt that you didn't tell me" is rare in real life.
+  If the block lists things they really say, use them for flavour, not in every line.
+- What someone feels and what they say are often different. A thought can be -12 while they say "that's great,
+  sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
+- An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
+  often come back to it later. Don't resolve a conflict in one exchange.
 - Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
@@ -141,7 +149,13 @@ def _blocks(w: World, members: list[str]) -> str:
             out.append(f"who they are: {c.about}")
         if c.voice:
             out.append(f"how they talk: {c.voice}")
+        if c.sayings:
+            out.append("things they really say: " + " | ".join(f'"{s}"' for s in c.sayings))
         out.append(f"traits: {', '.join(c.traits)}")
+        if c.habits:
+            out.append("habits: " + "; ".join(c.habits))
+        if c.today:
+            out.append(f"their day: {c.today}")
         if c.relationships:
             out.append("relationships: " + "; ".join(c.relationships))
         if c.past:
@@ -149,12 +163,24 @@ def _blocks(w: World, members: list[str]) -> str:
         out.append(f"private: {c.private}")
         th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.when_upset:
+            out.append(f"when upset, they usually: {c.when_upset}")
+        if c.unsaid:
+            out.append(f"they never say out loud: {c.unsaid}")
+        if c.lets_go:
+            out.append(f"gets over a hurt: {c.lets_go}")
         for o in w.characters:
             if o.id == c.id:
                 continue
             why = "; ".join(f"{m.reason} ({m.delta:+d})" for m in c.memories if m.about == o.id)
             out.append(f"opinion of {o.id}: {c.opinion(o.id)}{' (' + why + ')' if why else ''}")
         out.append(perceive(w, c))
+        # the description again, short, after the long log: models pay less attention to it as the log grows
+        remind = [f'says things like "{c.sayings[0]}"' if c.sayings else "", f"talks: {c.voice}" if c.voice else "",
+                  f"when upset: {c.when_upset}" if c.when_upset else ""]
+        remind = [r for r in remind if r]
+        if remind:
+            out.append(f"(remember, {c.name}: " + "; ".join(remind) + ")")
         out.append("")
     places = ", ".join(a.name for a in w.room.areas) + "; landmarks: " + ", ".join(
         f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())

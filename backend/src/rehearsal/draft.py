@@ -676,6 +676,11 @@ class LibrarySave(BaseModel):
     about: str = ""  # who they are, beyond this scene: personality, background, what matters to them
     voice: str = ""  # how they talk
     traits: list[str] = []  # lasting traits (scene-only moods stay on the person)
+    sayings: list[str] = []  # things they really say, word for word (the user's exact quotes)
+    when_upset: str = ""  # what they usually do when upset: "goes quiet and starts cleaning"
+    unsaid: str = ""  # what they never say out loud
+    lets_go: str = ""  # "in minutes", "in a few days" or "holds on for years"
+    habits: list[str] = []  # what they do on their own: "smokes on the back step after dinner"
     relationships: list[library.Relationship] = []  # replaces the list when given; `who` is "you" or a library id
 
 
@@ -694,6 +699,11 @@ def save_to_library(d: Draft, a: LibrarySave) -> str:
     p.about = a.about or p.about
     p.voice = a.voice or p.voice
     p.traits = a.traits or p.traits
+    p.sayings = a.sayings or p.sayings
+    p.when_upset = a.when_upset or p.when_upset
+    p.unsaid = a.unsaid or p.unsaid
+    p.lets_go = a.lets_go if a.lets_go in library.LETS_GO[1:] else p.lets_go
+    p.habits = a.habits or p.habits
     p.relationships = a.relationships or p.relationships
     library.save(p)
     c["profile"] = p.id

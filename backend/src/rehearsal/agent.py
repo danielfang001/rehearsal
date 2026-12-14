@@ -91,7 +91,14 @@ opinions, activity.
 - When the user tells you something lasting about a person (personality, history, how they talk, how they get
   on with someone), save it with save_to_library. Things true only today (tired, in a hurry, what they plan to
   say) go in the scene fields instead.
-- Everyone in the scenario is saved to the library when the user presses Save and play."""
+- Everyone in the scenario is saved to the library when the user presses Save and play.
+- People play as generic types unless you know how THIS person behaves. For each real person who matters in the
+  scene, find out (from the user, a question or two at a time, in plain words, not a form) and save with
+  save_to_library: things they really say (exact quotes), what they do when upset with the user, anything they'd
+  never say out loud, whether they hold grudges (lets_go), and their habits. Ask about the people who matter most
+  first, and stop when the user wants to get on with it.
+- In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
+  from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 
 TOOLS = "mcp__rehearsal"
 

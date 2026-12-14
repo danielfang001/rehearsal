@@ -7,7 +7,7 @@
 
 import { AGES, BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS, type Looks } from "./face";
 
-export interface Field { name: string; ui: string; label: string; hint: string; fields?: Field[] }
+export interface Field { name: string; ui: string; label: string; hint: string; fields?: Field[]; options?: string[] }
 export interface CharacterFile {
   id: string; name: string; color: string; looks: Partial<Looks> | null; face: Looks; updated: string;
   scenarios?: string[];
@@ -107,12 +107,23 @@ export class CharactersTab {
       </div>
       <div class="foot cask">
         ${this.note ? `<div class="reply">${esc(this.note)}</div>` : ""}
+        ${!this.note && this.thin(c) ? `<div class="askrow"><span class="hint">${esc(c.name)} will play as a generic type until you say how they really behave.</span>
+          <button id="cInterview" class="small">Interview me about ${esc(c.name)}</button></div>` : ""}
         <div class="askrow"><textarea id="cAsk" rows="2" placeholder="Ask Claude to change ${esc(c.name)} (&quot;she's hard of hearing and hates being fussed over&quot;)"></textarea>
           <button id="cAskBtn" class="go" ${this.asking ? "disabled" : ""}>${this.asking ? "Working…" : "Ask"}</button></div>
         <div class="askrow"><span class="saved" id="cSaved"></span><span class="grow"></span>
           <button id="cDelete" class="${this.deleteArmed ? "danger" : ""}">${this.deleteArmed ? "Click again to delete" : "Delete character"}</button></div>
       </div>`;
     this.wire(c);
+  }
+
+  /** True while the fields that make someone act like themselves are mostly empty. */
+  private thin(c: CharacterFile) {
+    const filled = ["sayings", "when_upset", "unsaid", "habits"].filter((k) => {
+      const v = c[k];
+      return Array.isArray(v) ? v.length > 0 : !!v;
+    });
+    return filled.length < 2;
   }
 
   /** One field of the form, by its kind. */
@@ -125,6 +136,8 @@ export class CharactersTab {
       case "readonly": return v ? `<div class="cf ro">${head}<div>${esc(String(v))}</div></div>` : "";
       case "long": return `<label class="cf">${head}<textarea data-f="${f.name}" rows="3">${esc(String(v ?? ""))}</textarea></label>`;
       case "lines": return `<label class="cf">${head}<textarea data-f="${f.name}" data-lines rows="3">${esc(((v as string[]) ?? []).join("\n"))}</textarea></label>`;
+      case "choice": return `<label class="cf">${head}<select data-f="${f.name}">${(f.options ?? []).map((o) =>
+        `<option value="${esc(o)}" ${o === (v ?? "") ? "selected" : ""}>${esc(o || "not set")}</option>`).join("")}</select></label>`;
       case "color": return `<label class="cf inline">${head}<input type="color" data-f="${f.name}" value="${esc(String(v || SHIRT))}" /></label>`;
       case "face": return `<div class="cf">${head}${this.faceEditor(c)}</div>`;
       case "rows": {
@@ -207,14 +220,15 @@ export class CharactersTab {
     }
     // ask Claude
     const ask = d.querySelector<HTMLTextAreaElement>("#cAsk")!;
-    const send = async () => {
-      if (!ask.value.trim() || this.asking) return;
+    const send = async (preset?: string) => {
+      const text = preset ?? ask.value;
+      if (!text.trim() || this.asking) return;
       this.asking = true;
+      const previous = this.note; // Claude's last question, so a short answer makes sense
       this.note = "";
-      const text = ask.value;
       this.renderDetail();
       try {
-        const r = await call<{ character: CharacterFile; reply: string }>(`/${c.id}/ask`, "POST", { text });
+        const r = await call<{ character: CharacterFile; reply: string }>(`/${c.id}/ask`, "POST", { text, previous });
         this.replace(r.character);
         this.note = r.reply;
       } catch (e) {
@@ -223,7 +237,9 @@ export class CharactersTab {
       this.asking = false;
       this.render();
     };
-    d.querySelector<HTMLButtonElement>("#cAskBtn")!.onclick = send;
+    d.querySelector<HTMLButtonElement>("#cAskBtn")!.onclick = () => send();
+    const iv = d.querySelector<HTMLButtonElement>("#cInterview");
+    if (iv) iv.onclick = () => send(`Interview me about ${c.name}, one question at a time.`);
     ask.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
     // delete: a second click confirms
     d.querySelector<HTMLButtonElement>("#cDelete")!.onclick = async () => {

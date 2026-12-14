@@ -105,9 +105,41 @@ try {
   await wait(800);
   await shot("builder-edit");
 
-  // 7. the Characters tab: make a character, fill in the form, change the face, add a relationship
-  await page.click("#bClose");
-  check(await until(() => !document.getElementById("start").hidden, 5000), "Close goes back to the start screen");
+  // 7. save and play the draft (its people go into the character library), then end and keep a memory
+  await page.click("#bSave");
+  check(await until(() => document.getElementById("builder").hidden && document.querySelectorAll("#people .person").length > 0, 10000),
+    "Save and play starts the new scenario");
+  const lib = await page.evaluate(() => fetch("/api/characters").then((r) => r.json()));
+  check(lib.length > 0, `Save and play put its people in the library (${lib.map((c) => c.name).join(", ")})`);
+  const turn1 = await text("#turn");
+  await page.click("#input");
+  await page.keyboard.type("I think I deserve a raise.");
+  await page.keyboard.press("Enter");
+  check(await until((t) => document.getElementById("turn").textContent !== t, 20000, turn1), "a turn runs in the new scenario");
+  await wait(2500);
+  const theirs = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.world.log.filter((l) =>
+    ["speech", "action"].includes(l.kind) && s.world.characters.some((c) => c.id === l.speaker && c.profile && !c.is_player)).length));
+  if (theirs) check(await page.$$eval("#log .fixbtn", (b) => b.length) > 0, "lines by people in the library have a 'wouldn't say that' button");
+  else console.log("skip the 'wouldn't say that' button: no one in the library said or did anything this turn");
+  await wait(2500);
+  await page.mouse.click(700, 450);
+  await page.keyboard.press("Escape");
+  await wait(300);
+  await page.click("#pzRemember");
+  check(await until(() => !!document.querySelector("#remember .who"), 15000), "End and remember lists who can keep memories");
+  if (!(await page.$("#remember .mem textarea"))) { // nothing proposed (they didn't hear you): add one by hand
+    await page.click("#remember .who .add");
+    await page.type("#remember .mem textarea", "You asked me for a raise.");
+  }
+  await shot("remember");
+  const memo = await page.$eval("#remember .mem textarea", (t) => t.value);
+  const owner = await page.$eval("#remember .who", (w) => w.dataset.profile);
+  await page.click("#rmKeep");
+  check(await until(() => !document.getElementById("start").hidden, 5000), "keeping them goes back to the start screen");
+  const file = await page.evaluate((id) => fetch(`/api/characters/${id}`).then((r) => r.json()), owner);
+  check(file.memories?.some((m) => m.text === memo), `the kept memory is in ${owner}'s character file ("${memo}")`);
+
+  // 8. the Characters tab: make a character, fill in the form, change the face, add a relationship
   await page.click('.st-tabs button[data-tab="characters"]');
   check(await until(() => !!document.querySelector('#startList .lvl[data-id="new"]'), 5000), "the Characters tab shows");
   await page.evaluate(() => fetch("/api/characters", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -118,9 +150,11 @@ try {
   await page.type("#cNewName", "Grandma");
   await page.click("#cCreate");
   check(await until(() => !!document.querySelector('#startDetail textarea[data-f="about"]'), 5000), "a new character opens as a form");
+  check(!!(await page.$("#cInterview")), "an empty character offers an interview");
   await page.type('#startDetail textarea[data-f="about"]', "Retired teacher. Hard of hearing, hates being fussed over.");
   await page.click("#startDetail .chead"); // leaving the field saves it
   await page.select('#startDetail select[data-look="hair"]', "bun");
+  await page.select('#startDetail select[data-f="lets_go"]', "holds on for years");
   await wait(500);
   await page.click('#startDetail [data-add="relationships"]');
   await page.select('#startDetail [data-rows="relationships"] .row select[data-k="who"]', "you");
@@ -128,8 +162,8 @@ try {
   await page.click("#startDetail .chead");
   await wait(600);
   const saved = await page.evaluate(() => fetch("/api/characters/grandma").then((r) => r.json()));
-  check(saved.about?.startsWith("Retired teacher") && saved.looks?.hair === "bun" && saved.relationships?.[0]?.who === "you",
-    "the form saves to the character file (about, face, relationship)");
+  check(saved.about?.startsWith("Retired teacher") && saved.looks?.hair === "bun" && saved.relationships?.[0]?.who === "you"
+    && saved.lets_go === "holds on for years", "the form saves to the character file (about, face, grudges, relationship)");
   check((await text('#startList .lvl[data-id="grandma"] .about')).startsWith("Retired teacher"), "the card shows the new description");
   await shot("characters");
   const who = await page.$$eval('#startDetail [data-rows="relationships"] select[data-k="who"] option', (o) => o.map((x) => x.textContent));

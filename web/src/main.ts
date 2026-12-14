@@ -1,5 +1,6 @@
 import * as music from "./music";
 import { CharactersTab } from "./characters";
+import { openRemember } from "./remember";
 import Phaser from "phaser";
 import "./style.css";
 import { Builder } from "./builder";
@@ -334,7 +335,7 @@ function renderLog(w: World) {
   const player = w.characters.find((c) => c.is_player)!.id;
   el.innerHTML = w.log
     .slice(0, revealed)
-    .map((l) => {
+    .map((l, i) => {
       const minute = Math.floor(l.time / 60);
       const stamp = minute !== lastMinute && l.kind !== "system" ? `<div class="stamp">${clockAt(w, l.time)}</div>` : "";
       lastMinute = minute;
@@ -348,11 +349,52 @@ function renderLog(w: World) {
       else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
       // things you didn't see or hear: you watch from above, but it's marked
       if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
+      // a line by someone with a character file: "they wouldn't say that" teaches the file
+      const by = w.characters.find((c) => c.id === l.speaker);
+      if (by?.profile && !by.is_player && (l.kind === "speech" || l.kind === "action")) {
+        body = body.replace(/<\/div>$/, `<button class="fixbtn" data-fix="${i}" title="${esc(by.name)} wouldn't say or do this">✎</button></div>`);
+      }
       return stamp + body;
     })
     .join("");
   el.scrollTop = el.scrollHeight;
   for (const n of el.querySelectorAll<HTMLElement>("[data-clip]")) n.onclick = () => showClip(n.dataset.clip!);
+  for (const b of el.querySelectorAll<HTMLButtonElement>("[data-fix]")) b.onclick = (e) => { e.stopPropagation(); openFix(w, Number(b.dataset.fix), b); };
+}
+
+/** "Mom wouldn't say that": what would the real person say or do? Claude puts it into their character file. */
+function openFix(w: World, i: number, btn: HTMLElement) {
+  const l = w.log[i];
+  const c = w.characters.find((x) => x.id === l.speaker)!;
+  document.querySelector(".fixbox")?.remove();
+  const line = btn.closest(".line")!;
+  line.insertAdjacentHTML("afterend", `<div class="fixbox">
+      <div>What would the real ${esc(c.name)} say or do instead?</div>
+      <textarea rows="2" placeholder="she'd just say 'okay' and go quiet"></textarea>
+      <div class="reply"></div><div class="row"><span class="grow"></span><button class="small" data-x>Cancel</button><button class="small primary" data-ok>Teach ${esc(c.name)}</button></div></div>`);
+  const box = line.nextElementSibling as HTMLElement;
+  const ta = box.querySelector("textarea")!;
+  ta.focus();
+  box.scrollIntoView({ block: "nearest" });
+  ta.onkeydown = (e) => e.stopPropagation(); // typing here must not move the camera or start a turn
+  box.querySelector<HTMLButtonElement>("[data-x]")!.onclick = () => box.remove();
+  box.querySelector<HTMLButtonElement>("[data-ok]")!.onclick = async () => {
+    if (!ta.value.trim()) return ta.focus();
+    const did = l.kind === "speech" ? `said "${l.text}"` : `did this: ${c.name} ${l.text}`;
+    const text = `In a rehearsal, ${c.name} ${did}. The real ${c.name} wouldn't. The user says they would instead: ${ta.value.trim()}. `
+      + "Update the file (sayings, voice, when_upset, unsaid, habits, about) so they act like that next time. "
+      + "If the user gives their words, add them to sayings as they are.";
+    const reply = box.querySelector(".reply")!;
+    reply.textContent = "Teaching…";
+    try {
+      const res = await fetch(`/api/characters/${c.profile}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      const body = await res.json();
+      reply.textContent = res.ok ? body.reply : `Not saved: ${body.detail ?? res.statusText}`;
+      if (res.ok) { ta.disabled = true; box.querySelector("[data-ok]")!.remove(); box.querySelector<HTMLElement>("[data-x]")!.textContent = "Close"; }
+    } catch (e) {
+      reply.textContent = `Not saved: ${e}`;
+    }
+  };
 }
 
 function clockAt(w: World, seconds: number) {
@@ -658,6 +700,7 @@ const closePause = () => { $("pauseMenu").hidden = true; };
 $("menuBtn").onclick = openPause;
 $("pzResume").onclick = closePause;
 $("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); }; // click outside the box
+$("pzRemember").onclick = () => { closePause(); openRemember(openStart); };
 $("pzScenarios").onclick = () => {
   closePause();
   if (building) builder.close(); // the draft is kept; closing goes back to the scenario list
@@ -670,6 +713,7 @@ $<HTMLInputElement>("setVolume").oninput = (e) => music.setVolume(Number((e.targ
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   if (!$("pauseMenu").hidden) return closePause();
+  if (!$("remember").hidden) return; // the review has its own buttons
   if (!$("menu").hidden || !$("preview").hidden) return; // the handler above closed those
   if (!$("start").hidden) return;
   if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) {

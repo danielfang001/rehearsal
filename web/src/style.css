@@ -418,3 +418,34 @@ body:not(.building) #bPeople { display: none; }
 #startList .grid.chars { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
 #startDetail .rows .row select { width: 130px; flex: none; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c;
   border-radius: 2px; padding: 6px 6px; font: inherit; font-size: 13px; }
+
+/* end and remember */
+#remember { position: fixed; inset: 0; z-index: 210; background: rgba(10, 10, 8, 0.6); display: flex; align-items: center; justify-content: center; }
+#remember[hidden] { display: none; }
+#remember .rm { position: static; width: min(720px, 92vw); max-height: 86vh; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 12px; }
+#remember h2 { margin: 0; font-size: 20px; }
+#remember .hint { color: var(--muted); font-size: 13px; margin: 0; }
+#remember .people { display: flex; flex-direction: column; gap: 14px; }
+#remember .who { display: flex; flex-direction: column; gap: 6px; }
+#remember .head { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+#remember .av { width: 32px; height: 32px; border-radius: 4px; overflow: hidden; background: #2e2b26; display: block; }
+#remember .av svg { width: 100%; height: 100%; }
+#remember .mem { display: flex; gap: 8px; align-items: flex-start; }
+#remember .mem input { margin-top: 8px; }
+#remember .mem textarea { flex: 1; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+#remember .add { align-self: flex-start; }
+#remember .btns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+#remember .btns .grow { flex: 1; }
+
+/* "they wouldn't say that" on log lines by people with a character file */
+#log .line { position: relative; }
+#log .fixbtn { display: none; margin-left: 6px; padding: 0 5px; font-size: 11px; line-height: 16px; vertical-align: 1px; opacity: 0.8; }
+#log .line:hover .fixbtn { display: inline-block; }
+#log .fixbox { margin: 4px 0 8px; padding: 8px 10px; background: #2c2a25; border-left: 3px solid var(--gold); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+#log .fixbox textarea { background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 5px 7px; font: inherit; font-size: 13px; resize: vertical; }
+#log .fixbox .row { display: flex; gap: 6px; align-items: center; }
+#log .fixbox .grow { flex: 1; }
+#log .fixbox .reply { color: var(--muted); }
+#startDetail .askrow .hint { color: var(--muted); font-size: 12px; flex: 1; }
+#log .fixbox .reply:empty { display: none; }
+#log .fixbox button { white-space: nowrap; }

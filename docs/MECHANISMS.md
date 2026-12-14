@@ -304,16 +304,48 @@ you watch the map.
   scenario. The scenario keeps its own name and looks, so it still loads if the file is deleted.
 - In the scene prompt each linked person also gets "who they are", "how they talk", "relationships" and "they
   remember, from before today" (the last 12 memories).
+- Fields for how this person really behaves, each from published work on imitating real people:
+  - `sayings`: things they really say, word for word. Real quotes copy a person's way of talking better than
+    labels do.
+  - `when_upset`: what they usually do ("goes quiet and starts cleaning").
+  - `unsaid`: what they never say out loud. The prompt says feelings and speech often differ: a -12 thought while
+    saying "that's great, sweetie".
+  - `lets_go`: how long a hurt stays. Bad opinion memories last x0.25 ("in minutes"), x6 ("in a few days") or
+    x30 ("holds on for years") of the usual 4 hours (`engine.HURT_LASTS`). Good ones are unchanged.
+  - `habits`: what they do on their own. A scenario person can also have `today` ("tired after a double shift").
+  - After the long log, each block repeats a one-line reminder (a saying, how they talk, when upset), because
+    models pay less attention to the description as the log grows.
+- Prompt rules that go with these: speak only as well as this person speaks (most people don't name feelings),
+  and an apology softens things a little (+2 to 5) instead of ending the conflict.
+- Filling them in: "Ask" in the Characters tab works as an interview. Claude's reply ends with one plain
+  question for the next empty field, and the next message is read as the answer (the page sends Claude's last
+  reply as `previous`). An almost empty character shows "Interview me about …". The builder also asks these
+  questions and saves the answers with `save_to_library`.
+- "They wouldn't say that": in a rehearsal, hovering a line by someone with a character file shows ✎. You type
+  what the real person would say or do, and Claude updates their file (`/ask`).
 - The builder sees the library in `look`, links people with `set_person profile=<id>`, and saves lasting facts
   with `save_to_library`. Changing a linked person's name or looks changes the file too. Save and play adds
   everyone not yet in the library.
 - The Characters tab on the start screen lists every character and opens one as a form. The form is built from
   the field list (`GET /api/characters/fields`): each field in `library.Profile` says how to show it ("short",
-  "long", "lines", "rows", "face", "color", "readonly", "hidden"), so a new field shows up with no page code.
+  "long", "lines", "rows", "face", "color", "choice", "readonly", "hidden"), so a new field shows up with no page code.
   Every change saves at once; saves go one at a time, in order. "Ask" sends a request to Claude
   (`POST /api/characters/{id}/ask`), which returns the changed fields and a short reply. Delete needs two clicks.
 - API: `GET /api/characters` (each with the scenarios that use it), `POST /api/characters` (new, from a name),
   `GET`, `PUT` and `DELETE /api/characters/{id}`.
+
+### Long-term memories
+
+`memories.py`, `web/src/remember.ts`.
+
+- The pause menu's "End and remember…" (while playing) asks Claude what each person would remember of this
+  rehearsal: 0 to 3 memories each, first person, only from what they witnessed (their log is filtered the same
+  way as their prompt; their own lines say "Me (Sam)", because "you" means the player).
+- You review them: keep, edit, drop, or add your own. Kept ones are added to the character file with today's date,
+  and the next scenario with that person shows them in the prompt ("they remember, from before today").
+- Only people with a character file can keep memories. A rehearsal is practice, so the review says to keep only
+  what they should remember next time.
+- Offline mode proposes the last thing the player said that each person heard clearly.
 
 ## 14. Faces
 

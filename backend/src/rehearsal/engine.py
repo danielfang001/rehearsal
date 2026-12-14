@@ -30,6 +30,9 @@ from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 MAX_DELTA = 20
 MAX_MINUTES = 240
 MEMORY_MINUTES = 240
+# how long a hurt stays, by the character's lets_go (library.LETS_GO): bad opinion memories last this many times
+# longer. Good ones always last MEMORY_MINUTES, so a grudge-holder isn't also slow to warm up.
+HURT_LASTS = {"in minutes": 0.25, "in a few days": 6, "holds on for years": 30}
 SECONDS_PER_TILE = 1.0
 SECONDS_PER_WORD = 0.4
 MAX_ROUNDS = 3
@@ -243,7 +246,8 @@ def _apply_effect(w: World, e: ClipEffect) -> None:
     if e.kind == "thought":
         add_thought(c, e.label, e.delta, e.minutes, e.repeats)
     else:
-        c.memories.append(Memory(about=e.about, delta=e.delta, reason=e.label, minutes_left=MEMORY_MINUTES))
+        lasts = MEMORY_MINUTES * (HURT_LASTS.get(c.lets_go, 1) if e.delta < 0 else 1)
+        c.memories.append(Memory(about=e.about, delta=e.delta, reason=e.label, minutes_left=lasts))
 
 
 def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:

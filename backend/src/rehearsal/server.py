@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from rehearsal import library
+from rehearsal import library, memories
 from rehearsal import actions, llm
 from rehearsal.actions import PlayerAction
 from rehearsal.engine import break_in, break_in_action, expand, take_turn
@@ -467,6 +467,7 @@ def character_new(body: NewCharacter):
 
 class AskCharacter(BaseModel):
     text: str
+    previous: str = ""  # Claude's last reply, so an answer to its question makes sense
 
 
 @app.post("/api/characters/{cid}/ask")
@@ -476,7 +477,7 @@ def character_ask(cid: str, body: AskCharacter):
     if p is None:
         raise HTTPException(404, f"no character {cid}")
     try:
-        new, reply = library.ask(backend, p, body.text)
+        new, reply = library.ask(backend, p, body.text, body.previous)
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:  # the model call failed
@@ -515,3 +516,24 @@ def character_delete(cid: str):
     if not library.delete(cid):
         raise HTTPException(404, f"no character {cid}")
     return {"ok": True}
+
+
+# ---------------------------------------------------------------- long-term memories (see memories.py)
+
+@app.post("/api/memories/propose")
+async def memories_propose():
+    """What each person in the current rehearsal would remember, for you to review."""
+    try:
+        return await run_in_threadpool(memories.propose, backend, session.world)
+    except Exception as e:  # the model call failed
+        raise HTTPException(502, f"Claude couldn't write the memories: {e}")
+
+
+class KeepMemories(BaseModel):
+    items: list[memories.Kept]
+
+
+@app.post("/api/memories/keep")
+def memories_keep(body: KeepMemories):
+    """Add the memories you kept to the character files."""
+    return {"added": memories.keep(body.items)}

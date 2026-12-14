@@ -9,6 +9,7 @@ export interface Memory { about: string; delta: number; reason: string; minutes_
 
 export interface Character {
   looks: Looks;
+  profile?: string; // their character file in the library, if any
   id: string;
   name: string;
   role: string;

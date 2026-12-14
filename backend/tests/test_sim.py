@@ -726,3 +726,69 @@ def test_schemas_sent_to_claude_drop_display_hints_but_keep_fields_named_label()
     assert '"ui"' not in text and '"hint"' not in text
     from rehearsal.builder import StartThought
     assert "label" in strict_schema(StartThought)["properties"]
+
+
+def test_ending_a_rehearsal_proposes_memories_and_keeps_the_ones_you_choose(client, tmp_path, monkeypatch):
+    """Only people with a character file can keep memories; each remembers only what they heard."""
+    from rehearsal import library
+    library.save(library.Profile(id="sam_file", name="Sam"))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    next(c for c in d["characters"] if c["id"] == "sam")["profile"] = "sam_file"
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    (tmp_path / "linked_test.json").write_text(json.dumps({**d, "scenario_id": "linked_test"}))
+    from rehearsal.state import LogLine
+    client.post("/api/reset", json={"scenario": "linked_test"})
+    w = server.session.world
+    sam = w.char("sam")
+    w.log.append(LogLine(turn=1, time=w.clock, kind="speech", speaker="you", text="I'm moving out in March.",
+                                witnesses={"sam": "clear"}))
+    p = client.post("/api/memories/propose").json()
+    assert [x["character"] for x in p["people"]] == ["sam"] and p["people"][0]["memories"]
+    assert "March" in p["people"][0]["memories"][0]
+    assert any(s["name"] == "Jordan" for s in p["skipped"])  # no character file
+    r = client.post("/api/memories/keep", json={"items": [{"profile": "sam_file", "text": "You told me about March."},
+                                                          {"profile": "sam_file", "text": "  "}]}).json()
+    assert r["added"] == 1 and library.get("sam_file").memories[0].text == "You told me about March."
+    # the next scenario with Sam puts it in the prompt
+    from rehearsal.scenes import _blocks
+    client.post("/api/reset", json={"scenario": "linked_test"})
+    assert "You told me about March." in _blocks(server.session.world, ["sam"])
+
+
+def test_memory_prompt_marks_their_own_lines_as_theirs():
+    """'you' in a memory means the player, so a person's own lines can't be shown as 'You ...'."""
+    from rehearsal.memories import _block
+    from rehearsal.state import LogLine
+    w = server.load_scenario("roommates")
+    w.log.append(LogLine(turn=1, time=w.clock, kind="speech", speaker="sam", text="Made too much pasta.", witnesses={"sam": "clear"}))
+    b = _block(w, w.char("sam"))
+    assert 'Me (Sam): "Made too much pasta."' in b and 'You: "Made too much' not in b
+
+
+def test_how_a_person_really_behaves_reaches_the_prompt_and_the_engine():
+    """Sayings, upset habits, what they never say, habits and their day all reach the scene prompt, with a short
+    reminder after the log; a grudge-holder's bad opinion memories last much longer."""
+    from rehearsal import library
+    from rehearsal.engine import MEMORY_MINUTES, _apply_effect
+    from rehearsal.scenes import _blocks
+    from rehearsal.state import ClipEffect
+    library.save(library.Profile(id="mom", name="Mom", voice="short, practical", sayings=["Did you eat?"],
+                                 when_upset="goes quiet and starts cleaning", unsaid="that she's lonely",
+                                 lets_go="holds on for years", habits=["waters the plants at six"]))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    sam = next(c for c in d["characters"] if c["id"] == "sam")
+    sam.update(profile="mom", today="tired after a double shift")
+    w = server.World.model_validate(_scenario(d))
+    b = _blocks(w, ["sam"])
+    for bit in ['"Did you eat?"', "goes quiet and starts cleaning", "never say out loud: that she's lonely",
+                "waters the plants at six", "their day: tired after a double shift", "holds on for years"]:
+        assert bit in b, bit
+    assert b.index("(remember, Mom:") > b.index("waters the plants")  # the reminder comes after the log
+    c = w.char("sam")
+    _apply_effect(w, ClipEffect(id="o1", kind="opinion", character="sam", about="you", delta=-8, label="lied"))
+    _apply_effect(w, ClipEffect(id="o2", kind="opinion", character="sam", about="you", delta=5, label="apologised"))
+    hurt, warm = c.memories[-2], c.memories[-1]
+    assert hurt.minutes_left == MEMORY_MINUTES * 30 and warm.minutes_left == MEMORY_MINUTES
+    # the editor shows "gets over things" as a choice
+    by = {f["name"]: f for f in library.fields()}
+    assert by["lets_go"]["ui"] == "choice" and "holds on for years" in by["lets_go"]["options"]

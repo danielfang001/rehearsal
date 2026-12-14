@@ -63,6 +63,12 @@ class Character(BaseModel):
     profile: str = ""  # the character file's id
     about: str = ""  # who they are
     voice: str = ""  # how they talk
+    sayings: list[str] = []  # things they really say, word for word
+    when_upset: str = ""  # what they usually do when upset
+    unsaid: str = ""  # what they never say out loud
+    lets_go: str = ""  # how long a hurt stays: library.LETS_GO
+    habits: list[str] = []  # what they do on their own
+    today: str = ""  # from the scenario: what's going on in their day or week ("tired after a double shift")
     relationships: list[str] = []  # "you: her son; close, but she worries he works too much"
     past: list[str] = []  # what they remember from the past: "2026-12-13: You told me you're moving out."
 
