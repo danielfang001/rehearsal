@@ -501,6 +501,23 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   places and object uses on the map. The person's card lists them with × to remove one. The library's
   "Habits" field is where routines start: say when, and what they need.
 
+## 16. Things in hands and containers
+
+`things.py`. Design and what's still to come: docs/OBJECTS.md.
+
+- What someone holds is real objects, like the furniture they came from: a kind, uses, a state and a
+  **condition** (free words: "half-eaten"). Objects on the map are in `room.furniture`; objects in someone's hands
+  (`held_by`) or inside another object (`inside`, a bin) are in `World.things`, so map code never sees them.
+- `Character.holding` is the same thing in words ("an apple (half-eaten)"), kept up to date by `things.py`, which
+  every change to hands goes through. Old saves and scenarios that hold text get objects when they load (an
+  object of the catalog kind with that name, or a plain `thing` with that label).
+- A kind marked `portable` gets uses without writing them: **Take** on the map, and in hand **Put down** (onto a
+  surface within reach, otherwise the floor), **Give to …**, **Throw away** (into the nearest bin). Uses of a held
+  thing are only for the person holding it; right-click yourself to see them.
+- New effects: `take`, `put`, `put_in`, `hand_to`, `gone`, `becomes` (an apple into an apple core), `make` (a new
+  object in hand; the old `hold` text does the same).
+- Two hands: taking a third thing puts the oldest down first.
+
 ## Known gaps
 
 - A break-in drops other scenes' clips that hadn't finished. It doesn't cut them partway.

@@ -52,7 +52,8 @@ class Character(BaseModel):
     path: list[tuple[int, int]] = []  # the walk they took this turn, for animation
     status: Literal["present", "left"] = "present"
     action: str = ""  # visible action this turn: "crosses arms"
-    holding: list[str] = []  # things in their hands: "a coffee"
+    holding: list[str] = []  # what's in their hands, in words ("an apple (half-eaten)"); worked out from the
+    # objects they hold (World.things) by things.refresh. Text alone (old saves) becomes objects when a world loads.
     hears: str = ""  # how well they heard the player this turn: clear / partial / none
     activity: str = ""  # what they're doing when nothing new happens: "typing the staffing plan"
     beliefs: list[str] = []  # their own short notes about what's going on; can be wrong
@@ -157,6 +158,10 @@ class Furniture(BaseModel):
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
     since: list = []  # [state, game second] when it got into this state, for states that end by themselves
+    # Off the map (in World.things): in someone's hands, or inside another object. See things.py.
+    held_by: str = ""  # a person's id
+    inside: str = ""  # a container's id (a bin, the fruit bowl)
+    condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
 
 
 class Area(BaseModel):
@@ -476,6 +481,7 @@ class World(BaseModel):
     turn: int = 0
     clock: int = 0  # seconds since start
     room: Room
+    things: list[Furniture] = []  # objects off the map: in someone's hands or inside another object
     characters: list[Character]
     events: list[StoryEvent] = []
     fired_events: list[str] = []
@@ -484,6 +490,13 @@ class World(BaseModel):
     pending_plan: dict | None = None  # steps left of an action someone interrupted (an ActionPlan)
     pause_reason: str = ""  # why the engine handed control back to the player
     log: list[LogLine] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _things_in_hands(self):
+        """Old saves and scenarios hold text ("a coffee"): make it real objects."""
+        from rehearsal import things
+        things.migrate(self)
+        return self
 
     def char(self, cid: str) -> Character:
         return next(c for c in self.characters if c.id == cid)

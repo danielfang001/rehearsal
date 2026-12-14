@@ -31,6 +31,15 @@ def plan(summary, *steps):
                       steps=[PlanStep(text=t, move_to=m, door=d, minutes=n) for t, m, d, n in steps])
 
 
+def hold(w, c, *what):
+    """Put these things (new objects) in someone's hands, and nothing else."""
+    from rehearsal import things
+    for t in things.held(w, c):
+        things.gone(w, t)
+    for x in what:
+        things.make(w, c, x)
+
+
 def scene_out(**kw):
     base = dict(summary="s", duration_seconds=20, moments=[Moment(at=5, text="m")], effects=[], ends=[], beats=[],
                 player_should_respond=False, suggest_label="", suggest_move_to="", companions=[], drops_plan=[])
@@ -974,7 +983,7 @@ def test_a_use_with_two_walks_is_two_steps():
     assert [s.move_to.split(":")[0] for s in m.plan.steps] == ["tile", "near"]
     assert [s.use[-2:] for s in m.plan.steps] == ["#1", "#2"]
     priya, marcus = w.char("priya"), w.char("marcus")
-    marcus.holding = []
+    hold(w, marcus)
     clip = make_clip(w, ["you", "priya", "marcus"], scene_out(beats=[
         Beat(at=1, character="priya", says="Here, you look like you need it.", action="",
              move_to="", use="coffee:Make a coffee for {name}@marcus", causes=[])]), 0, 0)
@@ -1293,11 +1302,11 @@ def test_you_can_hand_over_what_you_hold():
     from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
     w = server.load_scenario("roommates")
     me, sam = w.player(), w.char("sam")
-    me.holding = ["an apple"]
+    hold(w, me, "an apple")
     assert "holding an apple" in actions.place_description(w)
-    me.holding = ["an apple", "a mug"]
+    hold(w, me, "an apple", "a mug")
     assert uses.hand_over(w, me, "a banana@sam") == ""  # not holding one (and two things in hand: no guessing)
-    me.holding = ["an apple"]
+    hold(w, me, "an apple")
     far = max(abs(me.pos[0] - sam.pos[0]), abs(me.pos[1] - sam.pos[1])) > 2
     assert not far or uses.hand_over(w, me, "the apple@sam") == ""  # too far to reach
     step = PlanStep(text="give Sam the fruit", move_to="near:sam", door="", minutes=0.1, give="the fruit@sam")  # the one thing held
@@ -1423,7 +1432,7 @@ def test_an_errand_goes_back_for_what_it_needs():
                    "smokes.", "comes back in."]
     assert errands.has(sam, "lighter") and not any(f.id == "lighter1" for f in w.room.furniture)
     # no lighter anywhere: give up
-    sam.holding = []
+    hold(w, sam)
     errands.start(w, sam, smoke())
     w.clock += 10 * 60; tick(w, 10 * 60)
     assert w.log[-1].text == "gives up on have a smoke on the patio: no lighter." and sam.errand is None
@@ -1513,7 +1522,7 @@ def test_finishing_something_empties_your_hands():
     (Grandma finishing her fruit kept holding it)."""
     w = server.load_scenario("roommates")
     sam, me = w.char("sam"), w.player()
-    sam.holding = ["a piece of fruit"]
+    hold(w, sam, "a piece of fruit")
     out = scene_out(beats=[Beat(at=1, character="sam", says="", action="takes a bite", move_to="", door="", causes=[]),
                            Beat(at=5, character="sam", says="All gone.", action="finishes the fruit", move_to="",
                                 door="", done_with="the fruit", causes=[])])
@@ -1522,7 +1531,51 @@ def test_finishing_something_empties_your_hands():
     assert sam.holding == ["a piece of fruit"]
     apply_clip(w, clip)
     assert sam.holding == []
-    me.holding = ["a coffee"]
+    hold(w, me, "a coffee")
     w = take_turn(w, MockDirector(), PlayerAction(plan=ActionPlan(summary="drink", feasible=True, why_not="", steps=[
         PlanStep(text="drink the coffee", move_to="", door="", minutes=1, done_with="the coffee")])))
     assert w.player().holding == []
+
+
+def test_things_in_hands_are_objects():
+    """An apple picked up is a real object: it leaves the map, shows in your hands with its condition, has its own
+    uses (only for you), the free ones (put down, give, throw away), and goes back on a table when put down.
+    Two hands: a third thing puts the oldest down. Old saves holding text get objects when they load."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.actions import menu
+    from rehearsal.state import Furniture, World
+    catalog.add_entries({
+        "apple": {"size": [1, 1], "on_top": True, "portable": True,
+                  "uses": [{"label": "Eat {the}", "effects": [{"becomes": "apple core"}]}]},
+        "apple core": {"size": [1, 1], "on_top": True, "portable": True}})
+    w = server.load_scenario("roommates")
+    for c in w.npcs():
+        c.routines = []
+    me, sam = w.player(), w.char("sam")
+    desk = next(f for f in w.room.furniture if f.kind == "desk")
+    w.room.furniture.append(Furniture(id="apple_1", kind="apple", x=desk.x, y=desk.y))
+    labels = [m.label for m in menu(w, desk.x, desk.y)]
+    assert "Take the apple" in labels and "Eat the apple" in labels  # (a use of the apple, there on the desk)
+    uses.run(w, me, "apple_1:Take {the}")
+    assert me.holding == ["an apple"] and not any(f.id == "apple_1" for f in w.room.furniture)
+    assert not uses.uses_of(things.find(w, "apple_1"), sam)  # it's in your hands, not Sam's
+    mine = [m.label for m in menu(w, *me.pos)]
+    assert {"Eat the apple", "Put the apple down", "Give the apple to Sam", "Throw the apple away"} <= set(mine)
+    things.set_condition(w, things.find(w, "apple_1"), "half-eaten")
+    assert me.holding == ["an apple (half-eaten)"]
+    uses.run(w, me, "apple_1:Eat {the}")
+    assert me.holding == ["an apple core"]
+    # put down: onto a table within reach, otherwise the floor where you stand
+    core = things.held(w, me)[0]
+    uses.run(w, me, f"{core.id}:Put {{the}} down")
+    assert not me.holding and core in w.room.furniture and max(abs(core.x - me.pos[0]), abs(core.y - me.pos[1])) <= 1
+    # two hands
+    for x in ("a mug", "a book", "a phone"):
+        things.make(w, me, x)
+    assert me.holding == ["a book", "a phone"] and any(f.label == "mug" for f in w.room.furniture)
+    # an old save: text in hand becomes objects
+    d = w.model_dump()
+    d["things"] = []
+    d["characters"][0]["holding"] = ["a coffee"]
+    w2 = World.model_validate(d)
+    assert [t.label for t in w2.things if t.held_by == w2.characters[0].id] == ["coffee"]

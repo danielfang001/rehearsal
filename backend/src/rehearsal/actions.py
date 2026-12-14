@@ -149,7 +149,9 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
     p = w.player()
     person = next((c for c in w.characters if tuple(c.pos) == (x, y) and c.status == "present"), None)
     if person and person.is_player:
-        return [
+        from rehearsal import things
+        held = [i for t in things.held(w, p) for i in _use_items(w, t, x, y)]  # what you can do with what you hold
+        return held + [
             MenuItem(label="Wait 1 minute", plan=_plan("wait for a minute", "", 1)),
             MenuItem(label="Wait 5 minutes", plan=_plan("wait for five minutes", "", 5)),
             MenuItem(label="Do something…", prefill="", mode="do"),
@@ -188,6 +190,14 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
     """An object's menu: its uses from the catalog, then walking over and doing something else with it."""
     the = uses.the(thing)
     here = f"tile:{x},{y}"
+    return _use_items(w, thing, x, y) + [
+        MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
+        MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
+
+
+def _use_items(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
+    """One menu item per use of this object you can do (one per person for uses done for someone)."""
+    here = f"tile:{x},{y}"
     people = [c for c in w.npcs() if c.status == "present"]
     items: list[MenuItem] = []
     me = w.player()
@@ -206,6 +216,4 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
                                   why_not="", steps=[PlanStep(text=p.text, move_to=p.move_to, door=p.door, through=False,
                                                               minutes=p.minutes, use=f"{r}#{n + 1}") for n, p in enumerate(ps)])
             items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else "", item), plan=plan))
-    items += [MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
-              MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
     return items

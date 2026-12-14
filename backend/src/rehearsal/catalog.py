@@ -197,6 +197,14 @@ class Effect(BaseModel):
     take_along: bool | None = None  # true: the object follows the person from now on (pushed, carried); false: let go
     cover: Cover | None = None  # walk over a patch of floor, doing something on every tile
     noise: Noise | None = None  # make a sound people nearby hear
+    # objects in hands and containers (docs/OBJECTS.md); "the object" is the one the use belongs to
+    take: bool | None = None  # the object goes into the person's hands
+    put: bool | None = None  # the object (in their hands) goes onto a surface beside them, or the floor
+    put_in: str | None = None  # the object goes into the nearest object of this kind or id (they walk there): "bin"
+    hand_to: bool | None = None  # the object goes into the hands of the person the use is for (with for_each_person)
+    gone: bool | None = None  # the object is used up: eaten, drunk to nothing
+    becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
+    make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
 
     @model_validator(mode="after")
     def _one(self):
@@ -245,6 +253,7 @@ class Kind(BaseModel):
     blocks_sound: bool = False
     surface: bool = False  # things with on_top can stand on it: tables, desks, counters, shelves
     on_top: bool = False  # small: it can stand on a surface, sharing its tile (a mug, a fruit bowl); never solid
+    portable: bool = False  # people can pick it up and carry it in their hands (an apple, a mug, a lighter)
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []

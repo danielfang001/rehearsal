@@ -230,9 +230,9 @@ def _take(w: World, c: Character, fid: str) -> None:
             uses.apply(w, c, (f, u, ""), "")
             return
     k = catalog.KINDS.get(f.kind)
-    if k and k.on_top:
-        c.holding.append("a " + (f.label or f.kind))
-        w.room.furniture.remove(f)
+    if k and (k.portable or k.on_top):
+        from rehearsal import things
+        things.take(w, c, f)
 
 
 def from_scene(w: World, members: list[str], out, clip) -> None:

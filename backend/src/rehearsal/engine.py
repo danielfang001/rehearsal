@@ -163,7 +163,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
         if step.give:
             uses.hand_over(w, p, step.give)
         if step.done_with:
-            uses.let_go(p, step.done_with)
+            uses.let_go(w, p, step.done_with)
         p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
@@ -353,7 +353,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if b.give:
                 uses.hand_over(w, c, b.give)
             if b.done_with:
-                uses.let_go(c, b.done_with)
+                uses.let_go(w, c, b.done_with)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

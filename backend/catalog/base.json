@@ -211,6 +211,10 @@
         { "circle": [24, 22, 14], "fill": "#3f8f4a" },
         { "circle": [18, 16, 8], "fill": "#55a95f" }
       ]
+    },
+    "thing": {
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#c8b89a",
+      "look": [{ "rect": [17, 19, 14, 10], "fill": "#c8b89a", "stroke": "#7a6a50", "width": 1 }]
     }
   },
   "tiles": {

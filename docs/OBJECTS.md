@@ -1,6 +1,7 @@
 # Everything is an object, including what's in your hands (design)
 
-Status: design, nothing built yet.
+Status: step 1 built (objects in hands, conditions, free uses, new effects). How it works now: docs/MECHANISMS.md
+section 16. Not yet: drawing in hands, containers, the model's side, the builder, the check.
 
 ## The problem
 
