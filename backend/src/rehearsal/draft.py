@@ -120,6 +120,11 @@ class Draft:
         if not self.data.get("room"):
             return None, ["no place yet"]
         d, problems = resolve_scenario({**self.data, "scenario_id": self.data.get("scenario_id") or "draft"})
+        from rehearsal import catalog
+        for f in (d.get("room") or {}).get("furniture", []):
+            if f.get("kind") not in catalog.KINDS:
+                problems.append(f"{f.get('id')} is a {f.get('kind')!r}, which isn't in the catalog (shown as ?): "
+                                "make it with make_object, or change or remove it")
         if not any(c.get("is_player") for c in d["characters"]):
             problems.append("there's no player yet (set_story adds them)")
         try:
@@ -542,6 +547,10 @@ def place_furniture(d: Draft, a: PlaceFurniture) -> str:
     from rehearsal.state import Furniture, Rect
     room = d.room()
     kind = KIND_ALIASES.get(a.kind.lower().strip(), a.kind.lower().strip())
+    from rehearsal import catalog
+    if kind not in catalog.KINDS:
+        raise ValueError(f"there's no kind of object called {a.kind}: make it first with make_object, or use one of "
+                         + ", ".join(sorted(catalog.KINDS)))
     size = tuple(a.size[:2]) if len(a.size) >= 2 else DEFAULT_SIZE.get(kind, (1, 1))
     if a.tile:
         f = Furniture(id=_unique_id(room, a.id or a.label.removeprefix("the ") or kind), kind=kind, x=a.tile[0], y=a.tile[1],
@@ -807,7 +816,8 @@ class Gap(BaseModel):
 
 
 @tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
-           "that falls short, something awkward), then carry on with what you can do. A proposed `fix` must be "
+           "that falls short, something awkward), then carry on with what you can do. `severity` is exactly "
+           "\"blocked\" (you couldn't do it) or \"worked around\" (you got it done another way). A proposed `fix` must be "
            "general, a building block or tool change that serves many requests, with at least two `other_uses` "
            "besides this one. Bad: 'add a mow_lawn effect'. Good: 'a cover effect that walks every tile of an area "
            "and runs effects on each' (other uses: vacuuming a room, raking leaves). No general fix? Leave fix empty.")
@@ -828,7 +838,9 @@ class MakeObject(BaseModel):
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
-                  "pixels); `uses` are what people can do with it, each a list of effects, the game's building "
+                  "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
+                  "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
+                  "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
                   "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
                   "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
                   "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "

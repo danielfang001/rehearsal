@@ -1178,3 +1178,14 @@ def test_the_map_picture_draws_every_object():
         if f.kind in ("tv", "sofa", "desk"):
             px = [img.getpixel((x, y)) for x in range(f.x * PX, (f.x + f.w) * PX) for y in range(f.y * PX, (f.y + f.h) * PX)]
             assert len(set(px)) > 4, f.kind  # something drawn there, not one flat floor colour
+
+
+def test_the_builder_cant_place_an_object_the_catalog_doesnt_have():
+    """place_furniture refuses an unknown kind; one already on the map (an old save) is listed in look's problems."""
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    out, ok = d.run("place_furniture", {"kind": "toilet", "tile": [5, 5]})
+    assert not ok and "no kind of object called toilet" in out
+    d.data["room"]["furniture"].append({"id": "toilet", "kind": "toilet", "x": 5, "y": 5})
+    assert "isn't in the catalog" in d.run("look", {})[0]
