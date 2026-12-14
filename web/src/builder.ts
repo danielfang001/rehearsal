@@ -2,7 +2,7 @@
 // draft, redrawn after every change it makes. Your messages, its messages and its edits are listed in the
 // order they happened. When it asks something, the box answers it (or Skip lets it guess).
 
-import { inWall, PALETTE, type PaletteItem } from "./catalog";
+import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from "./catalog";
 import { api, type BuildState, type Furniture, type Payload } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
@@ -313,8 +313,18 @@ export class Builder {
     }
   }
 
+  private fetchingCatalog = false;
+
   private show(st: BuildState) {
     this.st = st;
+    if (st.catalog_version !== CATALOG_VERSION && !this.fetchingCatalog) {
+      // the builder made a new kind of object or floor: learn how it looks, then draw again, view kept
+      this.fetchingCatalog = true;
+      void loadCatalog().finally(() => (this.fetchingCatalog = false)).then(() => {
+        if (this.st?.world) this.scene.redraw(this.st.world, false);
+        this.renderPalette();
+      });
+    }
     $("bEmpty").hidden = !!st.world;
     if (!st.world && this.drawn !== -2) {
       this.scene.blank();

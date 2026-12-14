@@ -13,12 +13,15 @@ tiles, T is one tile in pixels, i counts a repeat. `when` draws a shape only for
 
 import ast
 import json
+import logging
+import math
+import os
 import re
 from pathlib import Path
 
 from typing import Literal
 
-from pydantic import BaseModel, field_validator, model_validator
+from pydantic import BaseModel, ValidationError, field_validator, model_validator
 
 FILE = Path(__file__).resolve().parents[2] / "catalog" / "base.json"
 
@@ -45,6 +48,32 @@ def check_formula(f: Num) -> None:
             raise ValueError(f"formula {f!r}: the only function is floor(x)")
         if isinstance(n, ast.Constant) and not isinstance(n.value, (int, float)):
             raise ValueError(f"formula {f!r}: only numbers")
+
+
+def eval_formula(f: Num, v: dict[str, float]) -> float:
+    """Work out a formula (already checked) with these values for w, h, fw, fh, T, i."""
+    if not isinstance(f, str):
+        return float(f)
+
+    def ev(n):
+        if isinstance(n, ast.Expression):
+            return ev(n.body)
+        if isinstance(n, ast.Constant):
+            return float(n.value)
+        if isinstance(n, ast.Name):
+            return float(v[n.id])
+        if isinstance(n, ast.UnaryOp):
+            return -ev(n.operand) if isinstance(n.op, ast.USub) else ev(n.operand)
+        if isinstance(n, ast.Call):
+            return float(math.floor(ev(n.args[0])))
+        a, b = ev(n.left), ev(n.right)
+        op = type(n.op)
+        if op is ast.Div or op is ast.Mod:
+            if b == 0:
+                raise ValueError(f"formula {f!r} divides by zero")
+            return a / b if op is ast.Div else a % b
+        return a + b if op is ast.Add else a - b if op is ast.Sub else a * b
+    return ev(ast.parse(f, mode="eval"))
 
 
 class When(BaseModel):
@@ -248,9 +277,113 @@ def load(path: Path = FILE) -> Catalog:
     return Catalog.model_validate(json.loads(path.read_text()))
 
 
+# Entries you made in the workshop: one file each, git-ignored like your scenarios. Loaded after the built-in ones.
+MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
+
 CATALOG = load()
-KINDS = CATALOG.objects
-TILES = CATALOG.tiles
+BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
+KINDS: dict[str, Kind] = {}
+TILES: dict[str, TileKind] = {}
+# derived lists, for code that asks "can I walk through this kind?"
+BLOCKING: set[str] = set()
+SEATS: set[str] = set()
+SEE_THROUGH: set[str] = set()
+ALIASES: dict[str, str] = {}
+DEFAULT_SIZE: dict[str, tuple[int, int]] = {}
+LETTERS: dict[str, str] = {}
+VERSION = [0]  # goes up whenever the catalog changes, so the browser knows to fetch it again
+
+
+def _derive() -> None:
+    """Fill the lists other modules imported. Changed in place, so their references stay good."""
+    for d in (BLOCKING, SEATS, SEE_THROUGH, ALIASES, DEFAULT_SIZE, LETTERS):
+        d.clear()
+    BLOCKING.update(k for k, v in KINDS.items() if v.solid)
+    SEATS.update(k for k, v in KINDS.items() if v.seat)
+    SEE_THROUGH.update(k for k, v in KINDS.items() if v.see_through)
+    ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases})
+    DEFAULT_SIZE.update({k: v.size for k, v in KINDS.items()})
+    LETTERS.update({k: v.letter for k, v in KINDS.items() if v.letter})
+    VERSION[0] += 1
+
+
+def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
+    """Add entries (already checked or not) for this run. Existing names are kept: a scenario's saved copy of an
+    entry never replaces the catalog's."""
+    tiles = {n: TileKind.model_validate(t) for n, t in (tiles or {}).items() if n not in TILES}
+    TILES.update(tiles)
+    objs = {n: Kind.model_validate(k) for n, k in (objects or {}).items() if n not in KINDS}
+    KINDS.update(objs)
+    if objs or tiles:
+        _derive()
+
+
+def reload() -> None:
+    """Built-in entries, then yours (catalog/mine/*.json). A broken file of yours is skipped, with a warning."""
+    KINDS.clear()
+    TILES.clear()
+    KINDS.update(CATALOG.objects)
+    TILES.update(CATALOG.tiles)
+    for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
+        try:
+            d = json.loads(p.read_text())
+            add_entries(d.get("objects"), d.get("tiles"))
+        except (ValueError, ValidationError) as e:
+            logging.getLogger("rehearsal").warning("catalog/mine/%s skipped: %s", p.name, e)
+    _derive()
+
+
+reload()
+
+
+def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -> Kind | TileKind:
+    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong."""
+    name = name.lower().strip()
+    if not name:
+        raise ValueError("give it a name")
+    if name in BASE:
+        raise ValueError(f"{name!r} is built in; pick another name (or use the built-in one)")
+    if tile is not None:
+        return TileKind.model_validate(tile)
+    k = Kind.model_validate(kind or {})
+    _check_adds({**KINDS, name: k})
+    for u in k.uses:
+        for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
+            for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
+                if t not in TILES:
+                    raise ValueError(f"use {u.label!r} changes tiles to or from {t!r}, which isn't a tile kind; "
+                                     f"make it first with make_tile")
+    return k
+
+
+def save_entry(name: str, entry: Kind | TileKind) -> Path:
+    """Save one of yours to catalog/mine/<name>.json and add it now (replacing your earlier version)."""
+    name = name.lower().strip()
+    MINE.mkdir(parents=True, exist_ok=True)
+    section = "tiles" if isinstance(entry, TileKind) else "objects"
+    path = MINE / (re.sub(r"[^a-z0-9]+", "_", name).strip("_") + ".json")
+    path.write_text(json.dumps({section: {name: entry.model_dump(exclude_none=True, exclude_defaults=True)}}, indent=2) + "\n")
+    (TILES if section == "tiles" else KINDS)[name] = entry
+    _derive()
+    return path
+
+
+def entries_used(room) -> dict:
+    """The entries a map uses that aren't built in, to save inside a scenario: it then loads anywhere."""
+    from rehearsal.state import Room  # noqa: F401 (room is a Room)
+    objs = {f.kind for f in room.furniture if f.kind in KINDS and f.kind not in BASE}
+    tls = {tile_kind(c.floor) for c in room.key.values()} - BASE - {""}
+    for k in objs:  # tiles its uses change to
+        for u in KINDS[k].uses:
+            for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
+                if e.tile:
+                    tls |= {e.tile.to, e.tile.only} - BASE - {""}
+    out = {}
+    if objs:
+        out["objects"] = {k: KINDS[k].model_dump(exclude_none=True, exclude_defaults=True) for k in sorted(objs)}
+    if tls & set(TILES):
+        out["tiles"] = {t: TILES[t].model_dump(exclude_defaults=True) for t in sorted(tls & set(TILES))}
+    return out
 
 
 def tile_kind(floor: str) -> str:
@@ -260,14 +393,6 @@ def tile_kind(floor: str) -> str:
     if floor in TILES:
         return floor
     return next((n for n, t in TILES.items() if t.color.lower() == floor.lower()), "")
-
-# derived lists, for code that asks "can I walk through this kind?"
-BLOCKING = {k for k, v in KINDS.items() if v.solid}
-SEATS = {k for k, v in KINDS.items() if v.seat}
-SEE_THROUGH = {k for k, v in KINDS.items() if v.see_through}
-ALIASES = {a: k for k, v in KINDS.items() for a in v.aliases}
-DEFAULT_SIZE = {k: v.size for k, v in KINDS.items()}
-LETTERS = {k: v.letter for k, v in KINDS.items() if v.letter}
 
 
 # ---------------------------------------------------------------- objects on a map
@@ -314,4 +439,4 @@ def for_browser() -> dict:
     pal = [{"kind": p.kind, "name": p.name or p.kind, "size": list(p.size or KINDS[p.kind].size),
             "swatch": p.swatch or KINDS[p.kind].color} for p in CATALOG.palette]
     return {"objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
-            "tiles": {k: v.model_dump() for k, v in TILES.items()}, "palette": pal}
+            "tiles": {k: v.model_dump() for k, v in TILES.items()}, "palette": pal, "version": VERSION[0]}

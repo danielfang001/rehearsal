@@ -10,6 +10,7 @@ Run by agent.py; not meant to be started by hand.
 import json
 import os
 import sys
+import urllib.parse
 import urllib.request
 
 from rehearsal.draft import tool_list
@@ -34,9 +35,18 @@ SEE_MAP = {
 }
 
 
-def see_map() -> dict:
+SEE_OBJECT = {
+    "name": "see_object",
+    "description": "See a picture of one kind of object as the game draws it, once per state, on its tiles "
+                   "(T = 48 pixels per tile). Use it after make_object to check the look.",
+    "inputSchema": {"type": "object", "properties": {"name": {"type": "string"}}, "required": ["name"]},
+}
+
+
+def see_map(name: str = "") -> dict:
     try:
-        with urllib.request.urlopen(BACKEND + "/api/build/picture", timeout=30) as r:
+        url = BACKEND + ("/api/build/object_picture?name=" + urllib.parse.quote(name) if name else "/api/build/picture")
+        with urllib.request.urlopen(url, timeout=30) as r:
             data = json.loads(r.read())["png"]
         return {"content": [{"type": "image", "data": data, "mimeType": "image/png"}], "isError": False}
     except Exception as e:
@@ -71,7 +81,7 @@ def reply(msg_id, result=None, error=None) -> None:
 
 
 def main() -> None:
-    tools = tool_list() + [ASK_USER, SEE_MAP]
+    tools = tool_list() + [ASK_USER, SEE_MAP, SEE_OBJECT]
     for line in sys.stdin:
         if not line.strip():
             continue
@@ -86,8 +96,8 @@ def main() -> None:
             reply(msg_id, {"tools": tools})
         elif method == "tools/call":
             p = msg.get("params", {})
-            if p.get("name") == "see_map":
-                reply(msg_id, see_map())
+            if p.get("name") in ("see_map", "see_object"):
+                reply(msg_id, see_map((p.get("arguments") or {}).get("name", "") if p["name"] == "see_object" else ""))
                 continue
             text, ok = call(p.get("name", ""), p.get("arguments") or {})
             reply(msg_id, {"content": [{"type": "text", "text": text}], "isError": not ok})

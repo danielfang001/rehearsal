@@ -1,8 +1,8 @@
 # The workshop: objects and tiles as data
 
-Status: steps 1 to 4 built (the catalog, drawing from it, uses, states that change behaviour with doors in the
+Status: steps 1 to 5 built (the catalog, drawing from it, uses, states that change behaviour with doors in the
 catalog, the hold, drop, give, state, add and remove effects, floors as tile kinds, cover, take_along and
-noise). Steps 5 and 6 are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+noise, and the builder's make_object, make_tile and see_object). Step 6, the test with real requests, is next. How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -249,8 +249,12 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    "reach": 12}`) is a sound in the log, heard by everyone within reach (half as far through walls). A state
    can make noise too (`state_rules.on.noise`: the TV playing): people within reach are told they hear it,
    and talk near it carries less far.
-5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
-   (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)
+5. **The workshop tool.** (Done.) `make_object` and `make_tile` check an entry (known building blocks, states
+   and floors that exist, a look that draws), save it to `backend/catalog/mine/<name>.json` (git-ignored) and add
+   it at once; built-in names can't be replaced. `see_object` shows the builder a picture of each state, drawn
+   from the look in Python (`picture.object_png`). A scenario saved from the builder keeps a copy of the entries
+   it uses (`"catalog"` in its file), so it loads even without those files. The builder screen fetches the
+   catalog again when it changes.
 6. **Test with real requests:** "add a lawn cart" and "add a lawn mower and let me mow the front lawn". The cut
    grass must show on the map and stay cut next turn, and someone nearby should notice the noise.
 

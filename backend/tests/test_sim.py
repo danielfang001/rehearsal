@@ -1066,3 +1066,45 @@ def test_noise_is_heard_nearby_and_covers_talk(monkeypatch):
     assert "You can hear: the TV playing" in perceive(w, me)
     after = hearing(w, tuple(sam.pos), tuple(me.pos))
     assert (before, after) == ("clear", "partial")
+
+
+def test_the_workshop_makes_new_objects_and_floors():
+    """make_tile and make_object check an entry, save it to catalog/mine/ and add it now; it can be placed and
+    drawn at once, loads again after a restart, and a scenario keeps a copy so it loads without the file."""
+    from rehearsal import catalog
+    from rehearsal.draft import Draft
+    from rehearsal.layout import resolve_scenario
+    from rehearsal.picture import object_png
+    d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
+    # mistakes come back as plain messages, and nothing is saved
+    assert "built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
+    msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
+    assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
+    msg, ok = d.run("make_object", {"name": "blob", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
+    assert not ok and "zero" in msg and "blob" not in catalog.KINDS
+    # a floor, then an object whose use changes floors into it
+    assert d.run("make_tile", {"name": "Short Grass", "entry": {"color": "#7a9650", "stripe": "#889f5c"}})[1]
+    mower = {**MOWER, "look": [{"rrect": [6, 10, "w-12", "h-18"], "r": 5, "fill": "#d23c32"}],
+             "uses": [{**MOWER["uses"][0], "effects": [
+                 {"go": "here"}, {"take_along": True},
+                 {"cover": {"radius": 2, "each_tile": [{"tile": {"to": "short grass", "only": "grass"}}]}},
+                 {"take_along": False}]}]}
+    msg, ok = d.run("make_object", {"name": "Lawn Mower", "entry": mower})
+    assert ok and "Mow the lawn" in msg, msg
+    assert {p.name for p in catalog.MINE.glob("*.json")} == {"short_grass.json", "lawn_mower.json"}
+    assert object_png("lawn mower")[:4] == b"\x89PNG" and "lawn mower" in catalog.BLOCKING
+    b = d.room().building
+    msg, ok = d.run("place_furniture", {"kind": "lawn mower", "tile": [b.x + 3, b.y + b.h + 2], "id": "mower"})
+    assert ok, msg
+    # after a restart it's still there; a scenario that uses it carries a copy
+    catalog.reload()
+    assert "lawn mower" in catalog.KINDS and "short grass" in catalog.TILES
+    saved = {**d.data, "catalog": catalog.entries_used(d.room())}
+    assert set(saved["catalog"]["objects"]) == {"lawn mower"} and set(saved["catalog"]["tiles"]) == {"short grass"}
+    for p in catalog.MINE.glob("*.json"):
+        p.unlink()
+    catalog.reload()
+    assert "lawn mower" not in catalog.KINDS
+    resolve_scenario(saved)
+    assert "lawn mower" in catalog.KINDS and "short grass" in catalog.TILES

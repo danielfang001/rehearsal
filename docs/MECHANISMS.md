@@ -383,6 +383,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Noise: a use's `noise` effect is a "Sound: ..." line heard by everyone within its reach (half as far through
   walls). An object in a noisy state (the TV on) is heard by people within reach, and talk near it carries
   less far: someone 3 tiles away is only half heard.
+- Your own entries: the builder's make_object and make_tile save to `backend/catalog/mine/`, loaded after
+  base.json. A scenario keeps a copy of the ones it uses.
 
 ## 14. Faces
 

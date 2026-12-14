@@ -20,3 +20,8 @@ def _own_gap_log(monkeypatch, tmp_path):
     """Tests write builder gap reports to a temporary folder, never backend/workshop/."""
     from rehearsal import draft
     monkeypatch.setattr(draft, "GAPS_DIR", tmp_path / "workshop")
+    from rehearsal import catalog
+    monkeypatch.setattr(catalog, "MINE", tmp_path / "catalog_mine")
+    catalog.reload()  # never your own entries
+    yield
+    catalog.reload()  # forget entries a test made

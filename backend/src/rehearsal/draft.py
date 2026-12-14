@@ -18,7 +18,7 @@ from typing import Callable, Literal
 from pydantic import BaseModel, ValidationError
 
 from rehearsal import library
-from rehearsal.catalog import KINDS, doorways, in_wall, kind_of
+from rehearsal.catalog import KINDS, Kind, TileKind, doorways, in_wall, kind_of
 from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
@@ -810,3 +810,53 @@ def report_gap(d: Draft, a: Gap) -> str:
     with open(GAPS_DIR / "gaps.jsonl", "a") as f:
         f.write(json.dumps(entry) + "\n")
     return "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can."
+
+
+# ---------------------------------------------------------------- the workshop: new kinds of objects and floors
+
+class MakeObject(BaseModel):
+    name: str  # what it's called, lower case: "lawn mower"
+    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md)
+
+
+@tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
+                  "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
+                  "pixels); `uses` are what people can do with it, each a list of effects, the game's building "
+                  "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
+                  "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
+                  "(walk every free tile of the floor nearby, with each_tile effects), noise. Only these: if what "
+                  "the user wants needs something else, call report_gap and tell them. Then look at it with "
+                  "see_object and place it with place_furniture.")
+def make_object(d: Draft, a: MakeObject) -> str:
+    from rehearsal import catalog
+    from rehearsal.picture import object_png
+    k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
+    name = a.name.lower().strip()
+    before = catalog.KINDS.get(name)
+    catalog.KINDS[name] = k  # try drawing it before saving anything
+    try:
+        object_png(name)
+    except ValueError as e:
+        if before:
+            catalog.KINDS[name] = before
+        else:
+            del catalog.KINDS[name]
+        raise ValueError(f"its look can't be drawn: {e}")
+    catalog.save_entry(name, k)
+    uses = "; ".join(u.label for u in k.uses) or "none"
+    return (f"Saved {a.name.lower().strip()} to the catalog (uses: {uses}). Look at it with see_object, and place "
+            f"it with place_furniture (kind {a.name.lower().strip()!r}).")
+
+
+class MakeTile(BaseModel):
+    name: str  # "long grass"
+    entry: TileKind  # colour, and stripe for every other row
+
+
+@tool(MakeTile, "Make a new kind of floor (\"long grass\", \"wet sand\"), saved to the catalog. Paint it with "
+                "paint_tiles, or let a use change floors into it with the tile effect.")
+def make_tile(d: Draft, a: MakeTile) -> str:
+    from rehearsal import catalog
+    t = catalog.check_entry(a.name, tile=a.entry.model_dump())
+    catalog.save_entry(a.name, t)
+    return f"Saved the floor {a.name.lower().strip()!r} to the catalog."

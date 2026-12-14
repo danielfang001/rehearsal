@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from rehearsal import library, memories
+from rehearsal import catalog, library, memories
 from rehearsal import actions, llm
 from rehearsal.actions import PlayerAction
 from rehearsal.engine import break_in, break_in_action, expand, take_turn
@@ -323,7 +323,7 @@ def build_state() -> dict:
     return {"draft": b.draft.data, "version": b.draft.version, "world": w.view() if w else None, "problems": problems,
             "chat": [m.model_dump() for m in b.chat], "steps": [s.model_dump() for s in b.draft.steps[-60:]],
             "running": b.running, "question": b.question, "error": b.error, "can_undo": bool(b.draft.undo_stack),
-            "rooms": b.draft.rooms()}
+            "rooms": b.draft.rooms(), "catalog_version": catalog.VERSION[0]}
 
 
 class TextIn(BaseModel):
@@ -418,6 +418,18 @@ def build_picture():
     return {"png": base64.b64encode(png(w)).decode()}
 
 
+@app.get("/api/build/object_picture")
+def build_object_picture(name: str):
+    """One kind of object drawn from the catalog, every state, as a PNG (base64): the builder's see_object."""
+    import base64
+    from rehearsal import catalog
+    from rehearsal.picture import object_png
+    kind = catalog.kind_of(name)
+    if kind not in catalog.KINDS:
+        raise HTTPException(404, f"no kind of object called {name}")
+    return {"png": base64.b64encode(object_png(kind)).decode()}
+
+
 @app.post("/api/build/save")
 def build_save():
     """Save the draft to scenarios/mine/ and start playing it."""
@@ -432,6 +444,10 @@ def build_save():
             c["profile"] = library.save(library.from_person(c, library.free_id(c["id"]))).id
     data = {k: v for k, v in b.draft.data.items() if v is not None and k != "layout"}
     data["scenario_id"] = data.get("scenario_id") or "my_scenario"
+    from rehearsal import catalog
+    data["catalog"] = catalog.entries_used(w.room)  # so it loads even if those entries are deleted
+    if not data["catalog"]:
+        data.pop("catalog")
     MINE.mkdir(parents=True, exist_ok=True)
     (MINE / f"{data['scenario_id']}.json").write_text(json.dumps(data, indent=1))
     session = Session.new(data["scenario_id"])

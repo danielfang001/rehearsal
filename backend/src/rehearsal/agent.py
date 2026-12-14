@@ -100,6 +100,17 @@ opinions, activity.
 - When the game or a tool can't do what the user asked, or gets in your way, call report_gap, tell the user
   plainly ("the game can't make water spread yet"), and do what you can. Never fake it with text that makes it
   look done. A fix you propose must be general, with at least two other uses.
+- New kinds of things (THE WORKSHOP): if the user wants an object the catalog doesn't have (a lawn mower, a
+  dishwasher), make it with make_object, look at it with see_object, then place it. If it should change the
+  floor, make the floor first with make_tile. A look is a few shapes in pixels on its tiles (T = 48 a tile).
+  Uses are what people can do with it, built only from the listed effects; a use changes the world for real
+  (the grass gets cut), so describe it with effects, not just words. Example, a dishwasher:
+  {{"size": [1, 1], "solid": true, "color": "#c9ccd1", "states": ["idle", "running"], "default_state": "idle",
+   "state_rules": {{"running": {{"noise": "the dishwasher humming", "reach": 5}}}},
+   "look": [{{"rect": [3, 3, "w-6", "h-6"], "fill": "#c9ccd1", "stroke": "#8a8f96", "width": 2}},
+            {{"rect": [8, 8, "w-16", 6], "fill": "#33373d"}}],
+   "uses": [{{"label": "Start {{the}}", "if_state": "idle", "effects": [{{"go": "here"}}, {{"wait": 0.5}}, {{"state": "running"}}]}},
+            {{"label": "Unload {{the}}", "if_state": "running", "effects": [{{"go": "here"}}, {{"wait": 3}}, {{"state": "idle"}}]}}]}}
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 
