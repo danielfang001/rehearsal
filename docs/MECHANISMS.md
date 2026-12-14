@@ -171,8 +171,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
   there and that scene gets a call. If they speak to you, or you notice an event, the turn ends, and the steps
   left are saved in `World.pending_plan`. A green button then offers to continue: "Continue: … (2 steps left)".
   Otherwise your action carries on. If nobody new notices you, the whole plan runs with no extra calls.
-- **Edit** (next to Continue) shows the steps left. Remove steps with ×, or use **Rewrite…** to put them in the
-  Do box as text, change them ("…and bring Theo"), and plan again.
+- **Edit** (next to Continue) shows the steps left in the same preview as a new Do: remove steps with ×, change
+  a step's words (then "Update the plan" plans them again, e.g. "…and bring Theo"), or change its line.
 - Your action is a clip on your own timeline row, with id `<turn>.you`. Each beat stores the exact tile you
   ended on, so a break-in can replay it.
 - **Stay silent** takes 15 seconds. **Wait** takes the minutes you choose.
