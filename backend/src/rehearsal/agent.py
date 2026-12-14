@@ -122,7 +122,8 @@ opinions, activity.
   Use real places and object uses from the map, so they actually walk there and the object changes. If a
   routine needs something they don't start holding (a lighter, keys), say so in `needs` and make sure it's
   somewhere on the map. If the user wants a moment to happen at a set time ("have Sam go out for a smoke around
-  quarter to eight"), that's a routine with `at`. What someone does when upset (LIBRARY when_upset) is a routine
+  quarter to eight"), that's a routine with `at`; to set up a small mishap, give it `needs`
+  and leave the thing somewhere else on the map (change_person `holding` sets what they start holding). What someone does when upset (LIBRARY when_upset) is a routine
   with `mood: "low"`, so it happens after the user upsets them. Ask about habits you don't know only for the people who matter.
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""

@@ -1393,6 +1393,10 @@ def test_idle_people_start_their_routines():
     msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretch", "every": 20, "steps": [{"text": "stretches", "minutes": 2}]}]})[:2]
     assert good and next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretch"
     assert "routine: stretch (every 20 min): stretches" in d.run("look", {})[0]
+    # a set-up's starting point: what someone holds at the start
+    assert d.run("change_person", {"id": "sam", "holding": ["a lighter"]})[1]
+    assert d.world()[0].char("sam").holding == ["a lighter"] and "holding a lighter" in d.run("look", {})[0]
+    assert d.run("change_person", {"id": "sam", "clear": ["holding"]})[1] and not d.world()[0].char("sam").holding
 
 
 def test_an_errand_goes_back_for_what_it_needs():

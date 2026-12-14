@@ -209,7 +209,8 @@ def look(d: Draft) -> str:
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
         out.append(f"PERSON {c['id']} ({c['name']}, {who}){linked}: starts at {c.get('start') or c.get('pos')}; "
-                   f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}")
+                   f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}"
+                   + (f"; holding {', '.join(c['holding'])}" if c.get("holding") else ""))
         prof = library.get(c["profile"]) if c.get("profile") else None
         if prof and prof.habits:
             out.append(f"  habits (library): {'; '.join(prof.habits)}")
@@ -713,7 +714,9 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
-    clear: list[Literal["role", "private", "activity", "traits"]] = []  # fields to empty (an empty value above keeps)
+    holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
+    # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
+    clear: list[Literal["role", "private", "activity", "traits", "holding"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -733,8 +736,10 @@ def change_person(d: Draft, a: PersonChange) -> str:
             c[k] = getattr(a, k)
     if a.traits:
         c["traits"] = a.traits
+    if a.holding:
+        c["holding"] = a.holding
     for k in a.clear:
-        c[k] = [] if k == "traits" else ""
+        c[k] = [] if k in ("traits", "holding") else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:

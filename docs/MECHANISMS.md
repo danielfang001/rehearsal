@@ -471,6 +471,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - **✎ on an errand line** ("Sam goes out back for a smoke") works as on any line, and tells Claude it was part of
   something they do on their own, so it changes their habits, not only that one line. The routine already in
   this scenario stays until the builder rewrites it.
+- **Set-ups** are for rehearsing a moment on purpose: "have Sam go out for a smoke around quarter to eight and
+  forget his lighter" becomes a routine with `at: "19:45"` and `needs: ["a lighter"]`, Sam starting with empty
+  hands (change_person `holding`), and a lighter object on the kitchen counter. At 7:45 he goes out, notices,
+  comes back in for it, and anyone in the kitchen sees.
 - The builder writes routines with `set_routines` from the person's library habits and the situation, using real
   places and object uses on the map. The person's card lists them with × to remove one. The library's
   "Habits" field is where routines start: say when, and what they need.
