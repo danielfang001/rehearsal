@@ -160,12 +160,14 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             set_door(w, step.door)
         if used:
             uses.apply(w, p, used, step.use, clock=True)
+        if step.give:
+            uses.hand_over(w, p, step.give)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
         clip.beats.append(Beat(at=w.clock - clip.start, character=p.id, says="", action=step.text,
-                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, causes=[]))
+                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, give=step.give, causes=[]))
         clip.moments.append(Moment(at=w.clock - clip.start, text=step.text))
         w.clock += int(clamp(step.minutes, 0, 30) * 60)
         clip.duration = w.clock - clip.start
@@ -340,6 +342,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                     nxt = uses.find(w, r)
                     if nxt:
                         track(lambda: uses.apply(w, c, nxt, r))
+            if b.give:
+                uses.hand_over(w, c, b.give)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

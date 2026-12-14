@@ -1282,3 +1282,22 @@ def test_small_things_can_stand_on_a_table():
     assert (bowl.x, bowl.y) == (moved.x, moved.y) != (desk.x, desk.y)
     d.run("change_furniture", {"id": desk.id, "remove": True})
     assert not any(f.id == "bowl" for f in d.room().furniture)
+
+
+def test_you_can_hand_over_what_you_hold():
+    """A step with give "<thing>@<person>" walks you over and moves the thing from your hands to theirs, matched
+    loosely; not if you don't hold it or they're too far. The planner is told what everyone holds."""
+    from rehearsal import actions, engine, uses
+    from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
+    w = server.load_scenario("roommates")
+    me, sam = w.player(), w.char("sam")
+    me.holding = ["an apple"]
+    assert "holding an apple" in actions.place_description(w)
+    me.holding = ["an apple", "a mug"]
+    assert uses.hand_over(w, me, "a banana@sam") == ""  # not holding one (and two things in hand: no guessing)
+    me.holding = ["an apple"]
+    far = max(abs(me.pos[0] - sam.pos[0]), abs(me.pos[1] - sam.pos[1])) > 2
+    assert not far or uses.hand_over(w, me, "the apple@sam") == ""  # too far to reach
+    step = PlanStep(text="give Sam the fruit", move_to="near:sam", door="", minutes=0.1, give="the fruit@sam")  # the one thing held
+    engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="give Sam the apple", steps=[step], feasible=True, why_not="")))
+    assert me.holding == [] and sam.holding == ["an apple"]

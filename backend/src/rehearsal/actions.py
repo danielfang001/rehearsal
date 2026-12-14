@@ -23,6 +23,7 @@ class PlanStep(BaseModel):
     through: bool = False  # go through the door in this step (closing it behind you)
     minutes: float  # time for the step itself, not counting the walk
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
+    give: str = ""  # hand over something the player holds: "<thing>@<person id>" ("the apple@grandma"), else ""
 
 
 class ActionPlan(BaseModel):
@@ -69,6 +70,10 @@ Rules:
   from the lists.
   `use`: if the step is one of the OBJECT USES listed, "<object id>:<use label>" exactly as listed (the
   simulator then knows what the player did with what); otherwise "".
+  `give`: if the step hands something the player is holding (PEOPLE says what each person holds) to someone:
+  "<thing>@<their id>", e.g. "the apple@grandma", with `move_to` "near:<their id>"; otherwise "".
+- Use what the player already holds. Holding an apple, "offer Grandma some fruit" is one step that gives the
+  apple: don't take another from the bowl. Only take or make one if they don't have it.
 - `feasible`: false only if it's impossible here (no such object, physically absurd). Then explain in `why_not`.
   Unusual or socially awkward actions are feasible. The point is to see what happens."""
 
@@ -119,7 +124,8 @@ def place_description(w: World) -> str:
         seat = seat_at(w.room, tuple(c.pos))
         where = f"in the {area_of(w.room, tuple(c.pos))}, " + (f"sitting on {seat.label or seat.kind} ({seat.id})" if seat else f"near {nearest_landmark(w.room, tuple(c.pos))}")
         far = "" if c.is_player else f", {dist(tuple(c.pos), tuple(p.pos)):.0f} tiles from the player"
-        lines.append(f"- {c.id} ({c.name}{', the PLAYER' if c.is_player else ''}): {where}{far}")
+        hands = f", holding {' and '.join(c.holding)}" if c.holding else ", holding nothing"
+        lines.append(f"- {c.id} ({c.name}{', the PLAYER' if c.is_player else ''}): {where}{far}{hands}")
     return "\n".join(lines)
 
 

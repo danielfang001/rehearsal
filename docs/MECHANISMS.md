@@ -397,6 +397,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Things on surfaces: a kind with `on_top` (small, never solid) can share a tile with one whose kind has
   `surface` (desk, counter, shelf, bench). It's drawn and picked above the surface; moving or removing the
   surface takes it along.
+- Handing over: an action step or a scene beat can have `give` "<thing>@<person id>": the thing moves from
+  the doer's hands to that person's, if they stand within 2 tiles (`uses.hand_over`). The thing is matched
+  loosely; someone holding one thing hands that one. The planner sees what everyone holds and is told to use
+  what's in hand before taking another.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
 
