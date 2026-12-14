@@ -22,7 +22,7 @@ from stages import DATA, Extracted, read, say, write  # noqa: E402
 
 CASES = Path(__file__).resolve().parent / "cases.json"
 CASE_STAGES = ["transcript", "extract", "photos", "describe"]
-MOMENT_STAGES = ["build", "branches", "variants", "review", "play", "judge"]
+MOMENT_STAGES = ["build", "branches", "beats", "variants", "review", "play", "judge"]
 ORDER = CASE_STAGES + MOMENT_STAGES
 
 
@@ -36,11 +36,12 @@ def done(stage: str, folder: Path, moment: str = "") -> bool:
         "describe": (folder / "photos").exists() and any((folder / "photos").glob("*/place.json")),
         "build": (m / "built" / "scenario.json").exists(),
         "branches": (m / "branches.json").exists(),
+        "beats": (m / "beats.json").exists(),
         "variants": (m / "branches.json").exists() and all(
             (m / "variants" / v["id"] / "scenario.json").exists() for v in read(m / "branches.json")["variants"]),
         "review": (m / "identity.json").exists(),
         "play": (m / "runs.json").exists(),
-        "judge": (m / "runs.json").exists() and all(r.get("judge") for r in read(m / "runs.json")),
+        "judge": (m / "runs.json").exists() and all(r.get("judge") and "matches" in r["judge"] for r in read(m / "runs.json")),
     }[stage]
 
 
@@ -48,7 +49,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("case")
     ap.add_argument("--from", dest="start", choices=ORDER)
-    ap.add_argument("--only", choices=ORDER)
+    ap.add_argument("--only", help="just these stages, comma separated: " + ", ".join(ORDER))
     ap.add_argument("--runs", type=int, default=3)
     ap.add_argument("--moment", help="only these moments: ids, comma separated (default: every usable one)")
     a = ap.parse_args()
@@ -57,12 +58,16 @@ def main() -> int:
     if case is None:
         print(f"no case {a.case} in {CASES}")
         return 1
+    only = [x.strip() for x in a.only.split(",")] if a.only else []
+    if bad := [x for x in only if x not in ORDER]:
+        print(f"unknown stage: {', '.join(bad)}. Stages: {', '.join(ORDER)}")
+        return 1
     folder = DATA / case["id"]
     folder.mkdir(parents=True, exist_ok=True)
 
     def wanted(stage: str, moment: str = "") -> bool:
-        if a.only:
-            return stage == a.only
+        if only:
+            return stage in only
         if a.start:
             return ORDER.index(stage) >= ORDER.index(a.start)
         return not done(stage, folder, moment)
@@ -73,7 +78,7 @@ def main() -> int:
     status = {"case": case["id"], "running": True, "stage": "", "error": ""}
     try:
         for stage in CASE_STAGES:
-            if not (a.only == stage or (not a.only and (stage in ("photos", "describe") or wanted(stage)))):
+            if not (stage in only or (not only and (stage in ("photos", "describe") or wanted(stage)))):
                 continue
             status["stage"] = stage
             write(folder / "status.json", status)
@@ -83,7 +88,7 @@ def main() -> int:
             # photos and describe: only the places of the moments being replayed, and they skip places
             # already done, so a redo (--from / --only) first clears what they made before
             places = {m.place for m in Extracted.model_validate(read(folder / "extract.json")).moments if chosen(m)}
-            if a.only == stage or (a.start and ORDER.index(stage) >= ORDER.index(a.start)):
+            if stage in only or (a.start and ORDER.index(stage) >= ORDER.index(a.start)):
                 for pl in places:
                     pdir = folder / "photos" / stages.slug(pl)
                     if stage == "photos":
@@ -111,6 +116,9 @@ def main() -> int:
                     f"{sm['in_character']}/{sm['runs']} in character, {sm['steered']}/{sm['variants']} variants steered, "
                     f"reached {len(sm['reached'])}/{len(sm['known'])} known reactions"
                     f"{' (the real one too)' if sm['real_reached'] else ' (not the real one)'}")
+                if r["beats"]:
+                    say("  beat by beat: " + "; ".join(f"{b['reaction']} crossed in {b['crossed']}/{b['tries']} tries, "
+                        f"beats hit {[x['hits'] for x in b['beats']]}" for b in r["beats"]))
                 for row in r["setups"]:
                     say(f"  {row['id']}: {', '.join(row['landed']) or 'no runs'}"
                         + (f" (aimed at {row['aims_at']}: {row['hits']}/{row['runs']})" if row["aims_at"] else ""))

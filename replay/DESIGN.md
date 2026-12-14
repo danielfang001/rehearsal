@@ -71,7 +71,7 @@ violently, and a real user would tell the builder the same.
 Each step is done by an agent or a script, so a new episode only needs a line in `cases.json`:
 
 ```
-transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► variants ─► review ─► play ─► judge ─► report
+transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► beats ─► variants ─► review ─► play ─► judge ─► report
  (script)     (Claude)   (Claude    (Claude    (game's   (Claude)    (game's     (Claude)  (game's  (Claude)
                          + web)     + Read)    builder)              builder)              engine)
 ```
@@ -94,6 +94,9 @@ transcript ─► extract ─► photos ─► describe ─► build ─► bran
   one **variant** per known reaction: a change to the person's situation that could plausibly lead there.
 - **variants**: for each variant, the builder gets the base setup plus the change as a normal follow-up request
   ("she's had an even worse day than usual…"). Each variant is saved as its own scenario.
+- **beats**: splits each known reaction into its moves, in order, with the words from the transcript and when
+  each came (after which of the player's lines). The real Tricia: asks "Really?", plays it down ("It's still
+  pretty impressive"), says it's normal, compares it to her sister's GED, calls him brave, says "Me too", stays.
 - **review**: compares the built map with the photos, checks where each fact about the people went, and checks
   that each variant changed only her situation (see below).
 - **play**: plays the script through `engine.take_turn`, several runs per setup, all at once. It records every
@@ -101,6 +104,9 @@ transcript ─► extract ─► photos ─► describe ─► build ─► bran
 - **judge**: for each run, Claude says how believable it is (1 to 5), whether it's in character, and which known
   reaction it's closest to. A run that matches none of them is a **new** reaction, with a short label. New isn't
   wrong: if it's believable, it's a branch the show didn't film.
+  It also goes **beat by beat**: for every beat of every known reaction, it names the line of the try that
+  matches it best, and how closely (same words, same meaning, same move in other words, or none). See
+  "Beat by beat" below.
 - **report**: brings it together (below).
 
 Each stage skips work already done, and any stage can be redone on its own.
@@ -150,6 +156,28 @@ From that:
    follow the change.
 
 The map gets the same treatment: what matches the photos, what's different, and what the map can't show at all.
+
+## Beat by beat
+
+The overall label hides a lot. In the first Kor runs, six tries opened with Tricia saying "A fraud? What does that
+even mean?". That's the same move as the actress's "What?": she stops at the word and asks what he means. But
+those tries then turned angry, so the overall label was "furious" and the "What?" path looked untouched.
+
+So each try is also compared move by move:
+
+- **A beat matches** if a line in the try does what the beat does: the same words ("Really?"), the same meaning
+  ("Wait, seriously?"), or the same move in other words ("What does that even mean?" for "What?").
+- **It has to come at about the same point** in the conversation. The player's lines are the same in every try
+  and in the show, so they work as a clock: each beat is marked with how many of the player's lines came before
+  it, and each line of a try too. A match counts if it's within one player line of the show's (`WINDOW` in
+  `stages.py`). "What?" right after "kind of a fraud" counts; the same "What?" ten lines later doesn't.
+- **A try crosses a reaction** if it hits any of its beats in that window, wherever the try ends up.
+- **How far it followed** a reaction: how many of its beats the try hit in order, from the first, before it
+  missed one. "Followed the real path for 2 beats" means it asked "Really?" and played it down, then went
+  elsewhere.
+
+This is a sliding window over the conversation, anchored on the player's lines rather than on clock time or line
+numbers. Line numbers would drift: one try has three lines of small talk where another has none.
 
 ## Tolerance
 
@@ -220,6 +248,8 @@ The page uses plain words. Some of them have a different name in the code and da
   - **REAL** is what really happened.
   - The others (source *rehearsal*) are how the actors played it in Nathan's rehearsals.
   - **NEW** is a reaction the game came up with that the show never filmed. That's fine if it's believable.
+- **Beat by beat**: each reaction split into its moves. A number under a beat is how many tries made that move at
+  about the same point as in the show. **Crossed** means a try made at least one of a reaction's moves.
 - **Dots**: one per try, under the reaction it looked most like (the judge's *closest*). A boxed cell is the
   reaction that row was aiming for.
 - **Believable**: could a real person in that situation have reacted this way? Claude scores it 1 to 5, and 3 or

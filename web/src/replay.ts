@@ -158,8 +158,16 @@ function headline(r: any, others: string): string {
   const topName = top.startsWith("new: ") ? newName(top) : reactionName(r, top);
   const real = r.reactions.find((x: any) => x.source === "real");
   return `In ${n} of ${all.length} tries, ${esc(others)} reacted like this: <b>${esc(topName.toLowerCase())}</b>. `
-    + (real ? (s.real_reached ? `The real reaction (${esc(real.label.toLowerCase())}) came up too. ` : `The real reaction (${esc(real.label.toLowerCase())}) <span class="neg">never came up</span>. `) : "")
+    + (real ? (s.real_reached ? `The real reaction (${esc(real.label.toLowerCase())}) came up too. `
+      : `No try ended like the real one (${esc(real.label.toLowerCase())})${realBeats(r)}. `) : "")
     + (s.variants ? `Changing the situation made her react the intended way in ${s.steered} of ${s.variants} setups.` : "");
+}
+
+// ", though 3 tries made one of its moves" from the beat-by-beat rows
+function realBeats(r: any): string {
+  const row = r.beats?.find((b: any) => b.source === "real");
+  if (!row) return "";
+  return row.crossed ? `, though ${row.crossed} made at least one of its moves (see beat by beat)` : `, and <span class="neg">none made any of its moves</span>`;
 }
 
 function summaryLine(r: any): string {
@@ -210,6 +218,7 @@ function momentPage(m: any): string {
       ${runBar(mo.id)}
     </section>
     ${r ? landedHTML(m, r) : stepsHTML(m)}
+    ${r?.beats?.length ? beatsHTML(r, mo.player) : ""}
     ${r ? failuresHTML(r) : ""}
     <section class="folds">
       ${fold("The moment: what the builder was told, and the script", momentHTML(mo), "moment")}
@@ -230,6 +239,7 @@ const HOWTO = `<ul>
   <li><b>Believable</b>: could a real person in that situation have reacted like this? Scored 1 to 5 by Claude; 3 or more passes.</li>
   <li><b>In character</b>: did it still sound like this person (how they talk, what they care about)?</li>
   <li><b>Landed where aimed</b>: how many of a row's tries reached the reaction it aimed at.</li>
+  <li><b>Beat by beat</b>: each show reaction split into its moves (“asks if it's true”, “plays it down”). A try <b>crosses</b> a reaction if it makes one of those moves at about the same point in the conversation (within one of the player's lines), even if it ends somewhere else. Matches can be the same words, the same meaning, or the same move in different words.</li>
   <li><b>Numbers disagree</b>: the words fit a reaction, but the game's numbers (mood, opinion of the player, whether they left) don't. For example, she sounds betrayed but her opinion of him didn't move.</li>
 </ul>`;
 
@@ -265,6 +275,33 @@ function landedHTML(m: any, r: any): string {
     <p class="muted small">Each dot is one try, under the reaction it looked most like. A boxed cell is what that row was aiming for. Click a row to read its tries.</p>
     <div class="scroll"><table class="landed">${head}${rows}</table></div>
     ${open ? runsHTML(m, open) : ""}</section>`;
+}
+
+const STRENGTH: Record<string, string> = { same_words: "same words", same_meaning: "same meaning", same_move: "same move" };
+
+// each known reaction as its beats in order: how many tries hit each beat, inside the window
+function beatsHTML(r: any, player: string): string {
+  const name = (id: string) => setupName(r.setups.find((st: any) => st.id === id) ?? { id });
+  const rows = r.beats.map((x: any) => {
+    const tag = x.source === "real" ? "<span class='real'>REAL</span> " : "";
+    const strip = x.beats.map((b: any) => `<span class="bt ${b.hits ? "hit" : ""}" title="${esc(b.what)}">${b.hits || "·"}</span>`).join("");
+    const deepest = Math.max(0, ...x.followed);
+    const body = x.beats.map((b: any) => {
+      const found = b.found.filter((f: any) => f.in_window);
+      const outside = b.found.length - found.length;
+      return `<div class="beat"><div><b>${esc(b.id)}. ${esc(b.what)}</b>${b.words ? ` <span class="muted">“${esc(b.words)}”</span>` : ""}
+        <span class="muted small">· in the show after ${esc(player)}'s line ${esc(b.after_step)}</span>
+        <span class="${found.length ? "pos" : "muted"}"> · ${found.length} of ${x.tries} tries</span>${outside ? `<span class="muted small"> (+${outside} at the wrong time)</span>` : ""}</div>
+        ${found.length ? `<ul class="small">${found.map((f: any) => `<li><span class="chip">${esc(STRENGTH[f.strength] ?? f.strength)}</span> ${esc(f.line.who)}: “${esc(f.line.text)}” <span class="muted">(${esc(name(f.setup))}, try ${f.run + 1}, after step ${f.step})</span></li>`).join("")}</ul>` : ""}</div>`;
+    }).join("");
+    return `<details data-key="beats-${esc(x.reaction)}"><summary>${tag}<b>${esc(x.label)}</b>
+      <span class="${x.crossed ? "pos" : "neg"}">crossed in ${x.crossed} of ${x.tries} tries</span>${deepest ? `<span class="muted">, followed in order for up to ${deepest} of ${x.beats.length} beats</span>` : ""}
+      <span class="strip">${strip}</span></summary><div class="fb">${body}</div></details>`;
+  }).join("");
+  return `<section><h3>Beat by beat</h3>
+    <p class="muted small">Each reaction from the show, split into its moves in order. A number is how many tries made that move
+    within ${r.window} of ${esc(player)}'s lines of when it came in the show, even if the try ended up somewhere else. Open a reaction to compare the lines.</p>
+    <div class="beats">${rows}</div></section>`;
 }
 
 function runsHTML(m: any, s: any): string {

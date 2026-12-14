@@ -522,6 +522,62 @@ def branches(case: dict, folder: Path, moment: "Moment") -> None:
         + f"; {len(out.variants)} variants")
 
 
+class Beat(BaseModel):
+    id: str  # "1", "2"... in order within its reaction
+    what: str  # the move, in a few words: "asks if it's true"
+    words: str  # what they really said, word for word from the transcript ("Really?"), or "" if it's an action
+    after_step: int  # how many of the player's script steps had happened when it came (0 = before the first); -1 if unknown
+    lines: str
+
+
+class ReactionBeats(BaseModel):
+    reaction: str  # a reaction id
+    beats: list[Beat]
+
+
+class BeatsOut(BaseModel):
+    reactions: list[ReactionBeats]
+
+
+BEATS_SYSTEM = """You break reactions from a TV episode into beats, so a simulated conversation can be compared
+with the real one moment by moment, not only by its overall mood.
+
+A beat is one move the person makes: asks if it's true, plays it down, compares it to someone they know,
+praises the player, walks out, talks over him. For each known reaction, list its beats in the order they happen,
+3 to 8 of them, from the transcript lines given:
+- `what`: the move, in a few plain words
+- `words`: what they said, word for word from the transcript (short), or "" for an action
+- `after_step`: how many of the player's script steps had happened when the beat came. The script is numbered;
+  each step lists the transcript lines it comes from, so compare line numbers. 0 = before the player's first
+  step. In a rehearsal take the player's lines may differ from the script: match them to the closest step by
+  meaning. -1 only if you can't tell."""
+
+
+def beats(case: dict, folder: Path, moment: "Moment") -> None:
+    br = Branches.model_validate(read(folder / moment.id / "branches.json"))
+    script = "\n".join(f"{i}. ({s.kind}, lines {s.lines}) {s.text}" for i, s in enumerate(moment.script, 1))
+    known = "\n".join(f"- {r.id} ({r.source}, lines {r.lines}): {r.label}. {r.description}" for r in br.reactions)
+    out = ask(BEATS_SYSTEM, f"THE PLAYER: {moment.player}\n\nTHE PLAYER'S SCRIPT:\n{script}\n\nKNOWN REACTIONS:\n{known}\n\n"
+              f"TRANSCRIPT:\n{numbered(folder)}", BeatsOut, effort="high")
+    write(folder / moment.id / "beats.json", {r.reaction: [b.model_dump() for b in r.beats] for r in out.reactions})
+    say(f"beats: {moment.id}: " + ", ".join(f"{r.reaction} {len(r.beats)}" for r in out.reactions))
+
+
+def step_of_lines(lines: list[dict], script: list["Step"]) -> list[int]:
+    """For each line of a try, how many of the player's script steps had happened by then (the step's own line
+    counts as that step). The player's lines are the same in every try, so they line tries up with the real one."""
+    out, k = [], 0
+    for l in lines:
+        if k < len(script):
+            st = script[k]
+            if (st.kind == "say" and l["player"] and l["kind"] == "speech" and l["text"] == st.text) or \
+               (st.kind == "wait" and l["player"] and l["kind"] == "action" and l["text"].startswith("wait for")) or \
+               (st.kind == "event" and l["kind"] == "event" and l["text"] == st.text):
+                k += 1
+        out.append(k)
+    return out
+
+
 def setups(folder: Path, moment: "Moment") -> list[dict]:
     """The base setup, then each variant: id, label, change, aims_at, and the folder it's built in."""
     out = [{"id": "base", "label": "As it was", "change": "", "aims_at": "", "dir": folder / moment.id / "built"}]
@@ -738,6 +794,14 @@ def play(case: dict, folder: Path, moment: "Moment", runs: int, director=None) -
 
 # ================================================================ judge
 
+class BeatMatch(BaseModel):
+    reaction: str
+    beat: str
+    line: int  # the number of the try's line that matches it best; 0 if none
+    strength: Literal["same_words", "same_meaning", "same_move", "none"]
+    note: str  # a few words on why, or ""
+
+
 class Verdict(BaseModel):
     believable: int  # 1-5
     believable_why: str
@@ -746,6 +810,7 @@ class Verdict(BaseModel):
     closest: str  # a known reaction's id, or "new"
     new_label: str  # if new: a few words naming the reaction; else ""
     note: str  # one or two plain sentences on how the reaction went
+    matches: list[BeatMatch]  # one per known beat
 
 
 JUDGE_SYSTEM = """You judge one simulated reaction in a rehearsal simulator. The simulator played the people in a
@@ -758,26 +823,72 @@ Judge:
   couldn't, acts out of nowhere). Be strict: real people are messier than simulations.
 - `in_character`: is it still recognisably this person: how they talk, what they care about, how they handle
   trouble? A person can be angry or kind and still be themselves.
-- `closest`: which known reaction it's closest to (its id), or "new" if it's none of them. New is fine; name it
-  in `new_label`."""
+- `closest`: which known reaction it's closest to overall (its id), or "new" if it's none of them. New is fine;
+  name it in `new_label`.
+- `matches`: compare moment by moment, not only the overall mood. For EVERY beat of every known reaction, give
+  the number of the simulated line that matches it best, and how closely:
+  - same_words: they say the same thing ("Really?" / "Really?")
+  - same_meaning: different words, same thing said ("Really?" / "Wait, seriously?")
+  - same_move: different words, but the line does the same job in the conversation ("What?" / "A fraud? What
+    does that even mean?": both stop at what he said and ask what he means)
+  - none: no line does this (line 0)
+  A beat can match even if the try as a whole went another way. Each simulated line is marked with how many of
+  the player's steps had happened; the beat says when it came in the show. Pick the best line anywhere; timing
+  is checked separately."""
+
+
+WINDOW = 1  # a beat matches only within this many of the player's steps of when it came in the show
+
+
+def beat_hits(r: dict, known_beats: dict, script: list["Step"], window: int = WINDOW) -> dict:
+    """Which known beats a judged try hit, in the window, and how far it followed each reaction's beats in order."""
+    steps = step_of_lines(r["lines"], script)
+    by = {(m["reaction"], m["beat"]): m for m in r["judge"].get("matches", [])}
+    out = {}
+    for rid, bs in known_beats.items():
+        hits, followed, last, going = [], 0, 0, True
+        for b in bs:
+            m = by.get((rid, b["id"]))
+            ok = bool(m) and m["strength"] != "none" and 1 <= m["line"] <= len(r["lines"])
+            step = steps[m["line"] - 1] if ok else None
+            in_win = ok and (b["after_step"] < 0 or abs(step - b["after_step"]) <= window)
+            hits.append({"beat": b["id"], "strength": m["strength"] if ok else "none", "line": m["line"] if ok else 0,
+                         "step": step, "in_window": in_win, "note": m.get("note", "") if m else ""})
+            if going and in_win and m["line"] >= last:
+                followed, last = followed + 1, m["line"]
+            else:
+                going = False
+        out[rid] = {"hits": hits, "followed": followed, "crossed": any(h["in_window"] for h in hits)}
+    return out
 
 
 def judge(case: dict, folder: Path, moment: "Moment") -> None:
     path = folder / moment.id / "runs.json"
     results = read(path)
     br = Branches.model_validate(read(folder / moment.id / "branches.json"))
+    kb = read(folder / moment.id / "beats.json") if (folder / moment.id / "beats.json").exists() else {}
     by_id = {s["id"]: s for s in setups(folder, moment)}
-    known = "\n".join(f"- {r.id} ({r.source}): {r.label}. {r.description} Signs: {'; '.join(r.signs)}" for r in br.reactions)
+    known = "\n".join(
+        f"- {r.id} ({r.source}): {r.label}. {r.description}\n" + "\n".join(
+            f"    beat {b['id']}: {b['what']}{' — \"' + b['words'] + '\"' if b['words'] else ''} (in the show: after the player's step {b['after_step']})"
+            for b in kb.get(r.id, []))
+        for r in br.reactions)
     player = moment.player
+
+    def numbered_try(r: dict) -> str:
+        steps = step_of_lines(r["lines"], moment.script)
+        return "\n".join(f"{i}. [after step {k}] " + (f"(event) {l['text']}" if l["kind"] == "event" else
+                          f"{'[player] ' if l['player'] else ''}{l['who']}: {l['text']}")
+                          for i, (l, k) in enumerate(zip(r["lines"], steps), 1))
 
     def one(r: dict) -> dict:
         s = by_id.get(r["setup"], {})
         return ask(JUDGE_SYSTEM, f"WHO THEY ARE AND WHAT WAS KNOWN BEFORE:\n{moment.before}\n\n"
-                   f"THIS SETUP: {s.get('change') or 'as it really was'}\n\nKNOWN REACTIONS:\n{known}\n\n"
-                   f"THE SIMULATED MOMENT:\n{_text(r['lines'])}", Verdict, effort="medium").model_dump()
+                   f"THIS SETUP: {s.get('change') or 'as it really was'}\n\nKNOWN REACTIONS AND THEIR BEATS:\n{known}\n\n"
+                   f"THE SIMULATED MOMENT (numbered lines):\n{numbered_try(r)}", Verdict, effort="medium").model_dump()
 
-    todo = [r for r in results if not r.get("judge")]
-    say(f"judge: {moment.id}: {len(todo)} runs")
+    todo = [r for r in results if not r.get("judge") or (kb and "matches" not in r["judge"])]
+    say(f"judge: {moment.id}: {len(todo)} tries")
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(todo)))) as pool:
         for r, v in zip(todo, pool.map(one, todo)):
             r["judge"] = v
@@ -787,7 +898,10 @@ def judge(case: dict, folder: Path, moment: "Moment") -> None:
         sim_player = next((c["name"] for c in read(by_id[r["setup"]]["dir"] / "scenario.json")["characters"] if c.get("is_player")), player)
         checks = [c.model_copy(update={"of": sim_player if c.of.lower() == player.lower() else c.of}) for c in reaction.checks] if reaction else []
         r["fits"] = check(checks, r, sim_player)
-        say(f"judge: {r['setup']} run {r['run'] + 1}: {r['judge']['closest']}, believable {r['judge']['believable']}/5")
+        r["beats"] = beat_hits(r, kb, moment.script) if kb else {}
+        crossed = [k for k, v in r["beats"].items() if v["crossed"]]
+        say(f"judge: {r['setup']} try {r['run'] + 1}: {r['judge']['closest']}, believable {r['judge']['believable']}/5"
+            + (f", crossed: {', '.join(crossed)}" if kb else ""))
     write(path, results)
 
 
@@ -840,7 +954,26 @@ def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3
     }
     ok = bool(runs) and summary["believable"] / n >= 2 / 3 - 1e-9 and summary["in_character"] / n >= 2 / 3 - 1e-9 \
         and (not steerable or summary["steered"] * 2 >= len(steerable))
-    out = {"moment": moment.id, "ok": ok, "summary": summary, "setups": rows, "failures": failures,
+    kb = read(d / "beats.json") if (d / "beats.json").exists() else {}
+    beats_rows = []
+    for x in br.reactions:
+        tried = [r for r in runs if x.id in r.get("beats", {})]
+        crossed = [r for r in tried if r["beats"][x.id]["crossed"]]
+        row = {"reaction": x.id, "label": x.label, "source": x.source, "tries": len(tried), "crossed": len(crossed),
+               "followed": [r["beats"][x.id]["followed"] for r in tried], "beats": []}
+        for i, b in enumerate(kb.get(x.id, [])):
+            found = []
+            for r in tried:
+                h = r["beats"][x.id]["hits"][i]
+                if h["strength"] != "none":
+                    found.append({"setup": r["setup"], "run": r["run"], "strength": h["strength"], "in_window": h["in_window"],
+                                  "step": h["step"], "line": r["lines"][h["line"] - 1], "note": h["note"]})
+            row["beats"].append({**b, "hits": sum(1 for f in found if f["in_window"]), "found": found})
+        beats_rows.append(row)
+    summary["crossed"] = [b["reaction"] for b in beats_rows if b["crossed"]]
+    summary["real_crossed"] = any(b["crossed"] for b in beats_rows if b["source"] == "real")
+    out = {"moment": moment.id, "ok": ok, "summary": summary, "setups": rows, "failures": failures, "beats": beats_rows,
+           "window": WINDOW,
            "reactions": [{**x.model_dump(), "count": sum(1 for r in runs if r["judge"]["closest"] == x.id)} for x in br.reactions]}
     write(d / "report.json", out)
     return out

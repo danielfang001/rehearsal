@@ -75,8 +75,30 @@ def test_play_checks_variants_report(tmp_path):
         r["judge"] = {"believable": 4, "believable_why": "", "in_character": True, "character_note": "",
                       "closest": closest, "new_label": "sulks" if closest == "new" else "", "note": ""}
         r["fits"] = stages.check([ck("opinion_change", of="You", lo=-5, hi=20)], r, "You") if closest == "fine" else []
+    # beat by beat: "fine" has two beats, both after the player's first line (step 1)
+    steps = stages.step_of_lines(runs[0]["lines"], m.script)
+    assert steps[0] == 1 and max(steps) == 3  # the first line is the player's own (step 1); all 3 steps found, in order
+    first_after = steps.index(1)  # the player's line itself
+    leo = next(i for i, l in enumerate(runs[0]["lines"]) if i > first_after and not l["player"] and l["kind"] == "speech")
+    beats = {"fine": [{"id": "1", "what": "says it's fine", "words": "No worries", "after_step": 1, "lines": ""},
+                      {"id": "2", "what": "changes the subject", "words": "", "after_step": 3, "lines": ""}]}
+    (tmp_path / "no-to-leo" / "beats.json").write_text(json.dumps(beats))
+    for r in runs:
+        r["judge"]["matches"] = [{"reaction": "fine", "beat": "1", "line": leo + 1, "strength": "same_move", "note": ""},
+                                 {"reaction": "fine", "beat": "2", "line": leo + 1, "strength": "same_meaning", "note": ""}]
+    hit = stages.beat_hits(runs[0], beats, m.script)["fine"]
+    assert hit["hits"][0]["in_window"] and hit["crossed"]
+    # beat 2 came after step 3 in the show; a line right after step 1 is 2 steps early, outside a window of 1
+    assert not hit["hits"][1]["in_window"] and hit["followed"] == 1
+    assert stages.beat_hits(runs[0], beats, m.script, window=2)["fine"]["followed"] == 2
+    for r in runs:
+        r["beats"] = stages.beat_hits(r, beats, m.script)
     (tmp_path / "no-to-leo" / "runs.json").write_text(json.dumps(runs))
     rep = stages.report({}, tmp_path, m)
+    fine = next(b for b in rep["beats"] if b["reaction"] == "fine")
+    assert fine["crossed"] == 4 and [b["hits"] for b in fine["beats"]] == [4, 0]
+    assert len(fine["beats"][1]["found"]) == 4  # found, but at the wrong time
+    assert rep["summary"]["real_crossed"]
     s = rep["summary"]
     assert s["believable"] == 4 and s["real_reached"] and s["reached"] == ["fine"] and s["new"] == ["new: sulks"]
     upset = next(x for x in rep["setups"] if x["id"] == "upset")
