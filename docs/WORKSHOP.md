@@ -237,7 +237,10 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    coffee ends up in someone's hands, and a bin takes what you throw away. A use can have several walks: its effects are
    cut at each `go`, and each part is one step (`<ref>#1`, `<ref>#2`), with `say` as a list, one line per part.
    "Make a coffee for Priya" walks to the counter, then to Priya.
-4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
+4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`. **First part done:** floor
+   kinds are in the catalog's `tiles` (colour, and `stripe` for every other row); a map's tile names a kind, or
+   for older maps gives a colour that matches one, and "" is grass. The `tile` effect (`{"to": "cut grass",
+   "only": "grass"}`) changes the floor under the person, and the change is saved with the map.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)
 6. **Test with real requests:** "add a lawn cart" and "add a lawn mower and let me mow the front lawn". The cut

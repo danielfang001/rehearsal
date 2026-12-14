@@ -38,9 +38,9 @@ Side = Literal["north", "south", "east", "west"]
 # kinds, their other names and default sizes come from the catalog (backend/catalog/base.json)
 from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS, doorways, in_wall  # noqa: E402
 from rehearsal.catalog import tiles as tiles_of  # noqa: E402
-FLOORS = {"wood": "#c9a27a", "carpet": "#9aa3b5", "tile": "#e4e6ea", "concrete": "#b8b8b8", "stone": "#b5b0a4",
-          "grass": "#7aa65a", "asphalt": "#4a4d55", "sidewalk": "#c8c2b4", "linoleum": "#d9d2bd",
-          "dark wood": "#8a6446", "marble": "#ece9e2", "rug": "#b88a7a"}
+from rehearsal.catalog import TILES  # noqa: E402
+
+FLOORS = {n: t.color for n, t in TILES.items() if not t.stripe}  # floors a new map can be built with, as colours
 OUTSIDE_FLOOR = {"street": "asphalt", "road": "asphalt", "parking": "asphalt", "sidewalk": "sidewalk",
                  "patio": "stone", "yard": "grass", "lawn": "grass", "garden": "grass", "terrace": "stone"}
 

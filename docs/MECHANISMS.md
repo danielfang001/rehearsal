@@ -376,6 +376,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Uses can also change an object's state (the TV goes on), put things in hands (`hold`, `give`) or take them
   out (`drop`), and add or remove objects. People carry a `holding` list; everyone who sees them is told what
   they hold. `uses.apply` does these after the walk and any door.
+- Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
+  changes the floor under the person, for example grass to cut grass.
 
 ## 14. Faces
 

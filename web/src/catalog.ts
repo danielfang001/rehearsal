@@ -27,9 +27,14 @@ export interface PaletteItem { kind: string; name: string; size: [number, number
 export let KINDS: Record<string, Kind> = {};
 export let PALETTE: PaletteItem[] = [];
 
+/** Kinds of floor: grass, cut grass, wood... A map's tile names one, or (older maps) gives a colour. */
+export interface TileKind { color: string; stripe?: string }
+export let TILES: Record<string, TileKind> = {};
+
 export async function loadCatalog() {
   const c = await (await fetch("/api/catalog")).json();
   KINDS = c.objects;
+  TILES = c.tiles ?? {};
   PALETTE = c.palette;
 }
 

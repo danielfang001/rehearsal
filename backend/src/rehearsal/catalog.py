@@ -13,11 +13,12 @@ tiles, T is one tile in pixels, i counts a repeat. `when` draws a shape only for
 
 import ast
 import json
+import re
 from pathlib import Path
 
 from typing import Literal
 
-from pydantic import BaseModel, model_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 FILE = Path(__file__).resolve().parents[2] / "catalog" / "base.json"
 
@@ -96,6 +97,12 @@ class StateRule(BaseModel):
     blocks_sound: bool | None = None
 
 
+class TileChange(BaseModel):
+    """Change the floor under the person: mowing turns grass into cut grass."""
+    to: str  # a tile kind
+    only: str = ""  # only if the floor is this kind now ("" = any floor)
+
+
 class Effect(BaseModel):
     """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
     go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
@@ -107,6 +114,7 @@ class Effect(BaseModel):
     give: str | None = None  # the person the use is for now holds this (with for_each_person)
     add: str | None = None  # put a new object of this kind beside this one
     remove: bool | None = None  # take this object off the map
+    tile: TileChange | None = None  # change the floor under the person
 
     @model_validator(mode="after")
     def _one(self):
@@ -180,13 +188,34 @@ class PaletteItem(BaseModel):
     swatch: str = ""  # "" = the kind's colour
 
 
+class TileKind(BaseModel):
+    """A kind of floor. Maps store a tile's floor as this name, or (older maps) as its colour."""
+    color: str
+    stripe: str = ""  # every other row in this colour: mowing stripes
+    aliases: list[str] = []
+
+    @field_validator("color", "stripe")
+    @classmethod
+    def _hex(cls, v: str) -> str:
+        if v and not re.fullmatch(r"#[0-9a-fA-F]{6}", v):
+            raise ValueError(f"{v!r} isn't a colour like #7aa65a")
+        return v
+
+
 class Catalog(BaseModel):
     objects: dict[str, Kind]
+    tiles: dict[str, TileKind] = {}
     palette: list[PaletteItem] = []
 
     @model_validator(mode="after")
     def _known(self):
         _check_adds(self.objects)
+        for name, k in self.objects.items():
+            for u in k.uses:
+                for e in u.effects:
+                    for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
+                        if t not in self.tiles:
+                            raise ValueError(f"{name}: use {u.label!r} changes tiles to or from {t!r}, which isn't a tile kind")
         for p in self.palette:
             if p.kind not in self.objects:
                 raise ValueError(f"palette: no kind {p.kind!r}")
@@ -199,6 +228,16 @@ def load(path: Path = FILE) -> Catalog:
 
 CATALOG = load()
 KINDS = CATALOG.objects
+TILES = CATALOG.tiles
+
+
+def tile_kind(floor: str) -> str:
+    """The tile kind of a tile's floor: its name, or for older maps the kind with that colour. "" is grass."""
+    if not floor:
+        return "grass"
+    if floor in TILES:
+        return floor
+    return next((n for n, t in TILES.items() if t.color.lower() == floor.lower()), "")
 
 # derived lists, for code that asks "can I walk through this kind?"
 BLOCKING = {k for k, v in KINDS.items() if v.solid}
@@ -252,4 +291,5 @@ def for_browser() -> dict:
     """What the map in the browser needs: every kind's look, and the builder's palette."""
     pal = [{"kind": p.kind, "name": p.name or p.kind, "size": list(p.size or KINDS[p.kind].size),
             "swatch": p.swatch or KINDS[p.kind].color} for p in CATALOG.palette]
-    return {"objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()}, "palette": pal}
+    return {"objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
+            "tiles": {k: v.model_dump() for k, v in TILES.items()}, "palette": pal}

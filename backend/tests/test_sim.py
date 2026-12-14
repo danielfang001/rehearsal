@@ -11,7 +11,7 @@ from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.engine import apply_clip, break_in, break_in_action, check_breaks, make_clip, take_turn, tick
 from rehearsal.perception import as_witnessed, perceive, scenes, witnesses
 from rehearsal.scenes import MockDirector, SceneOut
-from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought
+from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought, World
 from rehearsal.world_map import area_of, blocked, hearing, path, perceives, resolve, sees
 
 YOU, MARCUS, PRIYA = (6, 7), (9, 7), (14, 7)
@@ -978,3 +978,25 @@ def test_a_use_with_two_walks_is_two_steps():
     assert any(abs(x - coffee.x) + abs(y - coffee.y) <= 2 for x, y in line.walk)  # went by the counter
     assert abs(priya.pos[0] - marcus.pos[0]) + abs(priya.pos[1] - marcus.pos[1]) <= 2  # ended by Marcus
     assert marcus.holding == ["a coffee"]
+
+
+def test_a_use_can_change_the_floor_under_you():
+    """Floors are tile kinds in the catalog; older maps store colours, which still name a kind. A `tile` effect
+    changes the floor under the person, only from the kind it names, and the change stays in the map."""
+    from rehearsal import catalog, uses
+    from rehearsal.catalog import Use, tile_kind
+    w = server.load_scenario("roommates")
+    me = w.player()
+    outside = next((x, y) for y in range(w.room.height) for x in range(w.room.width)
+                   if not w.room.cell((x, y)).area and (x, y) not in catalog.doorways(w.room))
+    me.pos = outside
+    assert tile_kind(w.room.cell(outside).floor) == "grass" and tile_kind("#c9a27a") == "wood"
+    tree = next(f for f in w.room.furniture if f.kind == "tree")
+    mow = Use(label="Mow here", effects=[{"tile": {"to": "cut grass", "only": "grass"}}])
+    assert uses.apply(w, me, (tree, mow, ""))
+    assert w.room.cell(outside).floor == "cut grass" and w.room.cell(outside).area == ""
+    w2 = World.model_validate_json(w.model_dump_json())  # saved and loaded: still cut
+    assert tile_kind(w2.room.cell(outside).floor) == "cut grass"
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    me.pos = (sofa.x, sofa.y + 1)
+    assert not uses.apply(w, me, (tree, mow, ""))  # indoors there's no grass to cut

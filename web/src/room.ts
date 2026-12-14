@@ -4,7 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject, hasStates, inWall, type Where } from "./catalog";
+import { drawObject, hasStates, inWall, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -444,6 +444,12 @@ export class RoomScene extends Phaser.Scene {
     const a = cell.area;
     const odd = (x + y) % 2 === 1;
     const set = cell.floor || world.room.areas.find((ar) => ar.name === a)?.floor;
+    const kind = set ? TILES[set] : undefined;
+    if (kind) {
+      // a floor named in the catalog: stripes (mowed grass) run along the rows
+      const c = Phaser.Display.Color.HexStringToColor(kind.stripe && y % 2 ? kind.stripe : kind.color);
+      return kind.stripe ? c.color : odd ? c.color : c.darken(3).color;
+    }
     if (set) {
       // the scenario's colour, with a faint checker so tiles stay readable
       const c = Phaser.Display.Color.HexStringToColor(set);

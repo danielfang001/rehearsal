@@ -212,6 +212,22 @@
       ]
     }
   },
+  "tiles": {
+    "wood": { "color": "#c9a27a" },
+    "carpet": { "color": "#9aa3b5" },
+    "tile": { "color": "#e4e6ea" },
+    "concrete": { "color": "#b8b8b8" },
+    "stone": { "color": "#b5b0a4" },
+    "grass": { "color": "#7aa65a", "aliases": ["lawn"] },
+    "long grass": { "color": "#5b6f3b", "aliases": ["tall grass", "overgrown grass"] },
+    "cut grass": { "color": "#7a9650", "stripe": "#889f5c", "aliases": ["mowed grass", "mown grass"] },
+    "asphalt": { "color": "#4a4d55" },
+    "sidewalk": { "color": "#c8c2b4" },
+    "linoleum": { "color": "#d9d2bd" },
+    "dark wood": { "color": "#8a6446" },
+    "marble": { "color": "#ece9e2" },
+    "rug": { "color": "#b88a7a" }
+  },
   "palette": [
     { "kind": "chair" }, { "kind": "desk" }, { "kind": "desk", "name": "table", "size": [2, 2], "swatch": "#7a5232" },
     { "kind": "sofa" }, { "kind": "bed" }, { "kind": "pet bed" }, { "kind": "counter" }, { "kind": "shelf" },

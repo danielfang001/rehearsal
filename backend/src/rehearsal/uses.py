@@ -8,7 +8,7 @@ now, what one means as a walk, a door and minutes (`plan`), and the rest of its 
 import logging
 from dataclasses import dataclass
 
-from rehearsal.catalog import KINDS, Use, When, tiles
+from rehearsal.catalog import KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Character, Furniture, World
 
@@ -207,6 +207,11 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
                 w.room.furniture.append(Furniture(id=f"{e.add.replace(' ', '_')}_{n + 1}", kind=e.add, x=spot[0], y=spot[1],
                                                   w=k.size[0], h=k.size[1]))
                 done.append(f"a new {e.add} by {the(f)}")
+        if e.tile:
+            t = (who.pos[0], who.pos[1])
+            if not e.tile.only or tile_kind(w.room.cell(t).floor) == e.tile.only:
+                if w.room.paint([t], floor=e.tile.to):
+                    done.append(f"the {e.tile.to} under {who.name}")
         if e.remove and f in w.room.furniture:
             w.room.furniture.remove(f)
             done.append(f"{the(f)} is gone")
