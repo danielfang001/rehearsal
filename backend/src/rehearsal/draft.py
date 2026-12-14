@@ -761,7 +761,10 @@ class RoutinesSet(BaseModel):
       "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
       "menu; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
-      "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse). The game carries "
+      "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
+      "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
+      "mood). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
+      "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
       "routines out by itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
     from rehearsal import uses

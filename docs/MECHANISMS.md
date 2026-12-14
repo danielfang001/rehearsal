@@ -456,6 +456,12 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   first. That's worked out inside a jump of the clock, so during a 30-minute Wait people get on with things at
   the right minutes. In your view, two people don't start routines within a minute of each other. A set-up
   starts at its time whatever they're doing.
+- **Needs:** an errand can list things they must hold ("a lighter"). Before the first step that takes time (the
+  smoke itself), the game checks. If something's missing and it's on the map (an object whose label or kind
+  matches), they go back for it, pick it up, and return. If it's nowhere, they give up with a short annoyed
+  thought. They only go back once per thing.
+- **Mood:** a routine with `mood: "low"` can only start when their mood is below 35 (after you upset them), and
+  comes before their ordinary routines; `"high"` needs a mood above 70.
 - The builder writes routines with `set_routines` from the person's library habits and the situation, using real
   places and object uses on the map. The person's card lists them with × to remove one. The library's
   "Habits" field is where routines start: say when, and what they need.

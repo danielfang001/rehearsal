@@ -1393,3 +1393,43 @@ def test_idle_people_start_their_routines():
     msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretch", "every": 20, "steps": [{"text": "stretches", "minutes": 2}]}]})[:2]
     assert good and next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretch"
     assert "routine: stretch (every 20 min): stretches" in d.run("look", {})[0]
+
+
+def test_an_errand_goes_back_for_what_it_needs():
+    """Sam goes out for a smoke without the lighter: before the smoke he goes back for it (it's on the counter)
+    and returns; with no lighter anywhere he gives up, a little annoyed. A "low" mood routine starts only when
+    they're upset, before the ordinary ones."""
+    from rehearsal import catalog, errands
+    from rehearsal.state import Errand, ErrandStep, Furniture, Routine, Thought
+    catalog.add_entries({"lighter": {"size": [1, 1], "on_top": True, "letter": "!"}})
+    w = server.load_scenario("roommates")
+    for c in w.npcs():
+        c.routines = []
+    sam = w.char("sam")
+    counter = next(f for f in w.room.furniture if f.kind == "counter")
+    w.room.furniture.append(Furniture(id="lighter1", kind="lighter", x=counter.x, y=counter.y))
+    smoke = lambda: Errand(goal="have a smoke on the patio", needs=["a lighter"], steps=[
+        ErrandStep(text="goes out to the patio", move_to="area:patio"),
+        ErrandStep(text="smokes", minutes=8),
+        ErrandStep(text="comes back in", move_to="at:" + counter.id)])
+    errands.start(w, sam, smoke())
+    w.clock += 30 * 60; tick(w, 30 * 60)
+    did = [l.text for l in w.log if l.speaker == "sam"]
+    assert did == ["goes out to the patio.", "realises they forgot a lighter and goes back for it.", "comes back.",
+                   "smokes.", "comes back in."]
+    assert errands.has(sam, "lighter") and not any(f.id == "lighter1" for f in w.room.furniture)
+    # no lighter anywhere: give up
+    sam.holding = []
+    errands.start(w, sam, smoke())
+    w.clock += 10 * 60; tick(w, 10 * 60)
+    assert w.log[-1].text == "gives up on have a smoke on the patio: no lighter." and sam.errand is None
+    assert any("no lighter" in t.label for t in sam.thoughts)
+    # mood routines
+    sam.routines = [Routine(what="stretch", every=5, steps=[ErrandStep(text="stretches", minutes=1)]),
+                    Routine(what="clean when upset", mood="low", every=30, steps=[ErrandStep(text="wipes the counter hard", minutes=2)])]
+    w.clock += 20 * 60; tick(w, 20 * 60)
+    assert not any(l.text == "wipes the counter hard." for l in w.log)
+    sam.thoughts.append(Thought(label="hurt", mood=-60, minutes_left=120))
+    n = len(w.log)
+    w.clock += 10 * 60; tick(w, 10 * 60)
+    assert [l.text for l in w.log[n:] if l.speaker == "sam"][0] == "wipes the counter hard."

@@ -9,6 +9,7 @@ See docs/LIFE.md.
 
 import logging
 import random
+import re
 
 from rehearsal.state import Character, Errand, Routine, World
 
@@ -18,6 +19,7 @@ MAX_STEP_MINUTES = 60
 # Someone with nothing going on starts their next routine that's due after this many idle game minutes (a number
 # per person in this range, the same every time for a scenario's seed, so a rewind replays the same).
 IDLE_MINUTES = (3, 6)
+LOW_MOOD, HIGH_MOOD = 35, 70  # a routine with mood "low" can start below this, "high" above
 
 
 def start(w: World, c: Character, errand: Errand, at: int | None = None) -> None:
@@ -71,6 +73,8 @@ def when_due(w: World, c: Character, r: Routine) -> int | None:
     hours). A set-up (`at`) starts at its time; others wait until they've been idle long enough."""
     if r.at:
         return clock_of(w, r.at) if r.last < 0 else None
+    if r.mood == "low" and c.mood() >= LOW_MOOD or r.mood == "high" and c.mood() <= HIGH_MOOD:
+        return None
     if r.last >= 0 and not r.every:
         return None
     t = max(idle_since(w, c) + idle_minutes(w, c) * 60, r.last + int(r.every * 60) if r.last >= 0 else 0)
@@ -98,14 +102,15 @@ def pick(w: World) -> bool:
             if not r.at and c.id in seen and any(o.id in seen and o.errand and o.errand.why == "routine" and
                                                  w.clock - o.errand.since < 60 for o in w.npcs() if o is not c):
                 continue
-            if best is None or t < best[0]:
-                best = (t, c, r)
+            key = (0 if r.mood else 1, t)  # a mood routine comes before the ordinary ones
+            if best is None or key < best[0]:
+                best = (key, c, r)
     if not best:
         return False
-    t, c, r = best
+    (_, t), c, r = best
     r.last = t
     start(w, c, Errand(goal=r.what, steps=[s.model_copy() for s in r.steps], needs=list(r.needs),
-                       why="set-up" if r.at else "routine", since=t), at=t)
+                       why="set-up" if r.at else f"mood {r.mood}" if r.mood else "routine", since=t), at=t)
     return True
 
 
@@ -117,8 +122,13 @@ def _next(w: World, c: Character) -> None:
     if e.step >= len(e.steps):  # the last step's minutes are over: done
         c.errand, c.free_since = None, e.until
         return
+    if e.needs and e.steps[e.step].minutes > 0 and not e.step_checked:  # about to get on with it: is it all here?
+        e.step_checked = True
+        if not _check_needs(w, c, e):
+            return
     s = e.steps[e.step].model_copy()
     e.step += 1
+    e.step_checked = False
     now = w.clock
     w.clock = e.until  # the step happens when it's due, not when this runs
     try:
@@ -133,6 +143,8 @@ def _next(w: World, c: Character) -> None:
             set_door(w, s.door)
         if used:
             uses.apply(w, c, used, s.use)
+        if s.take:
+            _take(w, c, s.take)
         c.action = s.text
         line = log(w, "action", s.text.rstrip(".") + ".", c.id)
         if len(c.path) > n:  # the browser plays the walk just before this line
@@ -142,3 +154,68 @@ def _next(w: World, c: Character) -> None:
         e.until = int(w.clock + max(0, min(s.minutes, MAX_STEP_MINUTES)) * 60)
     finally:
         w.clock = now
+
+
+def _bare(s: str) -> str:
+    return re.sub(r"^(a|an|the|some|my|your|her|his|their)\s+", "", s.strip().lower())
+
+
+def has(c: Character, thing: str) -> bool:
+    t = _bare(thing)
+    return any(t in _bare(h) or _bare(h) in t for h in c.holding)
+
+
+def _check_needs(w: World, c: Character, e: Errand) -> bool:
+    """Before the part that takes time (the smoke itself), make sure they hold what it needs. A missing thing
+    that's somewhere on the map: they go back for it first, then return (steps added in front). Nowhere to be
+    found: they give up, a little annoyed. Returns whether the errand goes on as it was."""
+    from rehearsal.engine import add_thought, log
+    missing = [n for n in e.needs if not has(c, n)]
+    if not missing:
+        return True
+    from rehearsal.state import ErrandStep
+    here = f"tile:{c.pos[0]},{c.pos[1]}"
+    fetch = []
+    for n in missing:
+        f = None if n in e.went_back else find_thing(w, n)
+        if f is None:
+            now = w.clock
+            w.clock = e.until
+            log(w, "action", f"gives up on {e.goal}: no {_bare(n)}.", c.id)
+            w.clock = now
+            add_thought(c, f"annoyed: no {_bare(n)} for {e.goal}", -3, 30)
+            c.errand, c.free_since = None, e.until
+            return False
+        e.went_back.append(n)
+        fetch.append(ErrandStep(text=f"realises they forgot {n} and goes back for it", move_to=f"at:{f.id}",
+                                minutes=0.2, take=f.id or ""))
+    e.steps[e.step:e.step] = fetch + [ErrandStep(text="comes back", move_to=here, minutes=0)]
+    return False
+
+
+def find_thing(w: World, thing: str):
+    """An object on the map that is this thing: by its label or kind ("lighter" finds a "lighter" or "Sam's
+    lighter")."""
+    t = _bare(thing)
+    for f in w.room.furniture:
+        for name in (f.label, f.kind):
+            if name and (t in _bare(name) or _bare(name) in t):
+                return f
+    return None
+
+
+def _take(w: World, c: Character, fid: str) -> None:
+    """Pick up a thing: if it has a use that puts something in your hands, that use; otherwise a small thing
+    (one that stands on a table) goes into your hands by its name and off the map. Big things stay."""
+    from rehearsal import catalog, uses
+    f = next((f for f in w.room.furniture if f.id == fid), None)
+    if f is None:
+        return
+    for u in uses.uses_of(f, c):
+        if any(getattr(e, "hold", "") for e in u.effects):
+            uses.apply(w, c, (f, u, ""), "")
+            return
+    k = catalog.KINDS.get(f.kind)
+    if k and k.on_top:
+        c.holding.append("a " + (f.label or f.kind))
+        w.room.furniture.remove(f)

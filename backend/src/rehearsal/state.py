@@ -103,6 +103,7 @@ class ErrandStep(BaseModel):
     door: str = ""  # a door to set on the way: "d1:open"
     minutes: float = 0  # time spent on the step once there
     say: str = ""  # a line said on the way (to nobody in particular)
+    take: str = ""  # pick up this object (furniture id): it goes into their hands and off the map
 
 
 class Errand(BaseModel):
@@ -115,6 +116,8 @@ class Errand(BaseModel):
     step: int = 0  # the next step to start
     until: int = 0  # clock (seconds) when the current step is done and the next can start
     since: int = 0  # clock when it started
+    step_checked: bool = False  # the next step's needs were checked already
+    went_back: list[str] = []  # needs they already went back for (they don't go twice)
 
 
 class Routine(BaseModel):
@@ -128,6 +131,7 @@ class Routine(BaseModel):
     start: str = ""  # not before this clock time, "19:30" ("" any time)
     end: str = ""  # not after this clock time
     at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
+    mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
     last: int = -1  # clock when it last started (-1 never)
 
 
