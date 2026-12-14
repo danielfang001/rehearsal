@@ -7,6 +7,7 @@ history is saved to sessions/current.json after each change, so a backend restar
 """
 
 import json
+import os
 import traceback
 from pathlib import Path
 
@@ -17,19 +18,30 @@ from pydantic import BaseModel
 from rehearsal import actions, llm
 from rehearsal.actions import PlayerAction
 from rehearsal.engine import break_in, break_in_action, expand, take_turn
+from rehearsal.agent import BuildSession
+from rehearsal.looks import Looks, fill
+from rehearsal.layout import resolve_scenario
 from rehearsal.scenes import Director, LLMDirector, MockDirector
 from rehearsal.state import Clip, LogLine, World
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = ROOT / "scenarios"
+MINE = SCENARIOS / "mine"  # your own scenarios (real people from your life): git ignores this folder
+
+
+def scenario_files() -> list[Path]:
+    return sorted(SCENARIOS.glob("*.json")) + sorted(MINE.glob("*.json"))
 SAVE = ROOT / "sessions" / "current.json"
 
 
 def load_scenario(name: str) -> World:
-    path = SCENARIOS / f"{name}.json"
-    if not path.exists():
+    path = next((p for p in scenario_files() if p.stem == name), None)
+    if path is None:
         raise HTTPException(404, f"no scenario {name}")
-    w = World.model_validate(json.loads(path.read_text()))
+    d, problems = resolve_scenario(json.loads(path.read_text()))
+    if problems:
+        print(f"scenario {name} map problems: {problems}")
+    w = World.model_validate(d)
     w.log.append(LogLine(turn=0, kind="system", text=w.premise))
     return w
 
@@ -107,12 +119,29 @@ def state():
 def scenarios():
     """For the start screen: every scenario with what it's about."""
     out = []
-    for path in sorted(SCENARIOS.glob("*.json")):
-        d = json.loads(path.read_text())
+    for path in scenario_files():
+        d, _ = resolve_scenario(json.loads(path.read_text()))
         out.append({"id": d["scenario_id"], "title": d["title"], "premise": d["premise"], "goal": d["player_goal"],
+                    "mine": path.parent == MINE,
                     "people": [c["name"] for c in d["characters"] if not c.get("is_player")],
-                    "places": [a["name"] for a in d["room"]["areas"] if a["name"] not in ("lawn",)]})
+                    "places": [a["name"] for a in d["room"]["areas"] if a["name"] not in ("lawn",)],
+                    "time": d.get("start_time", ""),
+                    "cast": [{"name": c["name"], "role": c.get("role", ""), "color": c.get("color", "#888"),
+                              "pos": c.get("pos"), "player": bool(c.get("is_player")),
+                              "looks": fill(Looks.model_validate(c["looks"]) if c.get("looks") else None, c["id"]).model_dump()}
+                             for c in d["characters"]],
+                    "map": _map_preview(d["room"])})
     return out
+
+
+def _map_preview(room: dict) -> dict:
+    """Just enough of a map to draw a small picture of it: the tiles and the furniture."""
+    from rehearsal.state import Room
+    r = Room.model_validate(room)
+    return {"width": r.width, "height": r.height, "building": r.building.model_dump() if r.building else None,
+            "tiles": r.tiles, "key": {k: c.model_dump() for k, c in r.key.items()},
+            "areas": [{"name": a.name, "x": a.x, "y": a.y, "w": a.w, "h": a.h, "floor": a.floor} for a in r.areas],
+            "furniture": [{"x": f.x, "y": f.y, "w": f.w, "h": f.h, "kind": f.kind, "state": f.state} for f in r.furniture]}
 
 
 class ActIn(PlayerAction):
@@ -239,5 +268,157 @@ class ResetIn(BaseModel):
 def reset(body: ResetIn):
     global session
     session = Session.new(body.scenario)
+    session.save()
+    return payload()
+
+
+# ---------------------------------------------------------------- the scenario builder
+
+builder: BuildSession | None = None
+DRAFT = ROOT / "sessions" / "draft.json"  # the draft in progress, so a backend restart doesn't lose it
+_persisted = (-1, -1)
+
+
+def get_builder() -> BuildSession:
+    global builder
+    if builder is None:
+        port = os.environ.get("REHEARSAL_PORT", "8000")
+        builder = BuildSession(backend, f"http://127.0.0.1:{port}")
+        try:
+            saved = json.loads(DRAFT.read_text())
+            from rehearsal.agent import Message
+            from rehearsal.draft import Draft
+            builder.draft = Draft(saved["draft"])
+            builder.chat = [Message.model_validate(m) for m in saved["chat"]]
+        except Exception:  # nothing saved yet
+            pass
+    return builder
+
+
+def persist_draft() -> None:
+    global _persisted
+    b = get_builder()
+    now = (b.draft.version, len(b.chat))
+    if now != _persisted:
+        DRAFT.parent.mkdir(parents=True, exist_ok=True)
+        DRAFT.write_text(json.dumps({"draft": b.draft.data, "chat": [m.model_dump() for m in b.chat]}))
+        _persisted = now
+
+
+def build_state() -> dict:
+    persist_draft()
+    b = get_builder()
+    w, problems = b.draft.world()
+    return {"draft": b.draft.data, "version": b.draft.version, "world": w.view() if w else None, "problems": problems,
+            "chat": [m.model_dump() for m in b.chat], "steps": [s.model_dump() for s in b.draft.steps[-60:]],
+            "running": b.running, "question": b.question, "error": b.error, "can_undo": bool(b.draft.undo_stack),
+            "rooms": b.draft.rooms()}
+
+
+class TextIn(BaseModel):
+    text: str = ""
+
+
+class ToolIn(BaseModel):
+    name: str
+    args: dict = {}
+    who: str = "you"
+
+
+class AskIn(BaseModel):
+    question: str
+
+
+class LoadIn(BaseModel):
+    scenario: str = ""
+
+
+@app.get("/api/build")
+def build_get():
+    return build_state()
+
+
+@app.post("/api/build/new")
+def build_new(body: LoadIn):
+    """Start a new draft, or open an existing scenario (one in layout form) to change it."""
+    global builder
+    old = get_builder()
+    old.stop()
+    builder = BuildSession(old.backend, old.url)
+    DRAFT.unlink(missing_ok=True)
+    if body.scenario:
+        path = next((p for p in scenario_files() if p.stem == body.scenario), None)
+        if path is None:
+            raise HTTPException(404, f"no scenario {body.scenario}")
+        from rehearsal.draft import Draft
+        builder.draft = Draft(json.loads(path.read_text()))
+    return build_state()
+
+
+@app.post("/api/build/say")
+def build_say(body: TextIn):
+    try:
+        get_builder().say(body.text)
+    except RuntimeError as e:
+        raise HTTPException(409, str(e))
+    return build_state()
+
+
+@app.post("/api/build/answer")
+def build_answer(body: TextIn):
+    get_builder().answer(body.text)
+    return build_state()
+
+
+@app.post("/api/build/stop")
+def build_stop():
+    get_builder().stop()
+    return build_state()
+
+
+@app.post("/api/build/undo")
+def build_undo():
+    get_builder().draft.undo()
+    return build_state()
+
+
+@app.post("/api/build/tool")
+def build_tool(body: ToolIn):
+    """One edit, from the agent (through the tool server) or from you (the editor)."""
+    text, ok = get_builder().draft.run(body.name, body.args, body.who)
+    persist_draft()
+    return {"text": text, "ok": ok}
+
+
+@app.post("/api/build/ask")
+def build_ask(body: AskIn):
+    """The agent asks you something; this waits until you answer."""
+    return {"answer": get_builder().ask(body.question)}
+
+
+@app.get("/api/build/picture")
+def build_picture():
+    """The draft's map as a PNG (base64), for the builder agent's see_map tool."""
+    import base64
+    from rehearsal.picture import png
+    w, _ = get_builder().draft.world()
+    if w is None:
+        raise HTTPException(400, "there's no place yet")
+    return {"png": base64.b64encode(png(w)).decode()}
+
+
+@app.post("/api/build/save")
+def build_save():
+    """Save the draft to scenarios/mine/ and start playing it."""
+    global session
+    b = get_builder()
+    w, problems = b.draft.world()
+    if w is None or problems:
+        raise HTTPException(400, "Fix these first: " + "; ".join(problems))
+    data = {k: v for k, v in b.draft.data.items() if v is not None and k != "layout"}
+    data["scenario_id"] = data.get("scenario_id") or "my_scenario"
+    MINE.mkdir(parents=True, exist_ok=True)
+    (MINE / f"{data['scenario_id']}.json").write_text(json.dumps(data, indent=1))
+    session = Session.new(data["scenario_id"])
     session.save()
     return payload()

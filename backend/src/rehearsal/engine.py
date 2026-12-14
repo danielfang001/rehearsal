@@ -226,6 +226,11 @@ def add_thought(c: Character, label: str, mood: int, minutes: float, repeats: st
     c.thoughts.append(Thought(label=label, mood=mood, minutes_left=minutes, kind=kind))
 
 
+# what an animal may "say": its own sounds, nothing with words in it
+ANIMAL_SOUND = re.compile(
+    r"[\s*.,!?~-]*((wo+f|ar+f|ru+f|bo+rk|ba+rk|yi+p|ya+p|gr+|hu+ff|whi+ne|aw+o+|a+r+o+o+|me+o+w|mi+a+o+w|mr+p|mr+o+w|pu+rr+|"
+    r"hi+ss+|chi+rp|twee+t|squa+wk|cheep|cau+|ca+w|coo+|hoo+t|nei+gh|whi+nn+y|mo+o+|ba+a+|qua+ck|oi+nk|squee+k|snort|"
+    r"cluck|bleat|mm+|hm+)[\s*.,!?~-]*)+", re.I)
 MOVE_WORDS = re.compile(r"\b(walks?|steps? (?:out|into|back|away|over|inside|outside)|heads?|leaves?|goes|sits? down|sits? on|"
                         r"moves? (?:to|over|away)|crosses (?:to|the room)|wanders|follows)\b", re.I)
 log_ = logging.getLogger("rehearsal")
@@ -264,7 +269,10 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if b.action:
                 c.action = b.action
                 log(w, "action", b.action, c.id, time=t, clip=clip.id)
-            if b.says:
+            if b.says and c.is_animal and not ANIMAL_SOUND.fullmatch(b.says.strip()):
+                log_.warning("animal %s spoke: %r", c.id, b.says)  # animals don't talk; keep it as something it does
+                log(w, "action", f"makes a noise ({b.says.strip()})" if len(b.says) < 30 else "whines", c.id, time=t, clip=clip.id)
+            elif b.says:
                 log(w, "speech", b.says, c.id, time=t, clip=clip.id)
             for eid in b.causes:
                 if eid in effects and eid not in done:

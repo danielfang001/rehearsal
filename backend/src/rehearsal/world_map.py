@@ -23,13 +23,8 @@ PARTIAL = 9
 
 
 def blocked(room: Room) -> set[Tile]:
-    out: set[Tile] = set()
-    b = room.building
-    if b:
-        for x in range(b.x, b.x + b.w):
-            out |= {(x, b.y), (x, b.y + b.h - 1)}
-        for y in range(b.y, b.y + b.h):
-            out |= {(b.x, y), (b.x + b.w - 1, y)}
+    """Wall tiles and blocking furniture; a door makes its wall tile walkable."""
+    out: set[Tile] = room.wall_tiles()
     for f in room.furniture:
         if f.kind in BLOCKING:
             out |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
@@ -158,18 +153,21 @@ def free_seat(w: World, f, mover: str) -> Tile | None:
 
 
 def inside(room: Room, t: Tile) -> bool:
-    b = room.building
-    return bool(b) and b.x < t[0] < b.x + b.w - 1 and b.y < t[1] < b.y + b.h - 1
+    """Under the roof. A doorway counts as inside only if every floor next to it is inside (a front door doesn't)."""
+    if any(f.kind == "door" and (f.x, f.y) == t for f in room.furniture):
+        near = [n for n in ((t[0] + 1, t[1]), (t[0] - 1, t[1]), (t[0], t[1] + 1), (t[0], t[1] - 1)) if not room.cell(n).wall]
+        return bool(near) and all(room.indoors(n) for n in near)
+    return room.indoors(t)
 
 
 def area_of(room: Room, t: Tile) -> str:
     """The first area that contains the tile (list small areas before big ones)."""
     if any(f.kind == "door" and (f.x, f.y) == t for f in room.furniture):
         return "doorway"
-    for a in room.areas:
-        if a.x <= t[0] < a.x + a.w and a.y <= t[1] < a.y + a.h:
-            return a.name
-    return "outside"
+    c = room.cell(t)
+    if c.area and not c.wall:
+        return c.area
+    return "lawn" if room.area("lawn") else "outside"
 
 
 def nearest_landmark(room: Room, t: Tile) -> str:
@@ -210,13 +208,7 @@ SEE_THROUGH = {"glass", "window", "desk", "chair", "counter", "plant", "bench", 
 
 def _opaque(room: Room) -> set[Tile]:
     """Tiles that block sight: building walls and closed doors. Furniture is low or see-through."""
-    out: set[Tile] = set()
-    b = room.building
-    if b:
-        for x in range(b.x, b.x + b.w):
-            out |= {(x, b.y), (x, b.y + b.h - 1)}
-        for y in range(b.y, b.y + b.h):
-            out |= {(b.x, y), (b.x + b.w - 1, y)}
+    out: set[Tile] = room.wall_tiles()
     for f in room.furniture:
         tiles = {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
         if f.kind == "door":

@@ -24,7 +24,24 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
   - `at:<object id>` (for a door, that means standing in the doorway), `near:<person id>`, or `tile:x,y`
 - **Paths** go the shortest way and avoid closed doors when there's another way. If there isn't, they go through
   the closed door.
-- Tests check that every map has a menu for every tile and that every door has a free tile on both sides.
+- **Layouts** (`layout.py`): a scenario can describe its place in plain terms instead of tiles, and code
+  builds the tiles. The building is rows of rooms with widths. There are doors between named rooms (or a room
+  and an outside strip), openings with no wall, strips outside (sidewalk, street, yard) on any side, and
+  furniture placed by room and position ("north wall", "center", "corner", "rows"), with chairs and landmark
+  names. Furniture is never put next to a door or anywhere that would cut a room in two. Characters can say
+  where they start ("start": a room, landmark or object id) instead of giving tile positions. The docstring at
+  the top of `layout.py` has a full example.
+- **Map checks** (`check_map`) run whenever a scenario loads:
+  - every door is free on both sides
+  - every floor tile can be reached
+  - every area has floor
+  - landmarks aren't inside furniture
+  - nobody starts inside furniture or on someone else
+
+  View any map as text with `uv run python -m rehearsal.layout <file>.json`.
+- Your own scenarios go in `backend/scenarios/mine/`, which git ignores. They show on the start screen with
+  the others.
+- Tests check that every map has a menu for every tile and passes the map checks.
 
 ## 2. Senses
 
@@ -203,6 +220,101 @@ person stays where they are, whatever the text says. If a line's action sounds l
 - `timeline.ts` draws the timeline. Folded clips are striped, written clips are solid, and moments show as
   ticks.
 - The player's view sees everything. "Private" shows each person's private info and beliefs.
+
+## 13. The scenario builder
+
+`builder.py`, `draft.py`, `agent.py`, `mcp_tools.py`, `web/src/builder.ts`.
+
+Start screen → **+ New scenario**. You describe a moment from your life; a builder agent sets it up while
+you watch the map.
+
+- **Edit operations** (`draft.py`): every change to a draft is one operation:
+  - the place: `set_layout`, `add_room`, `change_room`, `add_door`, `add_furniture`, `change_furniture`…
+  - the story and people: `set_story`, `set_person`, `change_person`, `set_event`…
+  - looking: `look` (text map, ids, problems) and `view_from` (what one person would see and hear)
+
+  Each operation checks its input and says in plain words what it did or why it couldn't. A failed one
+  changes nothing. Every operation is recorded (who did it, what, the result), and **Undo** steps back one
+  change.
+- **The agent** (`agent.py`): one `claude -p` run per request, using your Claude Code login. It gets the edit
+  operations as tools through a small local tool server (`mcp_tools.py`), which passes each call on to the
+  backend. So each change lands on the draft you're looking at, and the map redraws live.
+  - First request: it asks up to 4 questions with `ask_user` (only what it can't reasonably guess). Then it lays
+    out the place, writes the story, people and events, checks sight lines with `view_from`, and fixes
+    problems. It finishes with what it guessed.
+  - Later requests ("put a window by my desk", "make Chris more sarcastic"): the smallest edits that do it.
+- **The screen** (`builder.ts`): the chat on the right shows your messages, the agent's messages and its
+  edits, in the order they happened. When it asks something, the box answers it; **Skip** lets it guess.
+  Person cards show each person's role, traits and private note.
+- **Editing by hand**: while the agent isn't working, you can change the map yourself.
+  - Drag furniture to move it. A chair that comes with a desk moves with the desk.
+  - Drag a person to change where they start.
+  - Click a piece for **Turn** (or R) and **Remove** (or Delete). Click a door to open or close it.
+  - **Rooms**: click a room's floor to rename it, change its floor or add a door to a room next to it. Drag a
+    room's right wall to change its width, or its bottom wall to change its row's height.
+  - **+ Room**, then drag a rectangle: the new room joins the row it starts in. Below the building, it starts
+    a new row on the west side. Rooms in a layout sit in rows, so a room can't go just anywhere.
+  - The last room in a row normally stretches to the building's width. A room you draw or resize keeps its
+    width (`keep_width`), and the space left over becomes wall.
+  - **Palette** (chair, desk, sofa, plant…): click one, then click the spot on the map. A spot it doesn't
+    fit is refused, not swapped for another spot.
+  - **Ask the builder to fix**: shown next to the map problems. It asks the agent to fix them while keeping
+    your hand edits where they are.
+  - These go through the same edit operations as the agent (`move_piece`, `rotate_furniture`,
+    `change_person`, `change_door`), so they show up in the list of edits and **Undo** works on them.
+  - A spot that's not allowed (inside a wall, blocking a door, cutting a room in two) is refused, and the
+    piece stays where it was. The reason shows at the top of the panel.
+  - Each map piece remembers which layout entry it came from (`spec`, `spec_n`). Moving one of 4 desks
+    splits it off into its own entry, so the other 3 stay put.
+- **Save and play** writes the scenario to `backend/scenarios/mine/` (git ignores it) and starts it. Your own
+  scenarios have **Edit in builder** on the start screen.
+- The draft and chat are saved in `sessions/draft.json`, so a backend restart doesn't lose them.
+- Offline (`REHEARSAL_BACKEND=mock`), the agent builds a fixed sample office with the same operations. Tests
+  use this.
+
+### The map is tiles (creative mode)
+
+`state.Room`, `draft.py`, `picture.py`.
+
+- The map is a grid of tiles. `Room.tiles` is one string per row, and `Room.key` says what each character
+  means: a floor colour, the area it belongs to, and whether it's wall. Doors are furniture standing on a wall
+  tile. Walking, sight and hearing all read the tiles, so any shape works: L-shaped rooms, rooms in the middle of
+  the lot, several buildings, paths, holes in walls.
+- `set_layout` (rooms in rows) is now only a quick first sketch. Its result is turned into tiles, and every
+  edit after that changes tiles directly. Old scenarios and saves are turned into tiles when they load.
+- The tools, used by both the agent and the editor: `draw_room` (a floor rectangle with walls around it; the
+  same name again extends the room), `paint` (floor, area, wall, or erase to grass), `add_door` /
+  `change_door`, `change_area`, `place_furniture` (an exact tile, or roughly with room + place),
+  `change_furniture` (move, turn, resize, remove), `resize_map` (any edge).
+- In the builder, the tool bar has Select, Room, Floor, Wall, Door and Erase, a floor picker, and buttons to
+  grow the map (shift-click shrinks it).
+- `look` shows the text map with x and y rulers, so the agent can name exact tiles. `see_map` gives it a picture
+  of the map (a small PNG made without an image library).
+
+## 14. Faces
+
+`looks.py`, `web/src/face.ts`.
+
+- Every person has `looks`: hair (short, buzz, side part, curly, long, ponytail, bun, bob, afro, bald), hair
+  color, skin, beard, glasses, age, and `presentation` ("masc", "femme" or "").
+- Anything a scenario leaves out is made up from the person's id, so Sam always looks like Sam. Setting one
+  part (say `hair: "bun"`) leaves the rest as they were.
+- `presentation` is only set when the scenario gives the person's pronouns (Leo, Chris, Priya). Without it,
+  nobody gets a beard. Names are never used to guess.
+- `face.ts` draws a head-and-shoulders portrait from the looks, in the flat style of RimWorld's colonist
+  portraits. The mouth follows mood. The same portrait is used on the start page, in the people bar, on the
+  builder's person cards, and as the pawn on the map.
+- **Animals.** `looks.species` can be any animal ("dog", "cat", "bird", "horse", ...). Dogs and cats get their
+  coat, markings, ears and size from a breed table ("golden retriever", "black lab", "tuxedo"); other animals
+  from a species table, and an unknown animal gets a plain brown coat. The portrait is built from those parts,
+  so any breed draws. Dogs and cats wear a collar in their character colour, and pawns are sized by the
+  animal's size.
+- An animal can be a pet, a stray or someone else's; its `role` says which. The scene prompt tells the model
+  to play it as that animal: no words, only its own sounds and actions, simple wants, wary of strangers unless
+  it's theirs (`ANIMAL_RULES`, plus extra notes for dogs and cats). If the model still gives it words, the line
+  is logged as an action instead of speech.
+- The builder agent can set looks when you describe someone ("grey beard, glasses"). In the builder, each
+  person card has a face editor (hair, hair color, skin, beard, glasses, **New face**). It works for you too.
 
 ## Known gaps
 

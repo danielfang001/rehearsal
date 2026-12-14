@@ -104,6 +104,25 @@ brings about; each effect exactly once).
 Characters act only on what they knew; their blocks show it."""
 
 
+ANIMAL_RULES = """{name} is an ANIMAL ({kind}), not a person. Play {name} as a real animal of that kind:
+- never speaks words. `says` is only its own sounds ("Woof!", "Mrrp", a hiss, a whine) or empty; everything
+  else is `action` (sniffs, wanders off, watches, flinches, comes closer, eats, settles down)
+- doesn't follow what people say. It notices names it knows, tone, movement, food and body language
+- wants simple things: food, safety, comfort, play, attention from people it knows. Its thoughts and opinions
+  are simple too ("the player smells like the bag of treats", "loud voices", "the stranger is near")
+- its role says whose it is. A pet knows its people and the house; an animal that isn't anyone's (a stray, a
+  wild animal, someone else's pet) is wary of people it doesn't know and may keep its distance or leave
+- it moves on its own, more often than people do, and only where that animal could really go"""
+SPECIES_NOTES = {
+    "dog": """
+- a dog: understands a few words ("walk", "treat", "sit", "outside", its name). Picks up on tension and
+  sadness: may go quiet, lean on someone upset, or hide from raised voices. Follows its people around""",
+    "cat": """
+- a cat: does what it wants. Comes and goes, sits on things that are in use, ignores calls more often than
+  not, and leaves when things get loud""",
+}
+
+
 def _blocks(w: World, members: list[str]) -> str:
     # never the title or premise: those say what the player plans, and the characters don't know that
     out = [f"SETTING: {w.setting}" if w.setting else "", f"TIME NOW: {w.time_str()}", ""]
@@ -115,6 +134,9 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.is_player:
             continue
         out.append(f"=== {c.name} (id {c.id}, {c.role}). ONLY {c.name.upper()} KNOWS THIS BLOCK ===")
+        if c.is_animal:
+            kind = f"{c.looks.breed} {c.looks.species}".strip() if c.looks.breed else c.looks.species
+            out.append(ANIMAL_RULES.format(name=c.name, kind=kind) + SPECIES_NOTES.get(c.looks.species, ""))
         out.append(f"traits: {', '.join(c.traits)}")
         out.append(f"private: {c.private}")
         th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"

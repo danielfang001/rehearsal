@@ -1,3 +1,5 @@
+import type { Looks } from "./face";
+import type { CastMember, MapPreview } from "./preview";
 // Types mirror backend/src/rehearsal/state.py (World.view()) and actions.py.
 
 export type Tile = [number, number];
@@ -6,6 +8,7 @@ export interface Thought { label: string; mood: number; minutes_left: number }
 export interface Memory { about: string; delta: number; reason: string; minutes_left: number }
 
 export interface Character {
+  looks: Looks;
   id: string;
   name: string;
   role: string;
@@ -29,7 +32,8 @@ export interface Character {
   area: string;
 }
 
-export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string }
+export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string;
+  spec: string; spec_n: number }
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Area { name: string; x: number; y: number; w: number; h: number; door: string; desc: string; floor: string }
 
@@ -61,6 +65,9 @@ export interface Clip {
   cut_at: number | null;
 }
 
+/** one kind of map tile: floor colour ("" = grass), the area it belongs to ("" = open ground), wall or not */
+export interface Cell { floor: string; area: string; wall: boolean }
+
 export interface World {
   scenario_id: string;
   title: string;
@@ -70,7 +77,7 @@ export interface World {
   clock: number;
   time: string;
   start_time: string;
-  room: { width: number; height: number; building: Rect | null; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
+  room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
   suggestion: { label: string; move_to: string; companions: string[] } | null;
   clips: Clip[];
   pause_reason: string;
@@ -79,7 +86,10 @@ export interface World {
   log: LogLine[];
 }
 
-export interface ScenarioInfo { id: string; title: string; premise: string; goal: string; people: string[]; places: string[] }
+export interface ScenarioInfo {
+  id: string; title: string; premise: string; goal: string; people: string[]; places: string[]; mine: boolean; time: string;
+  cast: CastMember[]; map: MapPreview;
+}
 
 export interface Payload { world: World; turns: number; reactor: string; notice: string }
 
@@ -122,4 +132,37 @@ export const api = {
   breakIn: (clip: string, at: number) => call<Payload>("breakin", { clip, at }),
   reset: (scenario?: string) => call<Payload>("reset", scenario ? { scenario } : {}),
   scenarios: () => call<ScenarioInfo[]>("scenarios"),
+  build: {
+    state: () => call<BuildState>("build"),
+    start: (scenario = "") => call<BuildState>("build/new", { scenario }),
+    say: (text: string) => call<BuildState>("build/say", { text }),
+    answer: (text: string) => call<BuildState>("build/answer", { text }),
+    stop: () => call<BuildState>("build/stop", {}),
+    undo: () => call<BuildState>("build/undo", {}),
+    save: () => call<Payload>("build/save", {}),
+    // the hand editor: the same edit operations the agent uses
+    tool: (name: string, args: Record<string, unknown>) => call<{ text: string; ok: boolean }>("build/tool", { name, args, who: "you" }),
+  },
 };
+
+export interface BuildStep { n: number; who: string; tool: string; args: Record<string, unknown>; result: string; ok: boolean }
+
+export interface DraftPerson {
+  id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string;
+  activity?: string; start?: string; color: string;
+}
+
+export interface BuildState {
+  draft: { title: string; premise: string; setting: string; player_goal: string; start_time: string;
+           characters: DraftPerson[]; events: { id: string; text: string; earliest_minute: number }[] };
+  version: number;
+  world: World | null;
+  problems: string[];
+  chat: { who: string; text: string; after: number }[];
+  steps: BuildStep[];
+  running: boolean;
+  question: string;
+  error: string;
+  can_undo: boolean;
+  rooms: { name: string; x: number; y: number; w: number; h: number; floor: string; outside: boolean }[];
+}
