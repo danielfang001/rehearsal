@@ -503,6 +503,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 
 ## 16. Things in hands and containers
 
+- On the map, what someone holds is drawn small at their sides (`RoomScene.drawHands`): the first thing in the
+  right hand, the second in the left. It's redrawn once a turn's lines have played.
+
 `things.py`. Design and what's still to come: docs/OBJECTS.md.
 
 - What someone holds is real objects, like the furniture they came from: a kind, uses, a state and a
