@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
-from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
+from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
 from rehearsal.state import (BREAK_MOOD, Beat, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
                              Moment, Suggestion, Thought, World)
@@ -433,7 +433,7 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
     start = w.clock
     in_view = visible_people(w, p)
     for _ in range(MAX_ROUNDS):
-        groups = [g for g in scenes(w) if any(not w.char(m).is_player and has_news(w, w.char(m)) for m in g)]
+        groups = [g for g in scenes(w) if worth_a_call(w, g)]
         if not groups:
             w.pause_reason = w.pause_reason or "Nothing else is happening."
             return "quiet"

@@ -475,6 +475,11 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   forget his lighter" becomes a routine with `at: "19:45"` and `needs: ["a lighter"]`, Sam starting with empty
   hands (change_person `holding`), and a lighter object on the kitchen counter. At 7:45 he goes out, notices,
   comes back in for it, and anyone in the kitchen sees.
+- **Level of detail** (`perception.worth_a_call`): a round makes a model call for your own scene (line by line)
+  and for two or more people meeting (a summary), whenever there's news. Someone alone, away from you, gets a
+  call only if they heard someone or an event happened; seeing other people's errands go by doesn't need one, and
+  their own errand carries on with no call. What they saw stays news until their next call, so they still know
+  it then. People who have left the map don't move.
 - The builder writes routines with `set_routines` from the person's library habits and the situation, using real
   places and object uses on the map. The person's card lists them with × to remove one. The library's
   "Habits" field is where routines start: say when, and what they need.

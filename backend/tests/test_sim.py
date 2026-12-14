@@ -1473,3 +1473,21 @@ def test_scenes_start_and_stop_errands():
     errands.start(w, sam, Errand(goal="knock", steps=[ErrandStep(text="knocks on Jordan's door", move_to="near:jordan")]))
     w.clock += 60; tick(w, 60)
     assert has_news(w, jordan)
+
+
+def test_level_of_detail_who_gets_a_call():
+    """Your scene and people meeting get calls when there's news; someone alone away from you only for speech or
+    an event, not for seeing someone's errand go by."""
+    from rehearsal.engine import log
+    from rehearsal.perception import worth_a_call
+    w = server.load_scenario("roommates")
+    jordan = w.char("jordan")
+    jordan.seen_upto = len(w.log)
+    assert not worth_a_call(w, ["jordan"])
+    log(w, "action", "walks past.", "sam", about=["jordan"])
+    w.log[-1].witnesses = {"jordan": "saw"}
+    assert not worth_a_call(w, ["jordan"])  # alone, only saw an action
+    assert worth_a_call(w, ["sam", "jordan"])  # two people meeting
+    log(w, "speech", "Jordan? You in there?", "sam")
+    w.log[-1].witnesses = {"jordan": "clear"}
+    assert worth_a_call(w, ["jordan"])  # heard someone

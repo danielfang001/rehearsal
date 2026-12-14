@@ -1,7 +1,16 @@
 # People who get on with their lives (design)
 
-Status: design, nothing built yet. Covers two items in TODO.md: "characters that act like real people" and
-"level of detail".
+Status: first version built (all six steps below), December 2026. How it works now: docs/MECHANISMS.md section
+15. Covers two items in TODO.md: "characters that act like real people" and "level of detail".
+
+Built differently from this design:
+- The library has no separate `routines` field: its existing "Habits" field is where routines start (its hint
+  now asks for when and what they need). Routines on a map live in the scenario, written by the builder.
+- No random "forgets what they need" setting: a set-up does it on purpose (the lighter left on the counter).
+- Idle people don't wait for news to be handled first; only a recent conversation counts as busy. Otherwise
+  someone who saw another person walk by would never start anything during a long wait.
+- "Around" ring: people meeting get a summary call as before; the saving is that someone alone who only saw
+  errands go by gets no call.
 
 ## What's wrong today
 
@@ -145,10 +154,6 @@ calls.
 
 ## Open questions
 
-- How often should idle people pick something? Every few game minutes feels right, but a turn of yours can be 15
-  seconds or 30 minutes.
-- Should routines live in the character library (who they are, every scenario) or in the scenario (this
-  evening)? Probably both: habits in the library, tonight's routines in the scenario, written from the habits.
 - Decided: when two people's errands meet (Sam's smoke, Jordan taking out the trash), that's a scene call, even
   when you're far away (written as a summary then). The interactions are the best part.
 - Decided: routines live in the character library and in the scenario, and both count.
