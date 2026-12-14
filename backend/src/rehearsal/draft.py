@@ -785,7 +785,7 @@ def tool_list() -> list[dict]:
 
 # What the builder couldn't do, or what got in its way: one JSON line each. The to-do list for new building blocks
 # and tool fixes (docs/WORKSHOP.md). Git ignores it: it quotes the user's requests.
-GAPS_DIR = Path(os.environ.get("REHEARSAL_WORKSHOP") or Path(__file__).resolve().parents[2] / "workshop")
+GAPS_DIR = Path(os.environ.get("REHEARSAL_GAPS") or Path(__file__).resolve().parents[2] / "gaps")
 
 
 def log_gap(d: Draft, entry: dict) -> None:

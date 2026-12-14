@@ -191,7 +191,7 @@ tool, `report_gap`, and keeps going with what it can do. This applies to the who
 - a tool that's awkward or confusing ("had to place 40 fence tiles one by one")
 - a check that rejects something reasonable
 
-Each report is one JSON line appended to `backend/workshop/gaps.jsonl` (git-ignored: it quotes your requests):
+Each report is one JSON line appended to `backend/gaps/gaps.jsonl` (another folder: set `REHEARSAL_GAPS`) (git-ignored: it quotes your requests):
 the time, the scenario, what you asked for, what blocked it, what the builder did instead, and how much it
 mattered ("blocked" or "worked around"), marked `"kind": "reported"`. The builder also tells you in its reply.
 Its rule is to report every problem it would mention to you, including ones it worked around, before it

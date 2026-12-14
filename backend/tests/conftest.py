@@ -17,9 +17,9 @@ def _own_leak_log(monkeypatch, tmp_path):
 
 @pytest.fixture(autouse=True)
 def _own_gap_log(monkeypatch, tmp_path):
-    """Tests write builder gap reports to a temporary folder, never backend/workshop/."""
+    """Tests write builder gap reports to a temporary folder, never backend/gaps/."""
     from rehearsal import draft
-    monkeypatch.setattr(draft, "GAPS_DIR", tmp_path / "workshop")
+    monkeypatch.setattr(draft, "GAPS_DIR", tmp_path / "gaps")
     from rehearsal import catalog
     monkeypatch.setattr(catalog, "MINE", tmp_path / "catalog_mine")
     catalog.reload()  # never your own entries
