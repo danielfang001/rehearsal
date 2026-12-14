@@ -392,6 +392,7 @@ class LogLine(BaseModel):
     witnesses: dict[str, str] = {}  # character id -> "clear" | "partial" (heard) | "saw"
     clip: str = ""  # the clip this line belongs to, if any
     walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
+    errand: str = ""  # the goal of the errand this line was a step of ("" if none)
 
 
 class Moment(BaseModel):

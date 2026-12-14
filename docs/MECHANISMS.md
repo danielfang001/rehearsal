@@ -462,6 +462,15 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   thought. They only go back once per thing.
 - **Mood:** a routine with `mood: "low"` can only start when their mood is below 35 (after you upset them), and
   comes before their ordinary routines; `"high"` needs a mood above 70.
+- **Scenes** start and stop errands: a scene's answer has `errands` (someone sets out to do something: "I'll
+  grab us some drinks") and `drops_errand` (someone stops what they were doing because something more important
+  came up). A started errand begins when the clip ends. Its steps that take time with no object use are made
+  up; each new one goes in the gap log (kind "made up"), so common ones can become real object uses.
+- **Errands that meet:** an errand step is an action like any other, so someone who sees it has news, and the
+  two get a scene together on the next round. That's where the interesting moments come from.
+- **✎ on an errand line** ("Sam goes out back for a smoke") works as on any line, and tells Claude it was part of
+  something they do on their own, so it changes their habits, not only that one line. The routine already in
+  this scenario stays until the builder rewrites it.
 - The builder writes routines with `set_routines` from the person's library habits and the situation, using real
   places and object uses on the map. The person's card lists them with × to remove one. The library's
   "Habits" field is where routines start: say when, and what they need.

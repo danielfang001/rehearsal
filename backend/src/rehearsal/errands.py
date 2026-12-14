@@ -147,6 +147,7 @@ def _next(w: World, c: Character) -> None:
             _take(w, c, s.take)
         c.action = s.text
         line = log(w, "action", s.text.rstrip(".") + ".", c.id)
+        line.errand = e.goal
         if len(c.path) > n:  # the browser plays the walk just before this line
             line.walk = [start] + (c.path[n:] if n else c.path[1:])
         if s.say.strip():
@@ -219,3 +220,45 @@ def _take(w: World, c: Character, fid: str) -> None:
     if k and k.on_top:
         c.holding.append("a " + (f.label or f.kind))
         w.room.furniture.remove(f)
+
+
+def from_scene(w: World, members: list[str], out, clip) -> None:
+    """A scene's answer can start errands ("I'll grab us some drinks") and stop them; they start when the clip
+    ends. Steps that take time with no object use are made up; they go in the gap log, so common ones can become
+    real object uses."""
+    end = clip.start + int(clip.duration)
+    for cid in out.drops_errand:
+        c = next((c for c in w.characters if c.id == cid and cid in members and not c.is_player), None)
+        if c and c.errand:
+            c.errand, c.free_since = None, end
+    for se in out.errands:
+        c = next((c for c in w.characters if c.id == se.character and c.id in members and not c.is_player), None)
+        if not c or not se.steps:
+            continue
+        start(w, c, Errand(goal=se.goal, steps=[s.model_copy() for s in se.steps], why="scene"), at=end)
+        for s in se.steps:
+            if s.minutes > 0 and not s.use:
+                _made_up(w, c, se.goal, s.text)
+
+
+def _made_up(w: World, c: Character, goal: str, text: str) -> None:
+    import json
+    from datetime import datetime
+    from rehearsal.draft import GAPS_DIR
+    f = GAPS_DIR / "gaps.jsonl"
+    try:
+        old = f.read_text() if f.exists() else ""
+    except OSError:
+        old = ""
+    if json.dumps(text) in old:  # once per step text is enough
+        return
+    entry = {"at": datetime.now().isoformat(timespec="seconds"), "scenario": w.scenario_id, "kind": "made up",
+             "severity": "worked around", "asked": f"{c.name}: {goal}",
+             "blocked_by": f"no object use for this step, so it's only words: {text}", "did_instead": "made it up",
+             "step": text}
+    try:
+        GAPS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(f, "a") as fh:
+            fh.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        log_.warning("couldn't write the gap log: %s", e)

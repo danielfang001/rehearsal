@@ -458,6 +458,7 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
             for cid in out.drops_plan:
                 if cid in g and not w.char(cid).is_player:
                     w.char(cid).plan = None
+            errands.from_scene(w, g, out, clip)
             longest = max(longest, clip.duration)
         w.clock += int(longest)
         tick(w, longest)

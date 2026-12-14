@@ -1433,3 +1433,39 @@ def test_an_errand_goes_back_for_what_it_needs():
     n = len(w.log)
     w.clock += 10 * 60; tick(w, 10 * 60)
     assert [l.text for l in w.log[n:] if l.speaker == "sam"][0] == "wipes the counter hard."
+
+
+def test_scenes_start_and_stop_errands():
+    """A scene's answer can start an errand ("I'll grab us some drinks"), carried out after the clip; made-up
+    steps (time with no object use) go in the gap log once. Another errand can be stopped. Someone seeing
+    another's errand has news, so the two get a scene together."""
+    from rehearsal import draft, errands
+    from rehearsal.perception import has_news
+    from rehearsal.scenes import SceneErrand
+    from rehearsal.state import Errand, ErrandStep
+    w = server.load_scenario("roommates")
+    for c in w.npcs():
+        c.routines = []
+    sam, jordan = w.char("sam"), w.char("jordan")
+    counter = next(f for f in w.room.furniture if f.kind == "counter")
+    errands.start(w, jordan, Errand(goal="play", steps=[ErrandStep(text="plays", minutes=30)]))
+    out = scene_out(errands=[SceneErrand(character="sam", goal="get drinks", steps=[
+        ErrandStep(text="gets two beers from the fridge", move_to="at:" + counter.id, minutes=1)])],
+        drops_errand=["jordan"])
+    clip = make_clip(w, ["you", "sam", "jordan"], out, 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    errands.from_scene(w, ["you", "sam", "jordan"], out, clip)
+    assert jordan.errand is None and sam.errand.why == "scene"
+    w.clock += 120; tick(w, 120)
+    line = next(l for l in w.log if l.speaker == "sam")
+    assert line.text == "gets two beers from the fridge." and line.time >= clip.start + 20 and line.errand == "get drinks"
+    gaps = (draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()
+    assert len(gaps) == 1 and json.loads(gaps[0])["kind"] == "made up"
+    errands.from_scene(w, ["you", "sam"], out, clip)  # the same made-up step again: logged once
+    assert len((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()) == 1
+    # someone who sees another's errand step has news: the two get a scene
+    jordan.seen_upto = len(w.log)
+    errands.start(w, sam, Errand(goal="knock", steps=[ErrandStep(text="knocks on Jordan's door", move_to="near:jordan")]))
+    w.clock += 60; tick(w, 60)
+    assert has_news(w, jordan)

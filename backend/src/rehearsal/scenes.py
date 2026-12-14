@@ -23,8 +23,16 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, Moment, World
+from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, World
 from rehearsal.world_map import SEATS, area_of
+
+
+class SceneErrand(BaseModel):
+    """Something a character sets out to do on their own after this clip ("I'll grab us some drinks")."""
+
+    character: str  # id
+    goal: str  # "get drinks from the kitchen"
+    steps: list[ErrandStep]
 
 
 class SceneOut(BaseModel):
@@ -39,6 +47,8 @@ class SceneOut(BaseModel):
     suggest_move_to: str
     companions: list[str]
     drops_plan: list[str]
+    errands: list[SceneErrand] = []
+    drops_errand: list[str] = []
 
 
 class ExpandOut(BaseModel):
@@ -135,6 +145,13 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   `companions` (ids of those who agreed; they wait for the player and go together). Otherwise "", "", [].
   Never move the player: they decide next turn.
 - `drops_plan`: ids of characters who give up on something they agreed to (e.g. waited too long).
+- `errands`: when a character sets out to do something on their own that takes a few steps or minutes ("I'll
+  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character`, `goal`, and
+  `steps`, each with `text` (what it looks like: "gets two beers from the fridge"), `move_to` (a place as above,
+  or ""), `use` (one of the OBJECT USES, or ""), `minutes` there, and `say` (or ""). The simulator carries it out
+  after the clip, so don't also write those steps as beats. Usually [].
+- `drops_errand`: ids of characters who stop what they were doing on their own (the block says if they're in the
+  middle of something) because something more important came up. Usually [].
 - Movement is real only through `move_to`. Whenever a beat or end has someone change place (walks over, steps
   into the hallway, sits down on the couch, leaves the room), set `move_to` to where they end up. To stand in a
   doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.

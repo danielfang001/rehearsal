@@ -437,7 +437,9 @@ function openFix(w: World, i: number, btn: HTMLElement) {
     const did = l.kind === "speech" ? `said "${l.text}"` : `did this: ${c.name} ${l.text}`;
     const text = `In a rehearsal, ${c.name} ${did}. The real ${c.name} wouldn't. The user says they would instead: ${ta.value.trim()}. `
       + "Update the file (sayings, voice, when_upset, unsaid, habits, about) so they act like that next time. "
-      + "If the user gives their words, add them to sayings as they are.";
+      + "If the user gives their words, add them to sayings as they are."
+      + (l.errand ? ` This was part of something ${c.name} did on their own (${l.errand}): if they wouldn't do that `
+        + "at all, or would do it differently, change their habits to say what they'd do." : "");
     const reply = box.querySelector(".reply")!;
     reply.textContent = "Teaching…";
     try {

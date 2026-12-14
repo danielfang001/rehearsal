@@ -49,6 +49,7 @@ export interface LogLine {
   witnesses: Record<string, string>; // character id -> clear | partial | saw
   clip: string;
   walk?: [number, number][]; // the route the speaker walked just before this line
+  errand?: string; // the goal of the errand this line was a step of
 }
 
 export interface Moment { at: number; text: string }
