@@ -674,6 +674,7 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
+    clear: list[Literal["role", "private", "activity", "traits"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -693,6 +694,8 @@ def change_person(d: Draft, a: PersonChange) -> str:
             c[k] = getattr(a, k)
     if a.traits:
         c["traits"] = a.traits
+    for k in a.clear:
+        c[k] = [] if k == "traits" else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:

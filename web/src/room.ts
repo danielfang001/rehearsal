@@ -426,20 +426,26 @@ export class RoomScene extends Phaser.Scene {
     this.drawPicked();
   }
 
-  private drawPicked() {
+  /** Things the builder chat is about besides the pick ("f:sofa", "p:sam", "r:kitchen"): outlined thinner. */
+  marked: string[] = [];
+
+  drawPicked() {
     const g = this.pickedBox;
     if (!g) return;
     g.clear();
-    if (!this.editing || !this.world || !this.picked) return;
-    const [kind, a] = this.picked.split(":");
-    let r: { x: number; y: number; w: number; h: number } | undefined;
-    if (kind === "f") r = this.world.room.furniture.find((f) => f.id === a);
-    else if (kind === "r") r = this.editRooms.find((x) => x.name === this.picked.slice(2));
-    else {
-      const c = this.world.characters.find((c) => c.id === a);
-      if (c) r = { x: c.pos[0], y: c.pos[1], w: 1, h: 1 };
+    if (!this.editing || !this.world) return;
+    const box = (key: string) => {
+      const [kind, a] = key.split(":");
+      if (kind === "f") return this.world!.room.furniture.find((f) => f.id === a);
+      if (kind === "r") return this.editRooms.find((x) => x.name === key.slice(2));
+      const c = this.world!.characters.find((c) => c.id === a);
+      return c ? { x: c.pos[0], y: c.pos[1], w: 1, h: 1 } : undefined;
+    };
+    for (const key of [...this.marked.filter((k) => k !== this.picked), this.picked]) {
+      const r = key ? box(key) : undefined;
+      const width = key === this.picked ? 3 : 2;
+      if (r) g.lineStyle(width, 0xd9b04f, key === this.picked ? 1 : 0.75).strokeRoundedRect(r.x * TILE - 2, r.y * TILE - 2, r.w * TILE + 4, r.h * TILE + 4, 8);
     }
-    if (r) g.lineStyle(3, 0xd9b04f, 1).strokeRoundedRect(r.x * TILE - 2, r.y * TILE - 2, r.w * TILE + 4, r.h * TILE + 4, 8);
   }
 
   private inLot([x, y]: Tile) {

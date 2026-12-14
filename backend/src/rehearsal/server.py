@@ -449,6 +449,24 @@ def build_object_picture(name: str):
     return {"png": base64.b64encode(object_png(kind)).decode()}
 
 
+class ToLibraryIn(BaseModel):
+    id: str
+
+
+@app.post("/api/build/to_library")
+def build_to_library(body: ToLibraryIn):
+    """Put a person of the draft in the character library now (Save and play would), so their library fields can
+    be edited from the builder. Returns the library id; nothing changes if they're already there."""
+    b = get_builder()
+    c = next((c for c in b.draft.data.get("characters", []) if c["id"] == body.id), None)
+    if c is None or c.get("is_player"):
+        raise HTTPException(404, "no such person (you aren't in the library)")
+    if not (c.get("profile") and library.get(c["profile"])):
+        pid = library.save(library.from_person(c, library.free_id(c["id"]))).id
+        b.draft.run("change_person", {"id": c["id"], "profile": pid}, who="you")
+    return {"profile": c["profile"]}
+
+
 @app.post("/api/build/save")
 def build_save():
     """Save the draft to scenarios/mine/ and start playing it."""

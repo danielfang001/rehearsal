@@ -48,6 +48,13 @@ export class CharactersTab {
     this.render();
   }
 
+  /** Show only one character's form (the builder's "More…"): no list, the same fields and saving. */
+  async openOne(id: string) {
+    [this.list, this.fields] = await Promise.all([call<CharacterFile[]>(""), call<Field[]>("/fields")]);
+    this.picked = id;
+    this.renderDetail();
+  }
+
   private get cur() { return this.list.find((c) => c.id === this.picked); }
 
   private render() {

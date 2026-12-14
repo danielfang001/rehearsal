@@ -385,6 +385,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   less far: someone 3 tiles away is only half heard.
 - Your own entries: the builder's make_object and make_tile save to `backend/catalog/mine/`, loaded after
   base.json. A scenario keeps a copy of the ones it uses.
+- In the builder, a click on the map picks one thing and shift-click adds more; the next chat message starts
+  with what's picked (ids and places), so "move these closer" is clear. A person's card edits their fields
+  in this scenario; "More" puts them in the character library (if they aren't yet) and opens that form.
 - The builder's map picture (see_map, `picture.png`) draws every object from its look in its current state, at
   24 pixels a tile, the same drawing as see_object and the drawing check. An edited built-in scenario is saved as
   `<name>_mine`, next to the original.

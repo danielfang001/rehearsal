@@ -139,6 +139,7 @@ export const api = {
   build: {
     state: () => call<BuildState>("build"),
     menu: (id: string) => call<string[]>(`build/menu?id=${encodeURIComponent(id)}`),
+    toLibrary: (id: string) => call<{ profile: string }>("build/to_library", { id }),
     start: (scenario = "") => call<BuildState>("build/new", { scenario }),
     say: (text: string) => call<BuildState>("build/say", { text }),
     answer: (text: string) => call<BuildState>("build/answer", { text }),
@@ -154,7 +155,7 @@ export interface BuildStep { n: number; who: string; tool: string; args: Record<
 
 export interface DraftPerson {
   id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
-  activity?: string; start?: string; color: string;
+  activity?: string; start?: string; color: string; base_mood?: number;
 }
 
 export interface BuildState {

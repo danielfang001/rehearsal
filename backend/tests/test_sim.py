@@ -1202,3 +1202,21 @@ def test_the_builder_shows_an_objects_menu(monkeypatch):
     labels = TestClient(server.app).get(f"/api/build/menu?id={tv.id}").json()
     assert "Turn the TV on" in labels, labels
     assert TestClient(server.app).get("/api/build/menu?id=nothing").json() == []
+
+
+def test_the_builder_can_put_a_person_in_the_library_early(monkeypatch):
+    """POST /api/build/to_library: a draft person gets a library file now, linked by `profile`; asking again
+    changes nothing."""
+    from fastapi.testclient import TestClient
+    from rehearsal import library
+    from rehearsal.draft import Draft
+    b = server.get_builder()
+    monkeypatch.setattr(b, "draft", Draft())
+    b.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in b.draft.data["characters"]:
+        c.pop("profile", None)
+    c = TestClient(server.app)
+    pid = c.post("/api/build/to_library", json={"id": "sam"}).json()["profile"]
+    assert library.get(pid) and next(x for x in b.draft.data["characters"] if x["id"] == "sam")["profile"] == pid
+    assert c.post("/api/build/to_library", json={"id": "sam"}).json()["profile"] == pid
+    assert c.post("/api/build/to_library", json={"id": "you"}).status_code == 404
