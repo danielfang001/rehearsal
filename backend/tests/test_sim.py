@@ -857,3 +857,21 @@ def test_builder_reports_gaps_and_only_general_fixes():
     assert ok
     lines = [json.loads(x) for x in (draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()]
     assert len(lines) == 2 and lines[0]["other_uses"] == ["vacuuming a room", "raking leaves"] and lines[1]["fix"] == ""
+
+
+def test_catalog_drives_walking_sight_and_names():
+    """Object kinds are data (backend/catalog/base.json): walking, sight, seats and other names come from it, and
+    a look with a bad formula or no colour is refused."""
+    import pytest
+    from rehearsal import catalog
+    from rehearsal.catalog import Kind
+    assert len(catalog.KINDS) == 17 and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
+    assert "sofa" in catalog.BLOCKING and "sofa" in catalog.SEATS and "chair" not in catalog.BLOCKING
+    assert "window" in catalog.SEE_THROUGH and "shelf" not in catalog.SEE_THROUGH
+    Kind.model_validate({"look": [{"rect": [0, 0, "w-4", "floor(h/2)"], "fill": "#ffffff"}]})
+    for bad in [{"rect": [0, 0, "w-4", "__import__('os')"], "fill": "#fff"},  # not a formula
+                {"rect": [0, 0, "w", "h"]},  # no colour
+                {"circle": [1, 2], "fill": "#fff"},  # wrong count
+                {"rect": [0, 0, "w", "h"], "circle": [1, 2, 3], "fill": "#fff"}]:  # two shapes
+        with pytest.raises(ValueError):
+            Kind.model_validate({"look": [bad]})

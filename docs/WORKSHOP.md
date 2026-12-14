@@ -1,6 +1,6 @@
 # The workshop: objects and tiles as data
 
-Status: design, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+Status: step 1 built (the catalog, and drawing from it). Steps 2 to 6 are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -53,6 +53,28 @@ New:
 | `tile` | change tiles: the one under you, the ones you cover, or an area | long grass -> cut grass |
 | `add` / `remove` | put an object on the map or take one away | plant a tree; finish a drink |
 | `noise` | the use makes noise for its duration: people nearby hear it, and it covers quiet talk | the mower is loud |
+
+### States that change behaviour, and objects in walls
+
+A state can change how the object behaves, not only how it looks: each state may set `solid`, `see_through` and
+`blocks_sound`. And `in_wall: true` means the object takes the place of wall tiles; all of its tiles count, not
+only its corner. With these, a door is an ordinary entry:
+
+```json
+"double door": {
+  "size": [2, 1], "in_wall": true, "states": ["closed", "open"],
+  "state_rules": {
+    "open":   { "solid": false, "blocks_sound": false },
+    "closed": { "solid": true,  "blocks_sound": true }
+  },
+  "uses": [{ "label": "Open", "if_state": "closed", "effects": [{ "state": "open" }] }]
+}
+```
+
+Other uses of the same two ideas: a garage door (4 tiles), a garden gate, a sliding glass door (see-through when
+closed), a curtain (closed: blocks sight, not sound), a window you can open (lets sound through). Today about 15
+places treat a door as one tile at its corner; step 3 turns them into "every tile of the object, by its current
+state", and today's door becomes the first entry of this kind.
 
 Effects can carry a condition: `"if": "holding a coffee"`, `"if_state": "closed"`, `"if_tile": "long grass"`.
 A use whose condition isn't met doesn't show in the menu.
@@ -187,13 +209,18 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
 
 ## Build order
 
-1. **Catalog and drawing.** Load `base.json`; draw objects and tiles from it; walking and sight read it. Turn
-   the 17 existing kinds into entries. Nothing should look or play differently: the playthrough and the
-   screenshots must match.
+1. **Catalog and drawing.** (Done.) `backend/catalog/base.json` holds the 17 kinds; `catalog.py` loads and checks
+   it, and walking, sight, seats, other names, default sizes, the builder's text map and picture read it. The
+   browser gets it from `GET /api/catalog` and draws every object from its shapes (`web/src/catalog.ts`); the
+   builder palette comes from it too. Compared pixel by pixel with the old drawing on all four built-in maps, the
+   only change is a few edge pixels of the plants' circles. Doors are still drawn by code (they open and close),
+   and tiles aren't in the catalog yet (step 4). Looks use formulas (`"w-4"`) and conditions (`label`, `wide`) so
+   the old drawings could be copied exactly; simple new objects don't need them.
 2. **Uses with today's blocks.** Menu from uses; `PlanStep` and `Beat` can name a use; `go`, `sit`, `wait`,
    `door` run from data. Remove the hand-written menu code.
 3. **State and holding.** `hold`, `drop`, `give`, `state`, `add`, `remove`; the prompt shows states and what
-   people hold.
+   people hold. States that change behaviour and `in_wall`, with doors moved into the catalog (and a double door
+   as the test).
 4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)

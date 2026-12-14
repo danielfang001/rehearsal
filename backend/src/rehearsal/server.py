@@ -441,6 +441,13 @@ def build_save():
 
 # ---------------------------------------------------------------- the character library (see library.py)
 
+@app.get("/api/catalog")
+def get_catalog():
+    """Every kind of object: how it looks, and the builder's palette (backend/catalog/base.json)."""
+    from rehearsal import catalog
+    return catalog.for_browser()
+
+
 @app.get("/api/characters")
 def characters_list():
     """Every saved character, and which scenarios use each one."""

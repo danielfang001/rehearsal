@@ -4,19 +4,19 @@ exact, but a picture shows shape and balance at a glance). Plain zlib, no image 
 import struct
 import zlib
 
+from rehearsal.catalog import KINDS
 from rehearsal.state import World
 
 PX = 12  # pixels per tile
 GRASS, WALL, DOOR = (107, 127, 69), (74, 69, 61), (107, 74, 46)
-FURN = {"desk": (138, 90, 59), "chair": (91, 70, 54), "sofa": (142, 106, 168), "bed": (106, 140, 192),
-        "counter": (143, 150, 158), "shelf": (122, 82, 54), "tv": (48, 52, 60), "board": (242, 242, 242),
-        "plant": (79, 154, 74), "tree": (63, 138, 60), "table": (122, 82, 50), "window": (169, 214, 245),
-        "glass": (169, 214, 245), "car": (192, 80, 77), "bench": (138, 106, 74), "bin": (107, 112, 120)}
 
 
 def _hex(c: str, default=(192, 169, 131)) -> tuple[int, int, int]:
     c = c.lstrip("#")
     return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) if len(c) == 6 else default
+
+
+FURN = {k: _hex(v.color) for k, v in KINDS.items()}  # one colour per kind, from the catalog
 
 
 def png(w: World) -> bytes:

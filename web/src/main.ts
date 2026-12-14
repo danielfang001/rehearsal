@@ -1,3 +1,4 @@
+import { loadCatalog } from "./catalog";
 import * as music from "./music";
 import { CharactersTab } from "./characters";
 import { openRemember } from "./remember";
@@ -52,6 +53,7 @@ function select(id: string, focus: boolean) {
 }
 
 async function boot() {
+  await loadCatalog();
   state = await api.state();
   // Draw at the screen's real pixel density, then shrink with CSS, so it's sharp on Retina.
   const game = new Phaser.Game({

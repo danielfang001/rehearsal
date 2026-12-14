@@ -35,14 +35,8 @@ from rehearsal.state import Area, Furniture, Rect, Room
 Tile = tuple[int, int]
 Side = Literal["north", "south", "east", "west"]
 
-# kinds people can't walk through (keep in step with world_map.BLOCKING; seats are handled there)
-BLOCKING = {"desk", "counter", "board", "plant", "glass", "wall", "window", "tree", "bench", "bin", "car", "bed",
-            "sofa", "tv", "shelf"}
-KIND_ALIASES = {"table": "desk", "couch": "sofa", "bookshelf": "shelf", "bookcase": "shelf", "whiteboard": "board",
-                "fridge": "counter", "stove": "counter", "sink": "counter", "cabinet": "shelf", "armchair": "chair",
-                "stool": "chair", "television": "tv", "potted plant": "plant", "trash": "bin", "bin": "bin"}
-DEFAULT_SIZE = {"desk": (2, 1), "counter": (4, 1), "sofa": (3, 1), "bed": (2, 3), "pet bed": (1, 1), "shelf": (2, 1), "tv": (3, 1),
-                "board": (3, 1), "bench": (3, 1), "car": (4, 2), "glass": (3, 1), "window": (3, 1)}
+# kinds, their other names and default sizes come from the catalog (backend/catalog/base.json)
+from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS  # noqa: E402
 FLOORS = {"wood": "#c9a27a", "carpet": "#9aa3b5", "tile": "#e4e6ea", "concrete": "#b8b8b8", "stone": "#b5b0a4",
           "grass": "#7aa65a", "asphalt": "#4a4d55", "sidewalk": "#c8c2b4", "linoleum": "#d9d2bd",
           "dark wood": "#8a6446", "marble": "#ece9e2", "rug": "#b88a7a"}
@@ -505,7 +499,7 @@ def start_tile(room: Room, where: str, taken: set[Tile]) -> Tile | None:
     """Where a character starts: a landmark, a furniture id (a seat is sat on), a room name, or "tile:x,y"."""
     walls = blocked_tiles(room)
     target: Tile | None = None
-    seats = ("chair", "bench", "sofa")
+    seats = SEATS
     # a furniture id, or the landmark named on a piece of furniture ("back_sofa" is often both)
     f = next((f for f in room.furniture if f.id == where), None) \
         or next((f for f in room.furniture if f.landmark and f.landmark == where), None)
@@ -553,8 +547,7 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
                 grid[y][x] = "." if room.indoors((x, y)) else ":"
     for t in blocked_tiles(room):
         grid[t[1]][t[0]] = "#"
-    letters = {"desk": "d", "chair": "c", "counter": "k", "sofa": "s", "bed": "b", "pet bed": "o", "shelf": "h", "tv": "t", "plant": "p",
-               "tree": "T", "bench": "n", "car": "C", "board": "w", "glass": "g", "window": "g", "bin": "o"}
+    letters = LETTERS
     for f in room.furniture:
         if f.kind in ("wall",):
             continue

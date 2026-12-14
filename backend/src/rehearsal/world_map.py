@@ -11,9 +11,9 @@ from math import hypot
 
 from rehearsal.state import Room, World
 
-BLOCKING = {"desk", "counter", "board", "plant", "glass", "wall", "window", "tree", "bench", "bin", "car", "bed", "sofa", "tv", "shelf"}
+from rehearsal.catalog import BLOCKING, SEATS, SEE_THROUGH  # noqa: E402 (from the catalog: backend/catalog/base.json)
 
-SEATS = {"chair", "bench", "sofa"}  # you can't walk through a bench or sofa, but you can end a walk on it and sit
+# SEATS: you can't walk through a bench or sofa, but you can end a walk on it and sit
 
 Tile = tuple[int, int]
 
@@ -203,7 +203,6 @@ def hearing(w: World, speaker: Tile, listener: Tile) -> str:
 # ---------------------------------------------------------------- vision
 
 SIGHT = 14  # tiles
-SEE_THROUGH = {"glass", "window", "desk", "chair", "counter", "plant", "bench", "bin", "car", "board"}
 
 
 def _opaque(room: Room) -> set[Tile]:

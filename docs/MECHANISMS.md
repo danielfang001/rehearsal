@@ -362,6 +362,12 @@ you watch the map.
   what they should remember next time.
 - Offline mode proposes the last thing the player said that each person heard clearly.
 
+### Object kinds (the catalog)
+
+`backend/catalog/base.json`, `catalog.py`, `web/src/catalog.ts`. Every kind of object is an entry: its look
+(shapes), default size, other names, whether it blocks walking or sight, and whether you can sit on it. The rest of
+the game reads these from the catalog instead of keeping its own lists. Plan for the rest: docs/WORKSHOP.md.
+
 ## 14. Faces
 
 `looks.py`, `web/src/face.ts`.

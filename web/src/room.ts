@@ -4,6 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
+import { drawObject } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -516,98 +517,8 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private drawFurniture(f: Furniture) {
-    const g = this.add.graphics();
-    const x = f.x * TILE, y = f.y * TILE, w = f.w * TILE, h = f.h * TILE;
-    switch (f.kind) {
-      case "desk":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 6, y + 8, w - 4, h - 4, 2);
-        g.fillStyle(0x8a5a3b).fillRoundedRect(x + 2, y + 2, w - 4, h - 4, 2);
-        g.lineStyle(2, 0x6b4129).strokeRoundedRect(x + 2, y + 2, w - 4, h - 4, 2);
-        if (/desk$/.test(f.label) && f.label !== "an empty desk") { // someone's desk: monitor and mug
-          g.fillStyle(0x30343c).fillRect(x + w / 2 - 16, y + 8, 32, h - 18); // monitor
-          g.fillStyle(0xffffff).fillCircle(x + w - 14, y + h - 14, 5); // mug
-        }
-        break;
-      case "chair":
-        g.fillStyle(0x5b4636).fillRoundedRect(x + 10, y + 10, TILE - 20, TILE - 20, 2);
-        break;
-      case "counter":
-        g.fillStyle(0x8f969e).fillRect(x, y + 4, w, h - 8);
-        g.lineStyle(2, 0x6f767e).strokeRect(x, y + 4, w, h - 8);
-        if (f.label === "Coffee") g.fillStyle(0x2e2e2e).fillRect(x + 16, y + 10, 22, 24);
-        if (f.label === "Fridge") g.fillStyle(0xf4f6f8).fillRect(x + 6, y + 6, w - 12, h - 12);
-        break;
-      case "board":
-        g.fillStyle(0xffffff).fillRect(x + 12, y, w - 24, h);
-        g.lineStyle(3, 0x9aa1a8).strokeRect(x + 12, y, w - 24, h);
-        g.lineStyle(2, 0x3366cc, 0.6).lineBetween(x + 16, y + 30, x + w - 16, y + 60);
-        g.lineStyle(2, 0xcc3333, 0.6).lineBetween(x + 16, y + 90, x + w - 16, y + 100);
-        break;
-      case "window":
-        g.fillStyle(0xa9d6f5).fillRect(x, y + 14, w, h - 28);
-        g.lineStyle(2, 0xffffff, 0.7).lineBetween(x + 10, y + 20, x + 50, y + 20);
-        break;
-      case "glass":
-        g.fillStyle(0x9cc9e8, 0.45).fillRect(x, y, w, h);
-        g.lineStyle(2, 0xdff1ff, 0.8);
-        if (f.w >= f.h) g.lineBetween(x, y + h / 2, x + w, y + h / 2);
-        else g.lineBetween(x + w / 2, y, x + w / 2, y + h);
-        break;
-      case "wall":
-        g.fillStyle(WALL).fillRect(x, y, w, h);
-        break;
-      case "pet bed": // a round cushion with a raised rim
-        g.fillStyle(0x000000, 0.18).fillEllipse(x + w / 2 + 2, y + h / 2 + 4, w - 8, h - 10);
-        g.fillStyle(0x8a5a4a).fillEllipse(x + w / 2, y + h / 2, w - 8, h - 12);
-        g.fillStyle(0xc9a88a).fillEllipse(x + w / 2, y + h / 2 + 2, w - 20, h - 24);
-        break;
-      case "bed":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 6, y + 8, w - 6, h - 6, 2);
-        g.fillStyle(0xe8e4dc).fillRoundedRect(x + 3, y + 3, w - 6, h - 6, 2);
-        g.fillStyle(0x6c8ebf).fillRoundedRect(x + 3, y + h * 0.35, w - 6, h * 0.65 - 3, 2);
-        g.fillStyle(0xffffff).fillRoundedRect(x + 8, y + 8, w - 16, h * 0.22, 2);
-        break;
-      case "sofa":
-        g.fillStyle(0x000000, 0.18).fillRoundedRect(x + 4, y + 10, w - 4, h - 8, 2);
-        g.fillStyle(0x7a5c8f).fillRoundedRect(x + 2, y + 6, w - 4, h - 10, 2);
-        g.fillStyle(0x8f6fa6).fillRoundedRect(x + 8, y + 16, w - 16, h - 24, 2);
-        break;
-      case "tv":
-        g.fillStyle(0x1b1d22).fillRect(x + 4, y + 6, w - 8, 12);
-        g.fillStyle(0x3a5a7a).fillRect(x + 8, y + 8, w - 16, 7);
-        break;
-      case "shelf":
-        g.fillStyle(0x6b4a2e).fillRect(x + 2, y + 2, w - 4, h - 4);
-        for (let i = 0; i < (w * h) / (TILE * TILE) * 4; i++)
-          g.fillStyle([0xa8503d, 0x5a7a9a, 0xc9a34a, 0x6a8a4a][i % 4]).fillRect(x + 6 + (i * 9) % (w - 14), y + 6 + Math.floor((i * 9) / (w - 14)) * 14, 6, 10);
-        break;
-      case "tree":
-        g.fillStyle(0x000000, 0.18).fillEllipse(x + 28, y + 40, 44, 14);
-        g.fillStyle(0x3d7a3a).fillCircle(x + 24, y + 22, 21);
-        g.fillStyle(0x4f9148).fillCircle(x + 18, y + 16, 11);
-        break;
-      case "bench":
-        g.fillStyle(0x000000, 0.18).fillRect(x + 4, y + 18, w - 4, 20);
-        g.fillStyle(0x7a5232).fillRect(x + 2, y + 12, w - 4, 22);
-        g.lineStyle(2, 0x5a3a22);
-        for (let i = 1; i < 3; i++) g.lineBetween(x + 2, y + 12 + i * 7, x + w - 2, y + 12 + i * 7);
-        break;
-      case "bin":
-        g.fillStyle(0x55595f).fillCircle(x + 24, y + 26, 12);
-        g.fillStyle(0x2f3236).fillCircle(x + 24, y + 26, 7);
-        break;
-      case "car":
-        g.fillStyle(0x000000, 0.2).fillRoundedRect(x + 6, y + 10, w - 8, h - 10, 2);
-        g.fillStyle(0xb8423b).fillRoundedRect(x + 2, y + 6, w - 8, h - 12, 2);
-        g.fillStyle(0x9cc9e8).fillRect(x + w * 0.55, y + 10, 18, h - 20);
-        g.fillStyle(0x9cc9e8).fillRect(x + w * 0.22, y + 10, 14, h - 20);
-        break;
-      case "plant":
-        g.fillStyle(0x8b5a2b).fillRect(x + 14, y + 28, 20, 16);
-        g.fillStyle(0x3f8f4a).fillCircle(x + 24, y + 22, 14);
-        g.fillStyle(0x55a95f).fillCircle(x + 18, y + 18, 8);
-        break;
-    }
+    // how each kind looks is data: backend/catalog/base.json
+    drawObject(this.add.graphics(), f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
   }
 
   // ---------------------------------------------------------------- characters

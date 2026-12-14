@@ -189,7 +189,7 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
     elif thing.kind == "tv":
         items += [MenuItem(label="Turn the TV on", plan=_plan("turn the TV on", here, 0.2)),
                   MenuItem(label="Turn the TV off", plan=_plan("turn the TV off", here, 0.2))]
-    elif thing.kind in ("chair", "bench", "sofa"):
+    elif thing.kind in SEATS:
         items += [MenuItem(label=f"Sit on {the}", plan=_plan(f"sit down on {the}", f"at:{thing.id}", 0.2))]
     elif thing.kind == "bin":
         items += [MenuItem(label="Have a smoke", plan=_plan("light a cigarette by the ashtray and smoke it", here, 5))]
