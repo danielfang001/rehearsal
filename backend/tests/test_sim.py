@@ -856,7 +856,13 @@ def test_builder_reports_gaps_and_only_general_fixes():
     _, ok = d.run("report_gap", base)  # no fix is fine
     assert ok
     lines = [json.loads(x) for x in (draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()]
-    assert len(lines) == 2 and lines[0]["other_uses"] == ["vacuuming a room", "raking leaves"] and lines[1]["fix"] == ""
+    reported = [x for x in lines if x["kind"] == "reported"]
+    assert len(reported) == 2 and reported[0]["other_uses"] == ["vacuuming a room", "raking leaves"] and reported[1]["fix"] == ""
+    # every failed tool call of the builder's is logged too (here: the refused one-off fix); yours by hand aren't
+    errors = [x for x in lines if x["kind"] == "tool error"]
+    assert len(errors) == 1 and errors[0]["tool"] == "report_gap" and "two other" in errors[0]["error"]
+    d.run("make_tile", {"name": "grass", "entry": {"color": "#00ff00"}}, who="you")
+    assert len((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()) == len(lines)
 
 
 def test_catalog_drives_walking_sight_and_names():
@@ -1077,7 +1083,8 @@ def test_the_workshop_makes_new_objects_and_floors():
     from rehearsal.picture import object_png
     d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
     # mistakes come back as plain messages, and nothing is saved
-    assert "built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    assert d.run("show_entry", {"name": "toaster"})[0].endswith("yours: none yet")
     bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
     msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))

@@ -66,6 +66,8 @@ class Draft:
         except (ValueError, KeyError, TypeError, ValidationError, LayoutError) as e:
             self.data = before
             result, ok = f"couldn't do that: {_plain(e)}", False
+            if who == "agent":  # the builder hit a wall: log it, whether or not it reports a gap itself
+                log_gap(self, {"kind": "tool error", "tool": tool, "args": json.dumps(args)[:2000], "error": _plain(e)})
         changed = ok and self.data != before
         if changed:
             self.undo_stack.append(before)
@@ -786,6 +788,15 @@ def tool_list() -> list[dict]:
 GAPS_DIR = Path(os.environ.get("REHEARSAL_WORKSHOP") or Path(__file__).resolve().parents[2] / "workshop")
 
 
+def log_gap(d: Draft, entry: dict) -> None:
+    """Append one line to the gap log: a gap the builder reported, or a tool call of its that failed."""
+    entry = {"at": datetime.now().isoformat(timespec="seconds"),
+             "scenario": d.data.get("scenario_id") or d.data.get("title", ""), **entry}
+    GAPS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(GAPS_DIR / "gaps.jsonl", "a") as f:
+        f.write(json.dumps(entry) + "\n")
+
+
 class Gap(BaseModel):
     asked: str  # what the user wanted, in their words
     blocked_by: str  # what the game or a tool couldn't do, or what got in the way, concretely
@@ -804,11 +815,7 @@ def report_gap(d: Draft, a: Gap) -> str:
     if a.fix.strip() and len([u for u in a.other_uses if u.strip()]) < 2:
         raise ValueError("a fix needs at least two other cases it would help, besides this one; "
                          "if you can't name two, it's a one-off: report the gap with fix empty")
-    entry = {"at": datetime.now().isoformat(timespec="seconds"),
-             "scenario": d.data.get("scenario_id") or d.data.get("title", ""), **a.model_dump()}
-    GAPS_DIR.mkdir(parents=True, exist_ok=True)
-    with open(GAPS_DIR / "gaps.jsonl", "a") as f:
-        f.write(json.dumps(entry) + "\n")
+    log_gap(d, {"kind": "reported", **a.model_dump()})
     return "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can."
 
 
@@ -879,4 +886,4 @@ def show_entry(d: Draft, a: ShowEntry) -> str:
     if a.name.lower().strip() in catalog.TILES:
         return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
     raise ValueError(f"no object or floor called {a.name}; " + "yours: "
-                     + (", ".join(sorted(set(catalog.KINDS) | set(catalog.TILES) - catalog.BASE)) or "none yet"))
+                     + (", ".join(sorted((set(catalog.KINDS) | set(catalog.TILES)) - catalog.BASE)) or "none yet"))

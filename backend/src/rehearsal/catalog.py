@@ -378,7 +378,7 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
     if not name:
         raise ValueError("give it a name")
     if name in BASE:
-        raise ValueError(f"{name!r} is built in; pick another name (or use the built-in one)")
+        raise ValueError(f"the name {name} is built in; pick another name (or use the built-in one)")
     if tile is not None:
         return TileKind.model_validate(tile)
     k = Kind.model_validate(kind or {})

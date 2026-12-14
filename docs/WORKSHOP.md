@@ -193,7 +193,14 @@ tool, `report_gap`, and keeps going with what it can do. This applies to the who
 
 Each report is one JSON line appended to `backend/workshop/gaps.jsonl` (git-ignored: it quotes your requests):
 the time, the scenario, what you asked for, what blocked it, what the builder did instead, and how much it
-mattered ("blocked" or "worked around"). The builder also tells you in its reply.
+mattered ("blocked" or "worked around"), marked `"kind": "reported"`. The builder also tells you in its reply.
+Its rule is to report every problem it would mention to you, including ones it worked around, before it
+writes the reply.
+
+The log also gets a line for every builder tool call that fails (`"kind": "tool error"`: the tool, its
+arguments and the error), without the builder deciding anything. Your own edits by hand aren't logged. A
+model can skip a rule; these lines catch what it hits anyway. Many are slips it fixes on the next try (a
+circle with 4 numbers); the same error again and again means a tool or its description needs fixing.
 
 A report can include a proposed fix, and the fix must be **general**: a building block or tool change that
 would serve many requests, not a patch for this one. It has to come with at least two other examples where the
@@ -262,8 +269,10 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    four steps worked in play. What it found, now fixed: short colours like `#222` were read differently by the
    browser and Python (they're spelled out now, and a drawing check guards it, docs/PLAYTHROUGH.md); "Push" and
    "Let go" showed at once (new use condition `if_carried`); the builder couldn't read an entry it made
-   (`show_entry`); new kinds showed as "?" on the text map (each kind gets a free letter). Not fixed: the
-   builder described problems in its reply instead of calling `report_gap`.
+   (`show_entry`); new kinds showed as "?" on the text map (each kind gets a free letter). Then: the
+   builder described problems in its reply instead of calling `report_gap`. Fixed after: the report_gap rule
+   now covers anything it worked around, and failed tool calls are logged by themselves. Rerun, the same two
+   requests logged 2 tool errors and 1 report (a cart can't fill by how much grass was cut).
 
 ## Open questions
 
