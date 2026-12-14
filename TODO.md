@@ -37,6 +37,8 @@ The order of items says nothing about priority.
 
 - Speed: game feels slow, the latency is high, this is big friction in a game (e.g. loading screen games)
 
+- Tutorial: in game on screen tutorial, a manual that can always open like rimworld. Tutorial for both editor and game. PLAYING guide rendered in the page gamelike in menu and esc popup.
+
 ## From Claude
 
 - Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on
