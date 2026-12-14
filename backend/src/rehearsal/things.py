@@ -211,3 +211,20 @@ def migrate(w: World) -> None:
             words, c.holding = list(c.holding), []
             for what in words[:HANDS]:
                 make(w, c, what)
+
+
+_gap_lock = __import__("threading").Lock()  # scenes run in parallel
+
+
+def log_gap(w: World, entry: dict) -> None:
+    """One line in the gap log (backend/gaps/gaps.jsonl), for problems the game finds by itself."""
+    import json
+    from datetime import datetime
+    from rehearsal.draft import GAPS_DIR
+    entry = {"at": datetime.now().isoformat(timespec="seconds"), "scenario": w.scenario_id, **entry}
+    try:
+        GAPS_DIR.mkdir(parents=True, exist_ok=True)
+        with _gap_lock, open(GAPS_DIR / "gaps.jsonl", "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError:
+        pass

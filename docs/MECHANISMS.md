@@ -527,6 +527,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   it also decides which side of the doorway you end up on.
 - **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
   that go inside must exist first), and `look` lists what's in each container.
+- **The thing check** (`scenes.check_things`): after a scene is written line by line, one more call compares
+  what the lines say with what they record ("finishes his apple" but no Eat use and no condition "gone"). The
+  missing use or condition is added before the scene happens, and each catch goes in the gap log (kind
+  "mismatch"). It only runs when someone in the scene holds something or a line uses an object.
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps

@@ -1627,3 +1627,30 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     desk = next(f for f in d.room().furniture if f.kind == "desk")
     assert d.run("place_furniture", {"kind": "chocolate box", "tile": [desk.x, desk.y], "id": "choc"})[1]
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
+
+
+def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
+    """A line that says Sam finished his apple but records nothing gets the missing condition from the check,
+    and the gap log says so. Scenes where nobody holds anything and nothing is used aren't checked."""
+    from rehearsal import draft, llm, scenes, things
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="finishes his apple", move_to="", door="", causes=[])])
+    calls = []
+
+    def fake(backend, system, prompt, model):
+        calls.append(prompt)
+        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", conditions=[ThingCondition(thing=apple.id, condition="gone")],
+                                                         why="says he finished it; nothing recorded it")])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
+    hold(w, sam, "an apple")
+    apple = things.held(w, sam)[0]
+    fixed = scenes.check_things("cli", w, ["you", "sam"], out)
+    assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
+    clip = make_clip(w, ["you", "sam"], out, 0, 0)
+    apply_clip(w, clip)
+    assert sam.holding == []
+    gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
+    assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]

@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, World
+from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of
 
 
@@ -299,17 +299,72 @@ def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
     return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
 
 
+THINGS_SYSTEM = """You check one scene of a life simulation against what it changed. The game only knows an object
+changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
+words}; "gone" when it's finished). Find lines whose words say something happened to an object that the line
+doesn't record: "finishes the apple" with no Eat use and no condition "gone"; "takes a bite" with no condition;
+"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use.
+For each, give `beat` (its number), the `use` that records it (exactly as listed, or ""), and the `conditions`
+to add ([] if none). Only clear cases; talking about a thing isn't doing something to it. Usually []."""
+
+
+class ThingFix(BaseModel):
+    beat: int
+    use: str
+    conditions: list[ThingCondition]
+    why: str  # "says she finished the apple; nothing recorded it"
+
+
+class ThingFixes(BaseModel):
+    fixes: list[ThingFix]
+
+
+def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
+    """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
+    where the fix names a real use or object, and logs each to the gap log. Only when someone there holds
+    something or a line uses an object, so most scenes cost nothing."""
+    from rehearsal import things
+    held = [t for t in w.things if t.held_by in members]
+    if not out.beats or not (held or any(b.use for b in out.beats)):
+        return []
+    lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
+             + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
+             for i, b in enumerate(out.beats)]
+    prompt = ("IN HANDS: " + ("; ".join(f"{t.id} ({things.describe(t)}, held by {t.held_by})" for t in held) or "nothing")
+              + "\nOBJECT USES: " + uses.listing(w, w.room.furniture + held) + "\n\nTHE SCENE'S LINES:\n" + "\n".join(lines))
+    fixes = llm.ask_json(backend, THINGS_SYSTEM, prompt, ThingFixes).fixes
+    good = []
+    for f in fixes:
+        if not 0 <= f.beat < len(out.beats):
+            continue
+        b = out.beats[f.beat]
+        if f.use and not b.use and uses.find(w, f.use):
+            b.use = f.use
+        b.conditions += [c for c in f.conditions if things.find(w, c.thing)]
+        good.append(f)
+        things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"{b.character}: {b.action or b.says}",
+                           "blocked_by": f.why, "did_instead": f"added {f.use or ''} {[(c.thing, c.condition) for c in f.conditions]}"})
+    return good
+
+
 class LLMDirector:
     def __init__(self, backend: str):
         self.backend = backend
         self.name = {"cli": "claude-code", "api": "claude"}[backend]
         self.leak_check = False  # a setting: check scenes for leaks and rewrite once if any (one more call)
         self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
+        self.thing_check = True  # check written scenes for changes to objects the lines don't record (one more
+        # call, only when someone there holds something or a line uses an object)
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
         out = llm.ask_json(self.backend, system, prompt, SceneOut)
+        if self.thing_check and detail:
+            try:
+                check_things(self.backend, w, members, out)
+            except Exception as e:  # a check that fails mustn't stop the game
+                log_.warning("thing check failed: %s", e)
         if not (self.leak_check and out.beats):
             return out
         leaks = find_leaks(self.backend, w, out)
