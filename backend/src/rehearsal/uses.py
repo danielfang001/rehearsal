@@ -65,39 +65,71 @@ def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:
 
 @dataclass
 class Plan:
-    """A use as one action step, in today's building blocks."""
-    text: str  # no subject: "make yourself a coffee"
+    """One part of a use as one action step, in today's building blocks."""
+    text: str  # no subject: "make a coffee"
     move_to: str
     door: str  # "<door id>:open" or ""
     minutes: float
 
 
-def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = None, item: str = "") -> Plan:
-    """What doing this use means. `here`: where to stand for "go here" (default: at the object).
-    `person`: (id, name), for uses done for someone. `item`: what they hold, for {held}."""
-    name = person[1] if person else ""
-    move_to, door, minutes = "", "", 0.0
+def parts(u: Use) -> list[list]:
+    """A use's effects cut at each walk: "go to the counter, wait, go to Priya, give" is two parts, one step each."""
+    out: list[list] = [[]]
     for e in u.effects:
-        if e.go == "here":
-            move_to = here or f"at:{f.id}"
-        elif e.go == "seat":
-            move_to = f"at:{f.id}"
-        elif e.go == "person" and person:
-            move_to = f"near:{person[0]}"
-        if e.wait is not None:
-            minutes += e.wait
-        if e.door:
-            door = f"{f.id}:{e.door}"
-    text = u.say or u.label[:1].lower() + u.label[1:]
-    return Plan(text=fill(text, f, name, item).rstrip("…"), move_to=move_to, door=door, minutes=minutes or 0.05)
+        if e.go and any(x.go for x in out[-1]):
+            out.append([])
+        out[-1].append(e)
+    return out
 
 
-def ref(f: Furniture, u: Use, person: str = "") -> str:
-    return f"{f.id}:{u.label}" + (f"@{person}" if person else "")
+def plans(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = None, item: str = "") -> list[Plan]:
+    """What doing this use means, one Plan per part. `here`: where to stand for "go here" (default: at the
+    object). `person`: (id, name), for uses done for someone. `item`: what they hold, for {held}."""
+    name = person[1] if person else ""
+    out = []
+    ps = parts(u)
+    for n, part in enumerate(ps):
+        move_to, door, minutes = "", "", 0.0
+        for e in part:
+            if e.go == "here":
+                move_to = here or f"at:{f.id}"
+            elif e.go == "seat":
+                move_to = f"at:{f.id}"
+            elif e.go == "person" and person:
+                move_to = f"near:{person[0]}"
+            if e.wait is not None:
+                minutes += e.wait
+            if e.door:
+                door = f"{f.id}:{e.door}"
+        say = u.say[n] if isinstance(u.say, list) else u.say
+        text = say or u.label[:1].lower() + u.label[1:]
+        out.append(Plan(text=fill(text, f, name, item).rstrip("…"), move_to=move_to, door=door, minutes=minutes or 0.05))
+    return out
+
+
+def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = None, item: str = "") -> Plan:
+    """The whole use as one step: ends where the last part ends."""
+    ps = plans(f, u, here, person, item)
+    return Plan(text=fill(u.say if isinstance(u.say, str) and u.say else u.label[:1].lower() + u.label[1:],
+                          f, person[1] if person else "", item).rstrip("…"),
+                move_to=ps[-1].move_to, door=next((p.door for p in ps if p.door), ""), minutes=sum(p.minutes for p in ps))
+
+
+def ref(f: Furniture, u: Use, person: str = "", part: int | None = None) -> str:
+    """"tv12:Turn the TV on"; done for someone, "...@priya"; one part of a use with several walks, "...#2"."""
+    return f"{f.id}:{u.label}" + (f"@{person}" if person else "") + (f"#{part}" if part else "")
+
+
+def part_of(r: str) -> int | None:
+    """Which part a reference names (1, 2...), or None for the whole use."""
+    head, _, n = r.rpartition("#")
+    return int(n) if head and n.isdigit() else None
 
 
 def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
     """The object, use and person (or "") that a use reference names, if the use exists now."""
+    if part_of(r):
+        r = r.rpartition("#")[0]
     r, _, person = r.partition("@")
     fid, _, label = r.partition(":")
     f = next((x for x in w.room.furniture if x.id == fid), None)
@@ -110,12 +142,25 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
 
 
 def plan_of(w: World, r: str, who: Character | None = None) -> Plan | None:
+    """The plan of the part a reference names; for the whole use, its first part (the rest: see rest_of)."""
     found = find(w, r)
     if not found:
         return None
     f, u, pid = found
     p = next((c for c in w.characters if c.id == pid), None)
-    return plan(f, u, person=(p.id, p.name) if p else None, item=held(u, who))
+    ps = plans(f, u, person=(p.id, p.name) if p else None, item=held(u, who))
+    return ps[min(part_of(r) or 1, len(ps)) - 1]
+
+
+def later_parts(w: World, r: str) -> list[tuple[Plan, str]]:
+    """For a reference to a whole use with several walks: each later part's plan and its own reference."""
+    found = find(w, r)
+    if not found or part_of(r):
+        return []
+    f, u, pid = found
+    p = next((c for c in w.characters if c.id == pid), None)
+    ps = plans(f, u, person=(p.id, p.name) if p else None)
+    return [(ps[n], f"{r}#{n + 1}") for n in range(1, len(ps))]
 
 
 def run(w: World, who: Character, r: str) -> str:
@@ -128,15 +173,18 @@ def run(w: World, who: Character, r: str) -> str:
 
 def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = "") -> str:
     """Do a use's effects beyond walking and doors: states, holding, giving, adding and removing objects.
-    `found` is from find(), looked up before the walk and any door changed. Returns what changed, or ""."""
+    `found` is from find(), looked up before the walk and any door changed. A reference to one part ("#2")
+    does that part's effects; to a whole use with several walks, its first part. Returns what changed, or ""."""
     f, u, pid = found
+    ps = parts(u)
+    effects = ps[min(part_of(r) or 1, len(ps)) - 1]
     item = held(u, who)
     if u.if_holding and not item:
         log_.warning("%s can't %r: not holding %s", who.id, r, u.if_holding)
         return ""
     other = next((c for c in w.characters if c.id == pid and c.status == "present"), None)
     done = []
-    for e in u.effects:
+    for e in effects:
         if e.state:
             f.state = e.state
             done.append(f"{the(f)} is {e.state}")

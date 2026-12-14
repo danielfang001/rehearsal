@@ -234,8 +234,9 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    included. **Second half done:** the effects `state`, `hold`, `drop` (`"*"` = what you hold), `give`, `add`
    and `remove`; `if_holding` on a use, with `{held}` in its label; `Character.holding`, which people nearby
    see; uses done for someone are named `<object id>:<use>@<person id>`. The TV now has on and off states,
-   coffee ends up in someone's hands, and a bin takes what you throw away. Known gap: a use has one walk, so
-   "make a coffee for Priya" walks to Priya but not to the counter first.
+   coffee ends up in someone's hands, and a bin takes what you throw away. A use can have several walks: its effects are
+   cut at each `go`, and each part is one step (`<ref>#1`, `<ref>#2`), with `say` as a list, one line per part.
+   "Make a coffee for Priya" walks to the counter, then to Priya.
 4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)

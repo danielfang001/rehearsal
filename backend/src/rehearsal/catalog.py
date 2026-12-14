@@ -118,7 +118,7 @@ class Effect(BaseModel):
 class Use(BaseModel):
     """Something you can do with an object: an item in its right-click menu, and an action people can take."""
     label: str  # the menu text; {the} is the object ("the fridge"), {name} a person (with for_each_person)
-    say: str = ""  # the action as written down, no subject: "make a coffee and bring it to {name}"; "" = the label
+    say: str | list[str] = ""  # how a step reads ("make a coffee and bring it to {name}"); a list: one per walk
     for_each_person: bool = False  # one menu item per person here: "Make a coffee for Priya"
     when: When | None = None  # only for objects with this label or shape
     if_state: str = ""  # only when the object is in this state
@@ -130,10 +130,11 @@ class Use(BaseModel):
     def _does_something(self):
         if not self.effects and not self.prefill:
             raise ValueError(f"use {self.label!r}: needs effects or a prefill")
-        if sum(1 for e in self.effects if e.go) > 1:
-            raise ValueError(f"use {self.label!r}: one go at most (for now)")
         if any(e.go == "person" or e.give for e in self.effects) and not self.for_each_person:
             raise ValueError(f"use {self.label!r}: go person and give need for_each_person")
+        walks = max(1, sum(1 for e in self.effects if e.go))
+        if isinstance(self.say, list) and len(self.say) != walks:
+            raise ValueError(f"use {self.label!r}: `say` has {len(self.say)} parts but the use has {walks} walks")
         if any(e.drop == "*" for e in self.effects) and not self.if_holding:
             raise ValueError(f"use {self.label!r}: drop * needs if_holding")
         return self

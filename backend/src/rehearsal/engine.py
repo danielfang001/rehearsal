@@ -115,11 +115,27 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
     return found
 
 
+def _split_uses(w: World, steps: list[PlanStep]) -> list[PlanStep]:
+    """A step naming a whole use with several walks ("make a coffee for Priya": the counter, then Priya)
+    becomes one step per walk."""
+    out = []
+    for s in steps:
+        later = uses.later_parts(w, s.use) if s.use and not s.move_to else []
+        if not later:
+            out.append(s)
+            continue
+        first = uses.plan_of(w, s.use, w.player())
+        out.append(s.model_copy(update={"use": s.use + "#1", "text": first.text, "minutes": first.minutes}))
+        out += [PlanStep(text=pl.text, move_to="", door="", through=False, minutes=pl.minutes, use=r) for pl, r in later]
+    return out
+
+
 def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
     """Do the player's steps one by one, moving the clock. Each step is logged with who saw it from
     where the player was at that moment. With checkpoints, stop right after a step that brings the
     player into a new person's view, so they can react. Returns the steps not done yet."""
     p = w.player()
+    steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
         used = _fill_from_use(w, step, p)
         door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
@@ -305,6 +321,15 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 set_door(w, b.door)
             if used:
                 uses.apply(w, c, used, b.use)
+                for pl, r in uses.later_parts(w, b.use):  # a use with more walks: the counter, then Priya
+                    if pl.move_to:
+                        start, n = tuple(c.pos), len(c.path)
+                        if walk(w, c, pl.move_to, keep_path=True):
+                            walked[c.id] = walked.get(c.id) or [start]
+                            walked[c.id] += c.path[n:] if n else c.path[1:]
+                    nxt = uses.find(w, r)
+                    if nxt:
+                        uses.apply(w, c, nxt, r)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

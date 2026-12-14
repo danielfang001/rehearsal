@@ -78,7 +78,7 @@
     "counter": {
       "aliases": ["fridge", "stove", "sink"],
       "size": [4, 1], "letter": "k", "solid": true, "see_through": true, "color": "#8f969e",
-      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": "make a coffee and bring it to {name}", "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "person" }, { "wait": 3 }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
+      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": ["make a coffee for {name}", "bring {name} the coffee"], "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 3 }, { "go": "person" }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
       "look": [
         { "rect": [0, 4, "w", "h-8"], "fill": "#8f969e" },
         { "rect": [0, 4, "w", "h-8"], "stroke": "#6f767e", "width": 2 },

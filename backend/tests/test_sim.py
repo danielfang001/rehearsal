@@ -945,7 +945,8 @@ def test_uses_change_state_and_what_people_hold():
     bin_ = next(f for f in w.room.furniture if f.id == "ashtray")
     assert not any(m.label.startswith("Throw away") for m in menu(w, bin_.x, bin_.y))  # empty hands
     assert uses.run(w, me, "coffee:Make yourself a coffee") and me.holding == ["a coffee"]
-    assert uses.run(w, me, f"coffee:Make a coffee for {{name}}@{other.id}") and other.holding == ["a coffee"]
+    r = f"coffee:Make a coffee for {{name}}@{other.id}"
+    assert not uses.run(w, me, r + "#1") and uses.run(w, me, r + "#2") and other.holding == ["a coffee"]
     other.pos = list(me.pos)
     other.pos[0] += 1
     assert "holding a coffee" in perceive(w, other)
@@ -955,3 +956,25 @@ def test_uses_change_state_and_what_people_hold():
     assert not uses.run(w, me, "ashtray:Throw away {held}")  # nothing left to throw away
     w2 = server.load_scenario("resignation")
     assert uses.find(w2, "coffee:Make a coffee for Marcus@marcus")  # the name filled in, as the model writes it
+
+
+def test_a_use_with_two_walks_is_two_steps():
+    """Making a coffee for someone walks to the counter first, then to them: one step per walk in the menu,
+    and a beat that names the whole use walks both legs before its line shows."""
+    from rehearsal.actions import menu
+    w = server.load_scenario("resignation")
+    coffee = next(f for f in w.room.furniture if f.id == "coffee")
+    m = next(m for m in menu(w, coffee.x, coffee.y) if m.label == "Make a coffee for Marcus")
+    assert [s.move_to.split(":")[0] for s in m.plan.steps] == ["tile", "near"]
+    assert [s.use[-2:] for s in m.plan.steps] == ["#1", "#2"]
+    priya, marcus = w.char("priya"), w.char("marcus")
+    marcus.holding = []
+    clip = make_clip(w, ["you", "priya", "marcus"], scene_out(beats=[
+        Beat(at=1, character="priya", says="Here, you look like you need it.", action="",
+             move_to="", use="coffee:Make a coffee for {name}@marcus", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    line = next(l for l in w.log if l.speaker == "priya" and l.text.startswith("Here"))
+    assert any(abs(x - coffee.x) + abs(y - coffee.y) <= 2 for x, y in line.walk)  # went by the counter
+    assert abs(priya.pos[0] - marcus.pos[0]) + abs(priya.pos[1] - marcus.pos[1]) <= 2  # ended by Marcus
+    assert marcus.holding == ["a coffee"]

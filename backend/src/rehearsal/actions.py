@@ -182,9 +182,15 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
             items.append(MenuItem(label=uses.fill(u.label, thing, item=item), prefill=uses.fill(u.prefill, thing, item=item), mode="do"))
             continue
         for c in (people if u.for_each_person else [None]):
-            p = uses.plan(thing, u, here, (c.id, c.name) if c else None, item)
-            items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else "", item),
-                                  plan=_plan(p.text, p.move_to, p.minutes, p.door, uses.ref(thing, u, c.id if c else ""))))
+            ps = uses.plans(thing, u, here, (c.id, c.name) if c else None, item)
+            r = uses.ref(thing, u, c.id if c else "")
+            if len(ps) == 1:
+                plan = _plan(ps[0].text, ps[0].move_to, ps[0].minutes, ps[0].door, r)
+            else:  # one step per walk: the counter, then Priya
+                plan = ActionPlan(summary=uses.plan(thing, u, here, (c.id, c.name) if c else None, item).text, feasible=True,
+                                  why_not="", steps=[PlanStep(text=p.text, move_to=p.move_to, door=p.door, through=False,
+                                                              minutes=p.minutes, use=f"{r}#{n + 1}") for n, p in enumerate(ps)])
+            items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else "", item), plan=plan))
     items += [MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
               MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
     return items
