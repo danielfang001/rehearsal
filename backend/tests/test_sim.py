@@ -1647,6 +1647,8 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
+    stir = scene_out(beats=[Beat(at=1, character="sam", says="", action="stirs the pasta", move_to="", door="", causes=[])])
+    assert scenes.check_things("cli", w, ["you", "sam"], stir) == [] and not calls  # no line names the apple
     fixed = scenes.check_things("cli", w, ["you", "sam"], out)
     assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
     clip = make_clip(w, ["you", "sam"], out, 0, 0)

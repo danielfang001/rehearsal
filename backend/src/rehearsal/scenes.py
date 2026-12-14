@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -319,13 +320,30 @@ class ThingFixes(BaseModel):
     fixes: list[ThingFix]
 
 
+def named(out: SceneOut, objects: list) -> bool:
+    """Whether a line's words name one of these objects: its kind ("apple"), the last word of it ("fruit" for
+    "piece of fruit"), its label, or another name for its kind ("couch")."""
+    from rehearsal import things
+    words = set()
+    for t in objects:
+        for n in (t.kind, things.bare(t.label or ""), *(catalog.KINDS[t.kind].aliases if t.kind in catalog.KINDS else [])):
+            if n:
+                words |= {n, n.split()[-1]}
+    if not words:
+        return False
+    pattern = re.compile(r"\b(" + "|".join(re.escape(x) for x in sorted(words, key=len, reverse=True)) + r")(e?s)?\b")
+    return any(pattern.search(f"{b.action} {b.says}".lower()) for b in out.beats)
+
+
 def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
     """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
-    where the fix names a real use or object, and logs each to the gap log. Only when someone there holds
-    something or a line uses an object, so most scenes cost nothing."""
+    where the fix names a real use or object, and logs each to the gap log. Only when a line names something
+    someone there holds or a line uses ("finishes the apple"; not "stirs the pasta"), so most scenes cost nothing
+    (docs/SPEED.md)."""
     from rehearsal import things
     held = [t for t in w.things if t.held_by in members]
-    if not out.beats or not (held or any(b.use for b in out.beats)):
+    used = [t for b in out.beats if b.use for t in [things.find(w, b.use.split(":")[0])] if t]
+    if not out.beats or not named(out, held + used):
         return []
     lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
              + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
