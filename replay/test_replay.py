@@ -115,3 +115,16 @@ def test_play_checks_variants_report(tmp_path):
     assert rep["failures"]["didnt_steer"] == ["upset"]
     assert rep["failures"]["identity_changed"][0]["field"] == "voice"
     assert not rep["ok"]  # its only variant didn't steer
+
+
+def test_other_example_becomes_a_moment():
+    ex = stages.OtherExample(title="Quitting", player="Ana", others=["Raj"], situation="Raj is my boss.", start="his office",
+                             script=["I'm leaving.", "My last day is Friday."], problem="He walks out of his own office.",
+                             signs=["Raj leaves by the walkout rule"])
+    m = stages._example_moment(ex, "x-check-1-1")
+    assert m.player == "Ana" and [s.text for s in m.script] == ex.script and all(s.kind == "say" for s in m.script)
+    r = {"setup": "check", "run": 0, "lines": [{"kind": "event", "text": "Raj has had enough and walks out.", "player": False, "who": ""}],
+         "start": {"Raj": {"mood": 40, "opinion": {"Ana": 50}}, "Ana": {"mood": 50, "opinion": {}}},
+         "end": {"Raj": {"mood": 10, "opinion": {"Ana": 45}, "status": "left"}, "Ana": {"mood": 50, "opinion": {}, "status": "present"}}}
+    f = stages.try_facts(r, ["Raj"])
+    assert list(f["people"]) == ["Raj"] and f["people"]["Raj"]["left_by_walkout_rule"] and f["people"]["Raj"]["opinion_change"] == {"Ana": -5}

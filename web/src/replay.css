@@ -179,3 +179,8 @@ table.pairs td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid
 table.pairs td.show { width: 26%; color: #efe6cf; border-right: 2px solid #e0a96d; }
 .mt { margin: 0 0 6px 18px; font-size: 12px; padding: 2px 8px; border-left: 2px solid #e0a96d; }
 .mt.miss { border-left-color: #4a4334; opacity: .75; }
+.insights details { border-top: 1px solid #3a3428; padding: 8px 0; }
+.insights summary { cursor: pointer; line-height: 1.6; }
+.insight p { margin: 6px 0; }
+.insight ul { margin: 2px 0 6px 18px; }
+.ex { margin: 6px 0 10px 12px; padding-left: 10px; border-left: 2px solid #4a4334; }

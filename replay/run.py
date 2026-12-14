@@ -22,7 +22,7 @@ from stages import DATA, PASSES, Extracted, read, say, write  # noqa: E402
 
 CASES = Path(__file__).resolve().parent / "cases.json"
 CASE_STAGES = ["transcript", "extract", "photos", "describe"]
-MOMENT_STAGES = ["build", "branches", "beats", "variants", "review", "play", "judge"]
+MOMENT_STAGES = ["build", "branches", "beats", "variants", "review", "play", "judge", "insights", "validate"]
 ORDER = CASE_STAGES + MOMENT_STAGES
 
 
@@ -41,6 +41,11 @@ def done(stage: str, folder: Path, moment: str = "") -> bool:
             (m / "variants" / v["id"] / "scenario.json").exists() for v in read(m / "branches.json")["variants"]),
         "review": (m / "identity.json").exists(),
         "play": (m / "runs.json").exists(),
+        "validate": (m / "validate.json").exists() and (m / "insights.json").exists()
+                    and (m / "validate.json").stat().st_mtime >= (m / "insights.json").stat().st_mtime,
+        # insights are stale once the report is newer
+        "insights": (m / "insights.json").exists() and (m / "report.json").exists()
+                    and (m / "insights.json").stat().st_mtime >= (m / "report.json").stat().st_mtime,
         "judge": (m / "runs.json").exists() and all(len(r.get("judges", [])) >= PASSES for r in read(m / "runs.json")),
     }[stage]
 
@@ -102,7 +107,7 @@ def main() -> int:
                 continue
             write(folder / m.id / "moment.json", m.model_dump())
             for stage in MOMENT_STAGES:
-                if wanted(stage, m.id):
+                if stage not in ("insights", "validate") and wanted(stage, m.id):
                     status["stage"] = f"{stage}: {m.id}"
                     write(folder / "status.json", status)
                     if stage == "play":
@@ -122,6 +127,15 @@ def main() -> int:
                 for row in r["setups"]:
                     say(f"  {row['id']}: {', '.join(row['landed']) or 'no runs'}"
                         + (f" (aimed at {row['aims_at']}: {row['hits']}/{row['runs']})" if row["aims_at"] else ""))
+                # after the report, which it reads
+                if wanted("insights", m.id) and all(r.get("judge") for r in read(folder / m.id / "runs.json")):
+                    status["stage"] = f"insights: {m.id}"
+                    write(folder / "status.json", status)
+                    stages.insights(case, folder, m)
+                if wanted("validate", m.id) and (folder / m.id / "insights.json").exists():
+                    status["stage"] = f"validate: {m.id}"
+                    write(folder / "status.json", status)
+                    stages.validate(case, folder, m)
     except Exception as e:
         traceback.print_exc()
         status["error"] = f"{status['stage']}: {e}"

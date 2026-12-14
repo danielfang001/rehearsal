@@ -71,7 +71,7 @@ violently, and a real user would tell the builder the same.
 Each step is done by an agent or a script, so a new episode only needs a line in `cases.json`:
 
 ```
-transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► beats ─► variants ─► review ─► play ─► judge ─► report
+transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► beats ─► variants ─► review ─► play ─► judge ─► report ─► insights ─► validate
  (script)     (Claude)   (Claude    (Claude    (game's   (Claude)    (game's     (Claude)  (game's  (Claude)
                          + web)     + Read)    builder)              builder)              engine)
 ```
@@ -108,6 +108,27 @@ transcript ─► extract ─► photos ─► describe ─► build ─► bran
   matches it best, and how closely (same words, same meaning, same move in other words, or none). See
   "Beat by beat" below.
 - **report**: brings it together (below).
+- **insights**: Claude reads the report, the counted facts per try (start and end mood, who left by the walkout
+  rule, opinion changes, the effects the director sent), the character files the builder wrote, and one full try.
+  It writes what the results say about the game and what to change, in `insights.json`. Each proposal has:
+  - what we saw, with numbers, and the likely cause (which rule, prompt or field)
+  - where the change goes: builder, engine rules, director, character fields, or replay itself
+  - the change, made concrete on this moment (what it says now, what it would say)
+  - **why it's general**, and 2–3 other everyday situations where the same problem would show up (telling a boss
+    you're quitting, admitting you dented the car). A change that only fixes this moment is a patch, not a fix.
+  - how a later replay run would show it worked, a confidence, and the evidence (quotes, fields, numbers)
+
+  For character fields it describes what couldn't be stored and never proposes a new field: a person decides.
+  These are proposals for a person to review. Nothing changes the game automatically.
+- **validate**: checks that each problem is general by testing it in our game. Each other situation comes as a
+  small scene: who the player is, who they talk to, where they start, 3–6 lines the player says, what would go
+  wrong, and the signs to look for. For each proposal (except "replay itself" ones), replay builds up to 2 of
+  them with the builder, plays each 3 times, and has Claude say per try whether the problem showed up, using
+  counted numbers (who left by the walkout rule, opinion changes). The page shows "showed up in 2 of 2 other
+  situations" next to the proposal, with every try readable. The situations are picked so a person would *not*
+  obviously react the way the problem predicts; otherwise the test means nothing.
+  This is the expensive stage: each situation is a full build. `EXAMPLES_PER_INSIGHT` in `stages.py` sets how
+  many.
 
 Each stage skips work already done, and any stage can be redone on its own.
 

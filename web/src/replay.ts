@@ -217,6 +217,7 @@ function momentPage(m: any): string {
         ${fold("How to read this page", HOWTO, "howto")}` : ""}
       ${runBar(mo.id)}
     </section>
+    ${m.insights ? insightsHTML(m.insights, m.validate) : ""}
     ${r ? landedHTML(m, r) : stepsHTML(m)}
     ${r?.beats?.length ? beatsHTML(r, mo.player) : ""}
     ${r ? failuresHTML(r) : ""}
@@ -339,6 +340,51 @@ function matchTag(x: any): string {
   const { row, b, h } = x;
   return `<div class="mt ${h.hit ? "hit" : "miss"}">↔ ${row.source === "real" ? "<span class='real'>REAL</span> " : ""}${esc(row.label)}: <b>${esc(b.what)}</b>${b.words ? ` “${esc(b.words)}”` : ""}
     <span class="muted">· ${esc(STRENGTH[h.strength] ?? h.strength)}${h.tone ? `, ${esc(h.tone)}` : ""}${h.hit ? "" : ` · doesn't count: ${esc(why(h, b))}`}</span></div>`;
+}
+
+// what the runs say about the game, and what to change: each proposal folded, its title visible
+function insightsHTML(x: any, val: any): string {
+  const ev = (e: any) => `<li>${e.setup ? `<span class="muted">${esc(e.setup === "base" ? "as it really was" : e.setup)}${e.run ? `, try ${e.run}` : ""}:</span> ` : ""}“${esc(e.quote)}”</li>`;
+  const tested = (n: number) => {
+    const v = Object.values(val?.[n] ?? {}) as any[];
+    if (!v.length) return "";
+    const ok = v.filter((e) => e.tries.length && e.showed * 2 >= e.tries.length).length;
+    return ` <span class="${ok ? "pos" : "neg"} small">showed up in ${ok} of ${v.length} other situations</span>`;
+  };
+  const items = x.insights.map((i: any, n: number) => `<details data-key="insight-${n}"><summary>
+      <b>${n + 1}. ${esc(i.title)}</b>${tested(n)} <span class="chip">${esc(i.where)}</span> <span class="muted small">${esc(i.confidence)} confidence</span></summary>
+    <div class="fb insight">
+      <p><b>What we saw:</b> ${esc(i.seen)}</p>
+      <p><b>Likely cause:</b> ${esc(i.cause)}</p>
+      <p><b>Change to try:</b> ${esc(i.change)}</p>
+      <p><b>On this moment:</b> ${esc(i.change_example)}</p>
+      <p><b>Why it's general:</b> ${esc(i.why_general)}</p>
+      ${i.other_examples.length ? `<p><b>Where else it would show up</b>, built and played in our game to check:</p>
+        ${i.other_examples.map((o: any, k: number) => exampleHTML(o, val?.[n]?.[k])).join("")}` : ""}
+      <p><b>How we'd know it worked:</b> ${esc(i.check)}</p>
+      ${fold(`Evidence (${i.evidence.length})`, `<ul class="small">${i.evidence.map(ev).join("")}</ul>`)}
+    </div></details>`).join("");
+  return `<section class="insights"><h3>What this says about the game</h3>
+    <p class="headline">${esc(x.headline)}</p>
+    <p class="muted small">Written by Claude from the results below. Each is a proposal for a person to review, not a decision.</p>
+    ${items}</section>`;
+}
+
+// one other situation: what it is, and, once validated, whether the problem showed up in our game
+function exampleHTML(o: any, v: any): string {
+  if (typeof o === "string") return `<div class="ex">${esc(o)}</div>`;  // insights written before examples were built
+  const res = !v ? `<span class="muted">not tested yet</span>`
+    : !v.built ? `<span class="neg">the build failed</span>`
+    : `<span class="${v.showed * 2 >= v.tries.length ? "pos" : "neg"}">the problem showed up in ${v.showed} of ${v.tries.length} tries</span>`;
+  const tries = v?.tries?.map((t: any, k: number) => fold(`Try ${k + 1}: ${t.showed ? "showed up" : "didn't show up"} · ${esc(t.how)}`,
+    `<ul class="small">${t.quotes.map((q: string) => `<li>“${esc(q)}”</li>`).join("")}</ul>
+     <div class="lines">${t.lines.map((l: any) => l.kind === "event" ? `<div class="ev">${esc(l.text)}</div>`
+       : `<div class="${l.player ? "you" : ""}"><b>${esc(l.who)}</b> ${l.kind === "action" ? `<i>${esc(l.text)}</i>` : esc(l.text)}</div>`).join("")}</div>`)).join("") ?? "";
+  return `<div class="ex"><b>${esc(o.title)}</b> · ${res}
+    <div class="muted small">${esc(o.problem)}</div>
+    ${fold("The scene and the lines", `<p class="small">${esc(o.situation)}</p><ol class="small">${o.script.map((t: string) => `<li>${esc(o.player)}: “${esc(t)}”</li>`).join("")}</ol>
+      <p class="small"><b>Signs:</b> ${o.signs.map(esc).join("; ")}</p>`)}
+    ${tries}</div>`;
 }
 
 function agreeHTML(a: any): string {

@@ -1028,3 +1028,234 @@ def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3
            "reactions": [{**x.model_dump(), "count": sum(1 for r in runs if r["judge"]["closest"] == x.id)} for x in br.reactions]}
     write(d / "report.json", out)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# insights: what the runs say about the game, and what to change in it
+
+
+class Evidence(BaseModel):
+    setup: str  # a setup id, or "" if it's about the build
+    run: int  # the try number as shown on the page (1, 2, 3), or 0
+    quote: str  # a line from the try, a field from a built character file, or a number from the facts
+
+
+class OtherExample(BaseModel):
+    title: str  # a few words: "Telling her boss she's quitting"
+    player: str  # a first name for the person rehearsing
+    others: list[str]  # first names of the 1-2 people they talk to
+    situation: str  # what the builder is told, written as the player would: who everyone is, their history, the place
+    start: str  # where everyone is when it starts
+    script: list[str]  # 3-6 lines the player says, in order
+    problem: str  # what would go wrong in our game if the problem is general, in one sentence
+    signs: list[str]  # what to look for in a try: lines, actions, or numbers ("opinion of the player doesn't change")
+
+
+class Insight(BaseModel):
+    title: str  # one plain sentence: what we saw
+    seen: str  # what happened, with numbers ("11 of 12 tries ended with...")
+    cause: str  # the most likely cause in the game, as specific as possible (which rule, which prompt, which field)
+    where: Literal["builder", "engine rules", "director", "character fields", "replay itself"]
+    change: str  # the change to try. For "character fields": describe what couldn't be stored, never a new field
+    change_example: str  # the change made concrete on this moment: before and after (a prompt line, a field value, a rule)
+    why_general: str  # why this isn't only about this moment: what kind of situation sets it off
+    other_examples: list[OtherExample]  # 2-3 other everyday situations, not from this show, where it would show up
+    check: str  # how a later replay run would show the change worked
+    confidence: Literal["high", "medium", "low"]
+    evidence: list[Evidence]
+
+
+class Insights(BaseModel):
+    headline: str  # two or three plain sentences: the main thing this moment says about the game
+    insights: list[Insight]  # most important first, at most 6
+
+
+INSIGHTS_SYSTEM = """You read the results of a replay: a real moment from a TV episode, rebuilt in a conversation
+simulator and played several times. Say what the results show about the SIMULATOR, and what to change in it.
+
+How the simulator works: a builder agent turns a description into a scene and character files (fields such as
+traits, when_upset, lets_go, today, base_mood, thoughts, opinion_base). In play, a director model writes what the
+characters say and do, plus effects (mood and opinion changes). Engine rules then apply, for example: a character
+whose mood drops below 15 walks out ("X has had enough and walks out."), whatever the director wrote.
+
+The goal is NOT to match real life exactly. The simulator should be able to produce each reaction the show filmed
+(the real one and the actors' rehearsal takes), depending on the situation, while the person stays who they are.
+So the problems are: reactions it can't reach, setups that don't change the reaction, behaviour that isn't
+believable, and numbers (mood, opinion) that don't follow what was said.
+
+Rules:
+- Only claim what the facts and quotes show. Quote the evidence (a line, a field, a number) with its setup and try.
+- Name the cause as specifically as you can: which rule, which field value, which part of the build. If you're
+  unsure between causes, say so and lower the confidence, and make `check` the test that tells them apart.
+- Where a character field couldn't hold something, describe what couldn't be stored. Don't invent new fields: a
+  person reviews these and decides.
+- Every proposed change must be general, not a patch for this moment. Show it concretely on this moment
+  (`change_example`: what the prompt, field or rule says now, and what it would say), then say why it's general
+  (`why_general`), and give 2-3 other everyday situations where the same problem would show up
+  (`other_examples`): for example, someone telling their boss they're quitting, a teenager admitting a dented car,
+  a friend confessing they forgot a birthday. Each one will be BUILT AND PLAYED in the simulator to check the
+  problem really is general, so write each as a small scene: who the player is, who they talk to and their
+  history (written as the player would describe it to the builder), where everyone starts, 3-6 lines the player
+  says, what would go wrong, and the signs to look for in a try. Pick situations where a person would NOT
+  obviously react the way the problem predicts, so the test means something. For "replay itself" insights,
+  leave other_examples empty.
+  If you can't find other examples, the change is probably too specific: say so and lower the confidence.
+- Problems in the replay itself (a wrong script, a too-small sample) go under "replay itself", so they aren't
+  mistaken for problems in the game.
+- Plain words, short sentences, concrete examples. At most 6 insights, most important first."""
+
+
+def _facts(folder: Path, moment: "Moment") -> dict:
+    """Numbers the insight writer can't be trusted to count itself."""
+    return {"tries": [try_facts(r, moment.others) for r in read(folder / moment.id / "runs.json")]}
+
+
+def try_facts(r: dict, others: list[str]) -> dict:
+    others = [o.split()[0].lower() for o in others]
+    if True:
+        rows = {}
+        for name, e in r["end"].items():
+            if name.split()[0].lower() not in others:
+                continue
+            st = r["start"][name]
+            rows[name] = {
+                "mood_start": st["mood"], "mood_end": e["mood"], "status": e["status"],
+                "left_by_walkout_rule": any(l["kind"] == "event" and l["text"].startswith(f"{name} has had enough") for l in r["lines"]),
+                "opinion_change": {o: v - st["opinion"].get(o, v) for o, v in e["opinion"].items()},
+                "thoughts_at_end": e.get("thoughts", [])[:5],
+            }
+        effects = [{"who": x["who"], "kind": x["kind"], "label": x["label"], "delta": x["delta"], "about": x["about"]}
+                   for c in r.get("clips", []) for x in c.get("effects", [])
+                   if x["who"].split()[0].lower() in others]
+        return {"setup": r["setup"], "try": r["run"] + 1, "lines": len(r["lines"]), "people": rows,
+                "effects_saved": "effects" in (r.get("clips") or [{}])[0], "effects": effects[:30],
+                "judge": {k: r["judge"].get(k) for k in ("closest", "new_label", "believable", "note")} if r.get("judge") else {}}
+
+
+def _people_files(folder: Path, moment: "Moment") -> dict:
+    """Each person per setup as the engine sees them: the character file's fields over the scene's (library.apply)."""
+    out = {}
+    for s in setups(folder, moment):
+        if (s["dir"] / "scenario.json").exists():
+            out[s["id"]] = [{k: v for k, v in c.items() if k not in ("pos", "plan", "face", "looks", "color", "updated")
+                             and v not in (None, "", [], {})} for c in people(s["dir"]).values()]
+    return out
+
+
+def insights(case: dict, folder: Path, moment: "Moment") -> None:
+    d = folder / moment.id
+    rep = read(d / "report.json")
+    br = read(d / "branches.json")
+    slim = {k: rep[k] for k in ("summary", "setups", "failures")}
+    slim["beats"] = [{"reaction": b["reaction"], "source": b["source"], "crossed": b["crossed"], "tries": b["tries"],
+                      "beats": [{"what": x["what"], "words": x["words"], "tone": x.get("tone"), "after_step": x["after_step"],
+                                 "hits": x["hits"], "near": [{"why_not": ("time" if not f["in_window"] else "tone" if not f.get("tone_ok", True) else "passes"),
+                                                              "tone": f.get("tone"), "step": f["step"], "line": f["line"]["text"][:160]}
+                                                             for f in x["found"] if not f["hit"]][:3]} for x in b["beats"]]}
+                     for b in rep.get("beats", [])]
+    sample = next((r for r in read(d / "runs.json") if r["setup"] == "base"), None)
+    convo = "\n".join(f"{'(event) ' if l['kind'] == 'event' else ''}{l['who']}: {l['text']}" for l in sample["lines"][:70]) if sample else ""
+    extra = {k: read(d / f"{k}.json") for k in ("coverage", "identity") if (d / f"{k}.json").exists()}
+    prompt = (f"THE MOMENT: {moment.title}\nPLAYER (lines fixed, from the show): {moment.player}\n\n"
+              f"WHAT WAS KNOWN BEFORE:\n{moment.before}\n\nWHAT REALLY HAPPENED:\n{moment.outcome}\n\n"
+              f"THE PLAYER'S SCRIPT:\n" + "\n".join(f"{i}. ({s.kind}) {s.text}" for i, s in enumerate(moment.script, 1)) +
+              f"\n\nKNOWN REACTIONS AND SETUPS:\n{json.dumps(br, indent=1)[:12000]}\n\n"
+              f"THE REPORT:\n{json.dumps(slim, indent=1)[:20000]}\n\n"
+              f"FACTS PER TRY (counted by code):\n{json.dumps(_facts(folder, moment), indent=1)[:20000]}\n\n"
+              f"EACH PERSON AS THE ENGINE SEES THEM, PER SETUP (character file fields over the scene's own; an empty scene\n"
+              f"field is filled from the character file at load time, so it isn't lost):\n{json.dumps(_people_files(folder, moment), indent=1)[:40000]}\n\n"
+              f"WHERE EACH KNOWN FACT WENT, AND WHAT EACH VARIANT CHANGED:\n{json.dumps(extra, indent=1)[:8000]}\n\n"
+              f"ONE TRY OF THE REAL SETUP, IN FULL:\n{convo}")
+    out = ask(INSIGHTS_SYSTEM, prompt, Insights, effort="high")
+    write(d / "insights.json", out.model_dump())
+    say(f"insights: {moment.id}: {out.headline}")
+    for i in out.insights:
+        say(f"  [{i.where}, {i.confidence}] {i.title}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# validate: build and play each insight's other examples, to see whether the problem really is general
+
+
+class ProblemVerdict(BaseModel):
+    showed: bool  # did the predicted problem show up in this try?
+    how: str  # one or two plain sentences: what happened
+    quotes: list[str]  # the lines or numbers that show it (or that show it didn't)
+
+
+VALIDATE_SYSTEM = """A replay of a real moment suggested a problem in a conversation simulator. To check that the
+problem is general and not about that one moment, a different everyday situation was built and played in the
+simulator. Say whether the predicted problem showed up in this try.
+
+Be fair both ways: the problem showed up only if the try shows the signs given (or clearly the same thing in other
+words). If the people reacted in a believable way that doesn't have the problem, it didn't show up. Use the counted
+facts for numbers (moods, who left and whether the walkout rule made them, opinion changes): don't count yourself."""
+
+EXAMPLES_PER_INSIGHT = 2  # each one is a full build, so this sets the cost
+VALIDATE_TRIES = 3
+
+
+def _example_moment(ex: "OtherExample", mid: str) -> "Moment":
+    return Moment(id=mid, title=ex.title, usable=True, why_not="", player=ex.player, others=ex.others, place="",
+                  start=ex.start, before=ex.situation, before_lines="", outcome="", outcome_lines="",
+                  rehearsed_prediction="", prediction_lines="",
+                  script=[Step(kind="say", text=t, minutes=0, lines="") for t in ex.script], checks=[], rubric=[])
+
+
+def validate(case: dict, folder: Path, moment: "Moment", director=None) -> None:
+    from rehearsal import llm
+    from rehearsal.scenes import LLMDirector, MockDirector
+
+    d = folder / moment.id
+    ins = Insights.model_validate(read(d / "insights.json"))
+    todo = [(i, j, ex) for i, x in enumerate(ins.insights) if x.where != "replay itself"
+            for j, ex in enumerate(x.other_examples[:EXAMPLES_PER_INSIGHT])]
+    say(f"validate: {moment.id}: {len(todo)} other situations, {VALIDATE_TRIES} tries each")
+
+    def built(job: tuple) -> tuple:
+        i, j, ex = job
+        out = d / "validate" / f"{i + 1}-{j + 1}" / "built"
+        m = _example_moment(ex, f"{moment.id}-check-{i + 1}-{j + 1}")
+        if not (out / "scenario.json").exists():
+            shutil.rmtree(out, ignore_errors=True)
+            out.mkdir(parents=True)
+            request = (f"I'm {ex.player}, and I'm the player. I want to rehearse this.\n\n{ex.situation}\n\n"
+                       f"The people there: me ({ex.player}) and {', '.join(ex.others)}, plus anyone else the place needs.\n"
+                       f"Where everyone is when it starts: {ex.start}")
+            try:
+                _builder(out, request, m)
+            except Exception as e:  # one failed build shouldn't stop the others
+                say(f"validate: {i + 1}-{j + 1}: the build failed: {e}")
+                return job, m, None
+        return job, m, out
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        builds = list(pool.map(built, todo))
+    backend = llm.choose_backend()
+    director = director or (MockDirector() if backend == "mock" else LLMDirector(backend))
+    jobs = [(job, m, _resolve(out), k) for job, m, out in builds if out for k in range(VALIDATE_TRIES)]
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(jobs)))) as pool:
+        tries = list(pool.map(lambda x: (x[0], x[1], play_once(x[2], x[1], director, x[3], "check")), jobs))
+
+    def verdict(x: tuple) -> dict:
+        (i, j, ex), m, r = x
+        convo = "\n".join(f"{'(event) ' if l['kind'] == 'event' else ''}{'[player] ' if l['player'] else ''}{l['who']}: {l['text']}"
+                          for l in r["lines"])
+        v = ask(VALIDATE_SYSTEM, f"THE PROBLEM: {ins.insights[i].title}\n{ins.insights[i].cause}\n\n"
+                f"THE SITUATION: {ex.situation}\n\nWHAT WOULD GO WRONG: {ex.problem}\nSIGNS: {'; '.join(ex.signs)}\n\n"
+                f"COUNTED FACTS:\n{json.dumps(try_facts(r, ex.others), indent=1)}\n\nTHE TRY:\n{convo}", ProblemVerdict, effort="medium")
+        return {**v.model_dump(), "lines": r["lines"], "facts": try_facts(r, ex.others)}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        verdicts = list(pool.map(verdict, tries))
+    out: dict = {}
+    for ((i, j, ex), m, r), v in zip(tries, verdicts):
+        e = out.setdefault(str(i), {}).setdefault(str(j), {"example": ex.title, "tries": []})
+        e["tries"].append(v)
+    for (i, j, ex), m, o in builds:
+        e = out.setdefault(str(i), {}).setdefault(str(j), {"example": ex.title, "tries": []})
+        e["built"] = bool(o)
+        e["showed"] = sum(t["showed"] for t in e["tries"])
+        say(f"validate: insight {i + 1}, {ex.title}: the problem showed up in {e['showed']} of {len(e['tries'])} tries"
+            + ("" if o else " (the build failed)"))
+    write(d / "validate.json", out)
