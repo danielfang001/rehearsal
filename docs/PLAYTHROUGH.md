@@ -27,6 +27,10 @@ time.
 4. Esc opens the pause menu and closes it again.
 5. "Choose a scenario" goes back to the start screen, and "New scenario" opens the builder, which makes a draft.
 6. A sofa placed from the furniture bar ends up in the draft.
+7. The drawing check (`/drawtest.html`): every kind of object, in every state, is drawn by the browser (the map's
+   code, `web/src/catalog.ts`) and by Python (the builder's pictures, `backend/src/rehearsal/picture.py`), and
+   the two must match. If you change how either draws, change both. Open the page yourself to see the
+   differences in red. It includes objects made in the workshop (`backend/catalog/mine/`), which it only reads.
 
 It prints `ok` or `FAIL` per check, and saves a numbered screenshot per step in `playthrough/` (git ignores the
 folder). It fails if the page shows any error.

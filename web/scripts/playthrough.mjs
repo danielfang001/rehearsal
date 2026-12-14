@@ -178,6 +178,19 @@ try {
   await shot("crash").catch(() => {});
 }
 
+// The map's drawing (browser) and the builder's pictures (Python) must agree, for every kind in every state.
+try {
+  await page.goto(`${URL}/drawtest.html`, { waitUntil: "networkidle0" });
+  await until(() => window.drawtest?.done, 30000);
+  const r = await page.evaluate(() => window.drawtest);
+  const bad = (r?.results ?? []).filter((x) => !x.ok).map((x) => `${x.kind}${x.state ? ` (${x.state})` : ""} ${(x.differ * 100).toFixed(1)}%`);
+  check(!!r && !r.error && r.results.length > 0 && !bad.length,
+        `browser and Python draw every object the same (${r?.error ?? (bad.length ? "differ: " + bad.join(", ") : `${r?.results.length} looks`)})`);
+  await shot("drawing-check");
+} catch (e) {
+  check(false, `the drawing check crashed: ${e.message}`);
+}
+
 check(errors.length === 0, `no errors in the page${errors.length ? ":\n       " + errors.join("\n       ") : ""}`);
 await browser.close();
 console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");

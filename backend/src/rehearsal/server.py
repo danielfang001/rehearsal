@@ -418,6 +418,15 @@ def build_picture():
     return {"png": base64.b64encode(png(w)).decode()}
 
 
+@app.get("/api/catalog/sheet")
+def catalog_sheet():
+    """Every kind in every state, drawn by Python (picture.sheet_png), for checking it against the browser."""
+    import base64
+    from rehearsal.picture import sheet_cells, sheet_png
+    return {"png": base64.b64encode(sheet_png()).decode(),
+            "cells": [{"kind": k, "state": s, "x": x, "y": y, "w": w, "h": h} for k, s, x, y, w, h in sheet_cells()]}
+
+
 @app.get("/api/build/object_picture")
 def build_object_picture(name: str):
     """One kind of object drawn from the catalog, every state, as a PNG (base64): the builder's see_object."""
