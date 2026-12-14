@@ -11,6 +11,22 @@ import { api, type ActionPlan, type PlanStep, type Character, type Clip, type Lo
 import { DPR, RoomScene } from "./room";
 import { renderTimeline } from "./timeline";
 
+// A deployed copy has logins (backend/src/rehearsal/gate.py): when the login runs out, /api answers 401.
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...args: Parameters<typeof fetch>) => {
+  const res = await _fetch(...args);
+  if (res.status === 401 && String(args[0]).startsWith("/api/")) location.href = "/login";
+  return res;
+};
+// the pause menu's Log out, only when logged in
+_fetch("/account").then(r => r.ok ? r.json() : null).then((a: { name: string } | null) => {
+  const b = document.querySelector<HTMLButtonElement>("#pzLogout");
+  if (!a || !b) return;
+  b.hidden = false;
+  b.textContent = `Log out (${a.name})`;
+  b.onclick = () => { location.href = "/logout"; };
+}).catch(() => {});
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let state: Payload;

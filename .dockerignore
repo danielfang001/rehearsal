@@ -1,0 +1,15 @@
+# Never in the image: your own people, saves and scenarios (they go on the Fly volume), and build leftovers.
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+web/dist
+backend/sessions
+backend/scenarios/mine
+backend/characters
+backend/catalog/mine
+backend/gaps
+backend/leaks
+playthrough
+replay
+.git
