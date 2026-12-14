@@ -39,7 +39,7 @@ they use (`use`). Everything else is a use of some object:
 |-------|---------|
 | `door: "door_jordan:open"` | `use: "door_jordan:Open {the}"` |
 | `give: "the apple@grandma"` | `use: "apple_2:Give {the} to {name}@grandma"` |
-| `done_with: "the fruit"` | `use: "apple_2:Eat {the}"` |
+| `done_with: "the fruit"` | `use: "apple_2:Eat {the}"`, or `now: {"apple_2": "gone"}` |
 | "puts the mug down" (no way today) | `use: "mug_1:Put {the} down"` |
 
 A new verb is then a catalog entry (a use on a kind), which the builder can already write, and not new code.
@@ -66,6 +66,26 @@ Placing the bowl puts 7 real objects in it (`apple_1` … `banana_2`, each `in: 
    She can throw the core in the bin, or put it down on the table, where you'll see it.
 
 Nothing about eating is special in the engine. "Eat" is just a use on the apple kind.
+
+## How it is now: free words on any object
+
+States like "running" or "closed" are for what the game itself acts on: a running dishwasher hums and finishes
+after 60 minutes; a closed door blocks sight. Most changes don't need that. An object also has **`now`**: a few
+free words about how it is, written by the model and only remembered and shown by the game:
+
+```
+Grandma takes a bite.            apple_1 now: "one bite taken"
+...two scenes later...           apple_1 now: "half-eaten"
+She finishes it.                 apple_1 now: "gone"   (off the map; an apple core if the kind says it leaves one)
+```
+
+- A scene line or Do step changes it with one general field, `now: {"apple_1": "half-eaten"}`. "gone" takes the
+  object away. This one field covers every change to every object: a mug "gone cold", a letter "crumpled", a cake
+  "missing two slices", a vase "cracked".
+- It's shown wherever the object is: "Grandma holds an apple (half-eaten)" in prompts, on her card, in the
+  object's hover text. Someone who comes in later sees the half-eaten apple on the table.
+- It replaces `done_with`. A use can still set it too (Eat on a whole apple sets "gone").
+- When the game does need to act on something, that's a state with rules, in the catalog, as now.
 
 ## Uses every portable thing gets for free
 
@@ -113,7 +133,7 @@ person holds, by id:
 Grandma holds apple_1: Eat the apple · Put the apple down · Give the apple to <name> · Throw the apple away
 ```
 
-The line picks one with `use`. The fields `door`, `give` and `done_with` are removed from lines and Do steps.
+The line picks one with `use`. The fields `door`, `give` and `done_with` are removed from lines and Do steps; `now` is added.
 
 ## Catching what still slips through
 
@@ -145,7 +165,7 @@ throw away). Old `hold` effects in catalog entries become `make` of the kind wit
 
 ## Build order
 
-1. **Objects can be held and contained**: `held_by` and `in` on objects; `holding` worked out from them; old
+1. **Objects can be held and contained**: `held_by` and `in` on objects; `now` (free words, "gone" removes); `holding` worked out from them; old
    saves converted; the free uses for portable kinds; the new effects; drawing in hands. `give` and `done_with`
    still work, now as uses underneath.
 2. **Containers**: `contains` in the catalog, filled when placed; "Take a …" per kind inside; the fruit bowl,
@@ -157,8 +177,8 @@ throw away). Old `hold` effects in catalog entries become `make` of the kind wit
 
 ## Open questions
 
-- How fine should eating be? One "Eat" that finishes it is simplest. A half-eaten apple (state "bitten") is
-  more real, but every food would need it.
+- Decided: eating is gradual through `now` ("one bite taken", "half-eaten", "gone"), not states written for
+  each food.
 - Two hands, or count by size (a tray takes both hands; a phone and a mug fit)?
 - Should liquids be objects of their own (pour coffee from the pot into a mug), or states of a container
   (the mug is "full" or "empty")? States are much simpler; my guess is states.
