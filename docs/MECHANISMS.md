@@ -165,6 +165,7 @@ person stays where they are, whatever the text says. If a line's action sounds l
   A step done with or next to someone goes to `near:<id>` (or their seat, for sitting). After planning,
   `check_plan` makes sure of it: if a step says "next to Alex" but its place is more than 2 tiles from Alex,
   it's changed to Alex.
+- A step or line can say `done_with`: something leaves their hands (eaten, drunk, put down, thrown away).
 - Menu items (right-click on things) are ready-made one-step plans.
 - **Every step is carried out** and logged on its own line. Its witnesses are worked out from where you stood
   at that moment.

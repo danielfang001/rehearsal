@@ -162,6 +162,8 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             uses.apply(w, p, used, step.use, clock=True)
         if step.give:
             uses.hand_over(w, p, step.give)
+        if step.done_with:
+            uses.let_go(p, step.done_with)
         p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
@@ -172,7 +174,8 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
         clip.beats.append(Beat(at=at, character=p.id, says=step.say.strip(), action=step.text,
-                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, give=step.give, causes=[]))
+                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, give=step.give,
+                               done_with=step.done_with, causes=[]))
         clip.moments.append(Moment(at=w.clock - clip.start, text=step.text))
         w.clock += int(clamp(step.minutes, 0, 30) * 60)
         clip.duration = w.clock - clip.start
@@ -349,6 +352,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                         track(lambda: uses.apply(w, c, nxt, r))
             if b.give:
                 uses.hand_over(w, c, b.give)
+            if b.done_with:
+                uses.let_go(c, b.done_with)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

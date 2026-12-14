@@ -1506,3 +1506,23 @@ def test_errands_happen_in_time_order_across_people():
     w.clock += 40 * 60; tick(w, 40 * 60)
     times = [l.time for l in w.log if l.speaker in ("sam", "jordan")]
     assert times == sorted(times) and len(times) == 3
+
+
+def test_finishing_something_empties_your_hands():
+    """A line or Do step that finishes, puts down or throws away what someone holds takes it out of their hands
+    (Grandma finishing her fruit kept holding it)."""
+    w = server.load_scenario("roommates")
+    sam, me = w.char("sam"), w.player()
+    sam.holding = ["a piece of fruit"]
+    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="takes a bite", move_to="", door="", causes=[]),
+                           Beat(at=5, character="sam", says="All gone.", action="finishes the fruit", move_to="",
+                                door="", done_with="the fruit", causes=[])])
+    clip = make_clip(w, ["you", "sam"], out, 0, 0)
+    apply_clip(w, clip, upto=2)  # a break-in before the last bite: still holding it
+    assert sam.holding == ["a piece of fruit"]
+    apply_clip(w, clip)
+    assert sam.holding == []
+    me.holding = ["a coffee"]
+    w = take_turn(w, MockDirector(), PlayerAction(plan=ActionPlan(summary="drink", feasible=True, why_not="", steps=[
+        PlanStep(text="drink the coffee", move_to="", door="", minutes=1, done_with="the coffee")])))
+    assert w.player().holding == []

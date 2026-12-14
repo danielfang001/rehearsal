@@ -174,7 +174,8 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   one of the OBJECT USES, so the simulator walks them there and does it; else ""; the beat's own `character`
   does the use: someone asking for a coffee doesn't make it, the one making it does), `give` ("<thing>@<person id>"
   if they hand something they're holding to someone next to them, else ""; use what they hold, don't fetch
-  another), and `causes`: the ids of the
+  another), `done_with` (something they're holding that leaves their hands in this beat: they finish eating or
+  drinking it, put it down, throw it away; else "". A bite isn't finishing it), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 

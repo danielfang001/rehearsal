@@ -411,6 +411,7 @@ class Beat(BaseModel):
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     give: str = ""  # if they hand over something they hold: "<thing>@<person id>", else ""
+    done_with: str = ""  # something they held that leaves their hands: eaten, drunk, put down, thrown away
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 

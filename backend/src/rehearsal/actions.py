@@ -24,6 +24,7 @@ class PlanStep(BaseModel):
     minutes: float  # time for the step itself, not counting the walk
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
     give: str = ""  # hand over something the player holds: "<thing>@<person id>" ("the apple@grandma"), else ""
+    done_with: str = ""  # something the player holds that leaves their hands: eaten, drunk, put down, thrown away
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
 
 
@@ -73,6 +74,8 @@ Rules:
   simulator then knows what the player did with what); otherwise "".
   `give`: if the step hands something the player is holding (PEOPLE says what each person holds) to someone:
   "<thing>@<their id>", e.g. "the apple@grandma", with `move_to` "near:<their id>"; otherwise "".
+  `done_with`: if the step uses up or gets rid of something the player is holding (eats the apple, drinks the
+  coffee, puts the mug down, throws the wrapper away): that thing ("the apple"); otherwise "".
   `say`: if the action includes speaking ("give her the apple and tell her to eat"), the exact words the player
   says in that step, short and natural, in the player's voice ("You should eat something."). Words the player
   put in quotes are copied exactly. The player sees and can edit this before it happens. Otherwise "".

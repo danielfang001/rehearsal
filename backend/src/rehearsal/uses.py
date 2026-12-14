@@ -310,16 +310,32 @@ def listing(w: World, things: list[Furniture]) -> str:
     return "; ".join(out)
 
 
+def _match_held(c: Character, thing: str) -> str | None:
+    """What they hold that's this thing, matched loosely ("the apple" finds "an apple"); holding one thing,
+    that's the one."""
+    import re
+    bare = lambda s: re.sub(r"^(a|an|the|some|my|your|her|his|their)\s+", "", s.strip().lower())
+    held = next((h for h in c.holding if bare(h) == bare(thing) or bare(thing) in bare(h) or bare(h) in bare(thing)), None)
+    if held is None and len(c.holding) == 1:
+        held = c.holding[0]
+    return held
+
+
+def let_go(c: Character, thing: str) -> str:
+    """Something leaves their hands: eaten, drunk, put down, thrown away. Returns what, or "" if they held
+    nothing like it."""
+    held = _match_held(c, thing) if thing.strip() else None
+    if held:
+        c.holding.remove(held)
+    return held or ""
+
+
 def hand_over(w: World, giver: Character, spec: str) -> str:
     """Give something the giver holds to someone near them: spec "<thing>@<person id>" ("the apple@grandma").
     The thing is matched loosely ("the apple" finds "an apple"); holding one thing, that's the one. Returns what happened, or "" if it couldn't."""
-    import re
     thing, _, to = spec.rpartition("@")
     other = next((c for c in w.characters if c.id == to.strip() and c.status == "present" and c.id != giver.id), None)
-    bare = lambda s: re.sub(r"^(a|an|the|some|my|your|her|his|their)\s+", "", s.strip().lower())
-    held = next((h for h in giver.holding if bare(h) == bare(thing) or bare(thing) in bare(h) or bare(h) in bare(thing)), None)
-    if held is None and len(giver.holding) == 1:  # "the fruit" while holding "an apple": the one thing they hold
-        held = giver.holding[0]
+    held = _match_held(giver, thing)  # "the fruit" while holding only "an apple": the apple
     if not other or not held:
         return ""
     if max(abs(giver.pos[0] - other.pos[0]), abs(giver.pos[1] - other.pos[1])) > 2:
