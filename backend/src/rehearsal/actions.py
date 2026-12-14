@@ -24,6 +24,7 @@ class PlanStep(BaseModel):
     minutes: float  # time for the step itself, not counting the walk
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
     give: str = ""  # hand over something the player holds: "<thing>@<person id>" ("the apple@grandma"), else ""
+    say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
 
 
 class ActionPlan(BaseModel):
@@ -55,8 +56,8 @@ PLAN_SYSTEM = """You turn a player's free-text action in a rehearsal simulator i
 The simulator is a realistic place; the player is practicing a real situation.
 
 Rules:
-- Only physical, realistic actions the player could do here. Speech goes elsewhere; if the text is
-  mostly something to say, plan only the physical part (e.g. "walk over to Priya").
+- Only physical, realistic actions the player could do here. If the text is mostly something to say, plan
+  only the physical part (e.g. "walk over to Priya"): plain speech is sent with Say.
 - `summary`: second person without a subject, short: "close the doors and head outside".
 - `steps`: 1-8 steps in order. Each step: `text` (short, "close the meeting room door"), `move_to` (where the
   player goes first: a landmark or area name, "at:<object id>", "near:<character id>", or "" to stay),
@@ -72,6 +73,9 @@ Rules:
   simulator then knows what the player did with what); otherwise "".
   `give`: if the step hands something the player is holding (PEOPLE says what each person holds) to someone:
   "<thing>@<their id>", e.g. "the apple@grandma", with `move_to` "near:<their id>"; otherwise "".
+  `say`: if the action includes speaking ("give her the apple and tell her to eat"), the exact words the player
+  says in that step, short and natural, in the player's voice ("You should eat something."). Words the player
+  put in quotes are copied exactly. The player sees and can edit this before it happens. Otherwise "".
 - Use what the player already holds. Holding an apple, "offer Grandma some fruit" is one step that gives the
   apple: don't take another from the bowl. Only take or make one if they don't have it.
 - `feasible`: false only if it's impossible here (no such object, physically absurd). Then explain in `why_not`.

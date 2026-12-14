@@ -96,7 +96,11 @@ export interface ScenarioInfo {
 
 export interface Payload { world: World; turns: number; reactor: string; notice: string }
 
-export interface PlanStep { text: string; move_to: string; door: string; minutes: number }
+export interface PlanStep {
+  text: string; move_to: string; door: string; minutes: number;
+  use?: string; give?: string; // "<thing>@<person id>": hand over something held
+  say?: string; // a line said during the step: the planner's best guess, editable in the preview
+}
 
 export interface ActionPlan {
   summary: string;

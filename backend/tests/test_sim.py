@@ -1301,3 +1301,10 @@ def test_you_can_hand_over_what_you_hold():
     step = PlanStep(text="give Sam the fruit", move_to="near:sam", door="", minutes=0.1, give="the fruit@sam")  # the one thing held
     engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="give Sam the apple", steps=[step], feasible=True, why_not="")))
     assert me.holding == [] and sam.holding == ["an apple"]
+
+    # a step can carry a line: logged as your speech, heard like a Say
+    step = PlanStep(text="wave at Sam", move_to="", door="", minutes=0.05, say="Thanks for dinner!")
+    n = len(w.log)
+    engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="wave", steps=[step], feasible=True, why_not="")))
+    said = [l for l in w.log[n:] if l.kind == "speech"]
+    assert [l.text for l in said] == ["Thanks for dinner!"] and said[0].speaker == me.id and "sam" in said[0].witnesses

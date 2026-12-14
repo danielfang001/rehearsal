@@ -189,6 +189,7 @@ function followSuggestion() {
 
 function clearPreview() {
   pending = null;
+  said.clear();
   $("preview").hidden = true;
 }
 
@@ -221,6 +222,8 @@ function editLeftover() {
   if (left) showPreview(structuredClone(left), true);
 }
 
+const said = new Set<number>(); // steps whose line box you opened (shown even while empty)
+
 function showPreview(p: ActionPlan, editing = false) {
   const el = $("preview");
   el.hidden = false;
@@ -237,12 +240,29 @@ function showPreview(p: ActionPlan, editing = false) {
   const mins = m < 1 ? `${Math.round(m * 60)} sec` : `${m.toFixed(m % 1 ? 1 : 0)} min`;
   const step = (s: PlanStep) => esc(s.text) + `<span class="muted">${s.move_to ? ` · ${esc(placeName(s.move_to))}` : ""}${s.door ? ` · door ${esc(s.door.split(":")[1])}` : ""}</span>`;
   const x = (i: number) => (editing && p.steps.length > 1 ? `<button class="small x" data-i="${i}" title="Remove this step">×</button>` : "");
+  // a line said during the step: the planner's guess, yours to change (empty = say nothing)
+  const says = (s: PlanStep, i: number) => s.say !== undefined && s.say !== null && (s.say !== "" || said.has(i))
+    ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say)}</textarea></label>`
+    : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say something</button>`;
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
-    <ol>${p.steps.map((s, i) => `<li>${step(s)}${x(i)}</li>`).join("")}</ol>
+    <ol>${p.steps.map((s, i) => `<li>${step(s)}${x(i)}${says(s, i)}</li>`).join("")}</ol>
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
     <div class="buttons"><button id="pvGo">Do it (Enter)</button>${editing ? `<button id="pvWords" class="small">Rewrite…</button>` : ""}<button id="pvCancel" class="small">${editing ? "Cancel" : "Edit"}</button></div>`;
   $("pvGo").onclick = confirmPlan;
   $("pvCancel").onclick = () => { clearPreview(); $("input").focus(); };
+  el.querySelectorAll<HTMLTextAreaElement>("textarea[data-say]").forEach((t) => {
+    const fit = () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight}px`; };
+    fit();
+    t.oninput = () => { p.steps[Number(t.dataset.say)].say = t.value; fit(); };
+    t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmPlan(); } };
+  });
+  el.querySelectorAll<HTMLButtonElement>(".addsay").forEach((b) => (b.onclick = () => {
+    const i = Number(b.dataset.i);
+    p.steps[i].say = "";
+    said.add(i);
+    showPreview(p, editing);
+    el.querySelector<HTMLTextAreaElement>(`textarea[data-say="${i}"]`)?.focus();
+  }));
   el.querySelectorAll<HTMLButtonElement>(".x").forEach((b) => (b.onclick = () => {
     p.steps.splice(Number(b.dataset.i), 1);
     showPreview(p, true);

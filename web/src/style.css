@@ -478,3 +478,8 @@ body:not(.building) #bPeople { display: none; }
 
 /* what someone holds, under their name on the portrait cards */
 #people .person .hands { font-size: 10.5px; color: #e6c062; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+
+/* a line said during a step of a Do, editable before it happens */
+#preview li .says { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0 4px; color: #e6c062; font-size: 12px; }
+#preview li .says textarea { flex: 1; resize: none; overflow: hidden; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 3px 6px; font: inherit; font-size: 13px; }
+#preview li .addsay { margin-left: 8px; padding: 0 6px; font-size: 11px; opacity: 0.75; }

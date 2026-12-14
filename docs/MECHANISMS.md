@@ -397,6 +397,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Things on surfaces: a kind with `on_top` (small, never solid) can share a tile with one whose kind has
   `surface` (desk, counter, shelf, bench). It's drawn and picked above the surface; moving or removing the
   surface takes it along.
+- A Do step can carry a line (`say`): the planner writes its best guess (quoted words copied exactly), the
+  preview shows it in a box you can change or empty, and "+ say something" adds one to any step. It's logged
+  as your speech after the step, heard like a Say from where you stand then.
 - Handing over: an action step or a scene beat can have `give` "<thing>@<person id>": the thing moves from
   the doer's hands to that person's, if they stand within 2 tiles (`uses.hand_over`). The thing is matched
   loosely; someone holding one thing hands that one. The planner sees what everyone holds and is told to use
