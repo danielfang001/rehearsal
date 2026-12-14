@@ -373,6 +373,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A kind can have states that change how it behaves (`state_rules`: a closed door is solid, opaque and blocks
   sound) and can stand in a wall (`in_wall`). Doors are such kinds: every tile of one is a doorway, so a
   `double door` (2 tiles) works like a door. Its look can differ by state.
+- Uses can also change an object's state (the TV goes on), put things in hands (`hold`, `give`) or take them
+  out (`drop`), and add or remove objects. People carry a `holding` list; everyone who sees them is told what
+  they hold. `uses.apply` does these after the walk and any door.
 
 ## 14. Faces
 

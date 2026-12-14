@@ -52,6 +52,7 @@ class Character(BaseModel):
     path: list[tuple[int, int]] = []  # the walk they took this turn, for animation
     status: Literal["present", "left"] = "present"
     action: str = ""  # visible action this turn: "crosses arms"
+    holding: list[str] = []  # things in their hands: "a coffee"
     hears: str = ""  # how well they heard the player this turn: clear / partial / none
     activity: str = ""  # what they're doing when nothing new happens: "typing the staffing plan"
     beliefs: list[str] = []  # their own short notes about what's going on; can be wrong

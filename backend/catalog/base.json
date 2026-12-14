@@ -78,7 +78,7 @@
     "counter": {
       "aliases": ["fridge", "stove", "sink"],
       "size": [4, 1], "letter": "k", "solid": true, "see_through": true, "color": "#8f969e",
-      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }] }, { "label": "Make a coffee for {name}", "say": "make a coffee and bring it to {name}", "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "person" }, { "wait": 3 }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }] }],
+      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": "make a coffee and bring it to {name}", "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "person" }, { "wait": 3 }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
       "look": [
         { "rect": [0, 4, "w", "h-8"], "fill": "#8f969e" },
         { "rect": [0, 4, "w", "h-8"], "stroke": "#6f767e", "width": 2 },
@@ -148,7 +148,8 @@
     "tv": {
       "aliases": ["television"],
       "size": [3, 1], "letter": "t", "solid": true, "color": "#30343c",
-      "uses": [{ "label": "Turn the TV on", "effects": [{ "go": "here" }, { "wait": 0.2 }] }, { "label": "Turn the TV off", "effects": [{ "go": "here" }, { "wait": 0.2 }] }],
+      "states": ["off", "on"], "default_state": "off",
+      "uses": [{ "label": "Turn the TV on", "if_state": "off", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "on" }] }, { "label": "Turn the TV off", "if_state": "on", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "off" }] }],
       "look": [
         { "rect": [4, 6, "w-8", 12], "fill": "#1b1d22" },
         { "rect": [8, 8, "w-16", 7], "fill": "#3a5a7a" }
@@ -184,7 +185,7 @@
     "bin": {
       "aliases": ["trash"],
       "size": [1, 1], "letter": "o", "solid": true, "see_through": true, "color": "#55595f",
-      "uses": [{ "label": "Have a smoke", "say": "light a cigarette by the ashtray and smoke it", "effects": [{ "go": "here" }, { "wait": 5 }] }],
+      "uses": [{ "label": "Have a smoke", "say": "light a cigarette by the ashtray and smoke it", "effects": [{ "go": "here" }, { "wait": 5 }] }, { "label": "Throw away {held}", "say": "throw {held} in {the}", "if_holding": "*", "when": { "label_ends": "bin" }, "effects": [{ "go": "here" }, { "drop": "*" }] }],
       "look": [
         { "circle": [24, 26, 12], "fill": "#55595f" },
         { "circle": [24, 26, 7], "fill": "#2f3236" }

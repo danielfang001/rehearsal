@@ -101,11 +101,17 @@ class Effect(BaseModel):
     go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
     wait: float | None = None  # take this many minutes
     door: Literal["open", "closed"] | None = None  # open or close the object (doors)
+    state: str | None = None  # put the object in this state ("on")
+    hold: str | None = None  # the person now holds this ("a coffee")
+    drop: str | None = None  # they stop holding it; "*" = the thing they hold
+    give: str | None = None  # the person the use is for now holds this (with for_each_person)
+    add: str | None = None  # put a new object of this kind beside this one
+    remove: bool | None = None  # take this object off the map
 
     @model_validator(mode="after")
     def _one(self):
         if len(self.model_dump(exclude_none=True)) != 1:
-            raise ValueError("an effect is exactly one of: go, wait, door")
+            raise ValueError("an effect is exactly one of: " + ", ".join(Effect.model_fields))
         return self
 
 
@@ -116,6 +122,7 @@ class Use(BaseModel):
     for_each_person: bool = False  # one menu item per person here: "Make a coffee for Priya"
     when: When | None = None  # only for objects with this label or shape
     if_state: str = ""  # only when the object is in this state
+    if_holding: str = ""  # only when the person holds this; "*" = anything. {held} in the label is the thing
     prefill: str = ""  # instead of effects: put this text in the Do box, for the player to finish
     effects: list[Effect] = []
 
@@ -125,8 +132,10 @@ class Use(BaseModel):
             raise ValueError(f"use {self.label!r}: needs effects or a prefill")
         if sum(1 for e in self.effects if e.go) > 1:
             raise ValueError(f"use {self.label!r}: one go at most (for now)")
-        if any(e.go == "person" for e in self.effects) and not self.for_each_person:
-            raise ValueError(f"use {self.label!r}: go person needs for_each_person")
+        if any(e.go == "person" or e.give for e in self.effects) and not self.for_each_person:
+            raise ValueError(f"use {self.label!r}: go person and give need for_each_person")
+        if any(e.drop == "*" for e in self.effects) and not self.if_holding:
+            raise ValueError(f"use {self.label!r}: drop * needs if_holding")
         return self
 
 
@@ -149,10 +158,18 @@ class Kind(BaseModel):
     @model_validator(mode="after")
     def _states_known(self):
         named = set(self.state_rules) | (set(self.look) if isinstance(self.look, dict) else set())
-        named |= {u.if_state for u in self.uses if u.if_state}
+        named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
         return self
+
+
+def _check_adds(kinds: dict) -> None:
+    for name, k in kinds.items():
+        for u in k.uses:
+            for e in u.effects:
+                if e.add and e.add not in kinds:
+                    raise ValueError(f"{name}: use {u.label!r} adds {e.add!r}, which isn't a kind")
 
 
 class PaletteItem(BaseModel):
@@ -168,6 +185,7 @@ class Catalog(BaseModel):
 
     @model_validator(mode="after")
     def _known(self):
+        _check_adds(self.objects)
         for p in self.palette:
             if p.kind not in self.objects:
                 raise ValueError(f"palette: no kind {p.kind!r}")

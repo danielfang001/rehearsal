@@ -921,3 +921,37 @@ def test_a_double_door_is_two_doorway_tiles_that_open_and_close_together():
     assert not tiles & _opaque(w.room)
     above, below = (dd.x, dd.y - 1), (dd.x + 1, dd.y + 1)
     assert set(path(w.room, above, below)) & tiles  # the short way is through it
+
+
+def test_uses_change_state_and_what_people_hold():
+    """Effects beyond walking: the TV's state decides which of its uses shows; making a coffee puts one in your
+    hands, making one for someone puts one in theirs; a use that needs something in hand only shows when you
+    hold it, and drops it. Everyone nearby sees what you hold."""
+    from rehearsal import uses
+    from rehearsal.actions import menu
+    from rehearsal.perception import perceive
+    w = server.load_scenario("roommates")
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    assert [u.label for u in uses.uses_of(tv)] == ["Turn the TV on"]
+    clip = make_clip(w, ["you", "sam"], scene_out(beats=[
+        Beat(at=1, character="sam", says="", action="turns the TV on", move_to="", use=f"{tv.id}:Turn the TV on", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    assert tv.state == "on" and [u.label for u in uses.uses_of(tv)] == ["Turn the TV off"]
+
+    w = server.load_scenario("resignation")
+    me, other = w.player(), next(c for c in w.characters if not c.is_player)
+    coffee = next(f for f in w.room.furniture if f.id == "coffee")
+    bin_ = next(f for f in w.room.furniture if f.id == "ashtray")
+    assert not any(m.label.startswith("Throw away") for m in menu(w, bin_.x, bin_.y))  # empty hands
+    assert uses.run(w, me, "coffee:Make yourself a coffee") and me.holding == ["a coffee"]
+    assert uses.run(w, me, f"coffee:Make a coffee for {{name}}@{other.id}") and other.holding == ["a coffee"]
+    other.pos = list(me.pos)
+    other.pos[0] += 1
+    assert "holding a coffee" in perceive(w, other)
+    labels = [m.label for m in menu(w, bin_.x, bin_.y)]
+    assert "Throw away a coffee" in labels
+    assert uses.run(w, me, "ashtray:Throw away {held}") and me.holding == []
+    assert not uses.run(w, me, "ashtray:Throw away {held}")  # nothing left to throw away
+    w2 = server.load_scenario("resignation")
+    assert uses.find(w2, "coffee:Make a coffee for Marcus@marcus")  # the name filled in, as the model writes it

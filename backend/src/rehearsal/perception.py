@@ -104,6 +104,8 @@ def perceive(w: World, c: Character) -> str:
     seat = sitting_on(w, c)
     lines = [f"Where: in the {area}{' (' + desc + ')' if desc else ''}, "
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
+    if c.holding:
+        lines.append("In your hands: " + ", ".join(c.holding))
 
     opaque = _opaque(w.room)
     people = []
@@ -111,7 +113,7 @@ def perceive(w: World, c: Character) -> str:
         if o.id == c.id or o.status != "present":
             continue
         if sees(w.room, pos, tuple(o.pos), opaque):
-            doing = o.action or o.activity
+            doing = ", ".join(x for x in (o.action or o.activity, "holding " + " and ".join(o.holding) if o.holding else "") if x)
             who = "the player" if o.is_player else o.name
             on = sitting_on(w, o)
             people.append(f"{who} ({dist(pos, tuple(o.pos)):.0f} tiles away, in the {area_of(w.room, tuple(o.pos))}"

@@ -97,20 +97,22 @@ def watchers(w: World) -> set[str]:
     return visible_people(w, w.player()) & {c.id for c in w.npcs()}
 
 
-def _fill_from_use(w: World, x) -> None:
-    """A step or beat that names a use ("fridge:Get a drink") gets where to go and any door from the catalog,
-    unless it already says. Unknown uses are ignored (the free text still happens)."""
+def _fill_from_use(w: World, x, who) -> tuple | None:
+    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog,
+    unless it already says. Returns the use, looked up now (before a door it opens changes what applies), for
+    uses.apply after the walk. Unknown uses are ignored: the free text still happens."""
     if not getattr(x, "use", ""):
-        return
+        return None
     found = uses.find(w, x.use)
     if not found:
         log_.warning("unknown use %r", x.use)
-        return
-    p = uses.plan(*found)
+        return None
+    p = uses.plan_of(w, x.use, who)
     if not x.move_to and not x.door:
         x.move_to = p.move_to
     if not x.door and p.door:
         x.door = p.door
+    return found
 
 
 def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
@@ -119,7 +121,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     player into a new person's view, so they can react. Returns the steps not done yet."""
     p = w.player()
     for i, step in enumerate(steps):
-        _fill_from_use(w, step)
+        used = _fill_from_use(w, step, p)
         door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
         if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
             spot = min(catalog.tiles(door), key=lambda t: dist(t, tuple(p.pos)))  # its nearest tile (wide doors)
@@ -133,6 +135,8 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
+        if used:
+            uses.apply(w, p, used, step.use)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
@@ -282,7 +286,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
-            _fill_from_use(w, b)
+            used = _fill_from_use(w, b, c)
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
                 # using a door: stop beside it, not in the doorway it's about to close
                 d = next(f for f in w.room.furniture if f.id == b.door.partition(":")[0])
@@ -299,6 +303,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
+            if used:
+                uses.apply(w, c, used, b.use)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action
@@ -496,9 +502,13 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
     for b in target.beats:
         if b.at > at:
             break
+        used = uses.find(w, b.use) if b.use else None  # before the door changes what applies
         run_steps(w, clip, [PlanStep(text=b.action, move_to=b.move_to, door="", minutes=0)], set(), checkpoints=False)
         if b.door:
             set_door(w, b.door)
+        who = next((c for c in w.characters if c.id == b.character), None)
+        if used and who:
+            uses.apply(w, who, used, b.use)
         clip.beats[-1].door = b.door
     w.clock = max(w.clock, clip.start + int(at))
     clip.duration, clip.cut_at = target.duration, at

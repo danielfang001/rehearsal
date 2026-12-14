@@ -154,7 +154,8 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
   "<door id>:closed" if they open or close a door, else ""), `use` ("<object id>:<use label>" if the beat is
-  one of the OBJECT USES, so the simulator walks them there and does it; else ""), and `causes`: the ids of the
+  one of the OBJECT USES, so the simulator walks them there and does it; else ""; the beat's own `character`
+  does the use: someone asking for a coffee doesn't make it, the one making it does), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
@@ -242,7 +243,9 @@ def _blocks(w: World, members: list[str]) -> str:
     out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
     out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if catalog.in_wall(f)))
-    out.append("OBJECT USES (<object id> (name): use | use): " + uses.listing(w, w.room.furniture))
+    out.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
+                 "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
+                 "works): " + uses.listing(w, w.room.furniture))
     out.append("SEATS (sit with at:<seat id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind in SEATS and f.label) )
     return "\n".join(out)

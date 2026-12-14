@@ -107,7 +107,9 @@ def place_description(w: World) -> str:
     things = [f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x + f.w // 2, f.y + f.h // 2))}{', a seat' if f.kind in SEATS else ''})"
               for f in w.room.furniture if f.kind not in ("wall", "glass", "tree") and not catalog.in_wall(f)]
     lines.append("OBJECTS: " + ", ".join(things))
-    lines.append("OBJECT USES (<object id> (name): use | use): " + uses.listing(w, w.room.furniture))
+    lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
+                 "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
+                 "works): " + uses.listing(w, w.room.furniture))
     p = w.player()
     lines.append("PEOPLE:")
     for c in w.characters:
@@ -173,14 +175,16 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
     here = f"tile:{x},{y}"
     people = [c for c in w.npcs() if c.status == "present"]
     items: list[MenuItem] = []
-    for u in uses.uses_of(thing):
+    me = w.player()
+    for u in uses.uses_of(thing, me):
+        item = uses.held(u, me)
         if u.prefill:
-            items.append(MenuItem(label=uses.fill(u.label, thing), prefill=uses.fill(u.prefill, thing), mode="do"))
+            items.append(MenuItem(label=uses.fill(u.label, thing, item=item), prefill=uses.fill(u.prefill, thing, item=item), mode="do"))
             continue
         for c in (people if u.for_each_person else [None]):
-            p = uses.plan(thing, u, here, (c.id, c.name) if c else None)
-            items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else ""),
-                                  plan=_plan(p.text, p.move_to, p.minutes, p.door, f"{thing.id}:{u.label}")))
+            p = uses.plan(thing, u, here, (c.id, c.name) if c else None, item)
+            items.append(MenuItem(label=uses.fill(u.label, thing, c.name if c else "", item),
+                                  plan=_plan(p.text, p.move_to, p.minutes, p.door, uses.ref(thing, u, c.id if c else ""))))
     items += [MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
               MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
     return items

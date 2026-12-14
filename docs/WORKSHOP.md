@@ -1,7 +1,7 @@
 # The workshop: objects and tiles as data
 
-Status: steps 1, 2 and the first half of 3 built (the catalog, drawing from it, uses with today's building
-blocks, and states that change behaviour, with doors in the catalog). The rest is designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+Status: steps 1 to 3 built (the catalog, drawing from it, uses, states that change behaviour with doors in the
+catalog, and the hold, drop, give, state, add and remove effects). Steps 4 to 6 are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -231,7 +231,11 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    fill `"floor"`), and helpers in `catalog.py` (`tiles`, `in_wall`, `rule`, `doorways`) that walking, sight,
    hearing, the builder and the layout use instead of "a door is one tile at its corner". `add_door` takes a
    `kind`, so the builder can place a `double door`. The four built-in maps still match the old drawing, doors
-   included. Holding and the other effects are the second half.
+   included. **Second half done:** the effects `state`, `hold`, `drop` (`"*"` = what you hold), `give`, `add`
+   and `remove`; `if_holding` on a use, with `{held}` in its label; `Character.holding`, which people nearby
+   see; uses done for someone are named `<object id>:<use>@<person id>`. The TV now has on and off states,
+   coffee ends up in someone's hands, and a bin takes what you throw away. Known gap: a use has one walk, so
+   "make a coffee for Priya" walks to Priya but not to the counter first.
 4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)

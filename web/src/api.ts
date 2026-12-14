@@ -26,6 +26,7 @@ export interface Character {
   action: string;
   hears: string;
   activity: string;
+  holding?: string[]; // things in their hands: "a coffee"
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
