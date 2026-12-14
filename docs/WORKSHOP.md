@@ -1,0 +1,209 @@
+# The workshop: objects and tiles as data
+
+Status: design, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+
+## The problem
+
+What each object is and does is spread through the code:
+
+- `world_map.py` lists which kinds block walking (`BLOCKING`), which you can sit on (`SEATS`) and which you can
+  see through (`SEE_THROUGH`).
+- `room.ts` has drawing code for each of 17 kinds (sofa, bed, tree, car...).
+- `actions.py` builds the right-click menu by hand. A counter labelled "Coffee" gets "Make yourself a coffee"
+  because the code checks for that exact label.
+- Using something changes nothing. "Fills a glass at the fridge" is a line in the log: nobody holds a glass, and
+  the fridge is the same afterwards.
+
+So adding a lawn mower means editing Python and TypeScript, and mowing the lawn can't change the grass.
+
+## The idea
+
+1. Every object kind and tile kind is an entry in a **catalog** (data): how it looks, whether it blocks walking
+   or sight, its states, and its **uses**.
+2. A use is a list of **effects**. Effects come from a small, fixed set of building blocks that the engine
+   runs. The engine never knows what a "mower" is; it knows "take this object along", "change the tile under
+   you" and so on.
+3. The **workshop** is the builder writing catalog entries when you ask for something new ("add a lawn mower").
+   If your request needs a building block that doesn't exist yet, that's a code change (self-evolution, TODO.md),
+   made once, and then any entry can use it.
+
+## The building blocks
+
+Each effect is one of these. The first group is what the game already does, the rest is new.
+
+Already exists (moved into data):
+
+| Effect | What it does | Example |
+|---|---|---|
+| `go` | walk to the object: in front, beside, or onto it | go to the fridge |
+| `sit` | end on the object, seated | sit on the sofa |
+| `wait` | take some minutes | 3 minutes to make coffee |
+| `door` | open or close (doors only, for now) | close the meeting room door |
+
+New:
+
+| Effect | What it does | Example |
+|---|---|---|
+| `hold` | the person now holds an item (a name, not an object on the map) | holding a coffee |
+| `drop` | they stop holding it, optionally leaving an object behind | put the mug on the desk |
+| `give` | hand what they hold to someone nearby | give Priya the coffee |
+| `state` | set an object's state; each state can have its own look | fridge "open", mower "running" |
+| `take_along` | the object moves with the person until they put it down | push the lawn cart |
+| `cover` | walk over every tile of an area (or a set of tiles), one by one | mow the whole front lawn |
+| `tile` | change tiles: the one under you, the ones you cover, or an area | long grass -> cut grass |
+| `add` / `remove` | put an object on the map or take one away | plant a tree; finish a drink |
+| `noise` | the use makes noise for its duration: people nearby hear it, and it covers quiet talk | the mower is loud |
+
+Effects can carry a condition: `"if": "holding a coffee"`, `"if_state": "closed"`, `"if_tile": "long grass"`.
+A use whose condition isn't met doesn't show in the menu.
+
+These cover the two test cases: a lawn cart (`take_along`, `state` "full", `sit`) and a mower (`take_along`,
+`cover`, `tile`, `noise`). Things no block covers (water that spreads, a car you can drive down the street) wait
+for a new block.
+
+## What an entry looks like
+
+```json
+{
+  "objects": {
+    "lawn mower": {
+      "size": [1, 1],
+      "solid": true,
+      "see_through": true,
+      "states": ["off", "running"],
+      "look": {
+        "off":     [{ "rect": [0.2, 0.3, 0.6, 0.5], "color": "#b8423b" }, { "circle": [0.5, 0.55, 0.15], "color": "#333" }],
+        "running": [{ "rect": [0.2, 0.3, 0.6, 0.5], "color": "#d9534f" }, { "circle": [0.5, 0.55, 0.15], "color": "#333" }]
+      },
+      "uses": [
+        {
+          "label": "Mow the lawn",
+          "say": "mows the lawn",
+          "effects": [
+            { "take_along": true },
+            { "state": "running" },
+            { "noise": "loud" },
+            { "cover": "area", "minutes_per_tile": 0.2,
+              "each_tile": [{ "tile": "under", "from": "long grass", "to": "cut grass" }] },
+            { "state": "off" }
+          ]
+        }
+      ]
+    },
+    "fridge": {
+      "size": [1, 1],
+      "solid": true,
+      "look": { "default": [{ "rect": [0.1, 0.05, 0.8, 0.9], "color": "#f2f2f2" }] },
+      "uses": [
+        { "label": "Get a drink", "say": "gets a drink from the fridge",
+          "effects": [{ "go": "front" }, { "wait": 1 }, { "hold": "a cold drink" }] }
+      ]
+    }
+  },
+  "tiles": {
+    "long grass": { "look": { "color": "#4f7a3a", "pattern": "tufts" }, "walk": "slow" },
+    "cut grass":  { "look": { "color": "#6a9a4a", "pattern": "stripes" } }
+  }
+}
+```
+
+Looks are made of a few shapes (rect, circle, line) on a 0-1 grid over the object's tiles, plus an optional
+image later. That's enough for the current 17 kinds and simple enough for the builder to write.
+
+## Where the catalog lives
+
+- **Built-in:** `backend/catalog/base.json`, in git: today's 17 kinds and tiles, turned into entries.
+- **Yours:** `backend/catalog/mine/*.json`, git-ignored like your scenarios, written by the workshop.
+- A scenario saves the entries it uses inside itself, so it still loads if the catalog changes or an entry is
+  deleted.
+
+## What changes in the game
+
+| Part | Today | With the catalog |
+|---|---|---|
+| Map drawing (`room.ts`) | one block of code per kind | draws any entry from its shapes, by state |
+| Walking and sight (`world_map.py`) | fixed lists of kinds | read `solid`, `see_through`, `seat` from the entry |
+| Right-click menu (`actions.py`) | hand-written per kind | one item per use whose condition is met |
+| Your actions (`PlanStep`) | free text plus a place | a step can name an object and a use: `use: "mower:Mow the lawn"` |
+| Other people (scene prompt) | only furniture names | each object's uses and current state; what everyone holds |
+| Scene output (`Beat`) | `action` is free text | a beat can also name an object and a use, and the engine runs its effects |
+| World state | furniture with a `state` for doors | any object's state, tiles that change, what each person holds |
+| Hearing (`perception.py`) | distance and walls | plus noise from objects in use |
+
+The free-text `action` stays. Not everything needs a use ("rubs the back of the neck"). Uses are for things that
+change the world.
+
+## How Claude sees it
+
+People must react to a changed world, so the scene prompt gets lines like:
+
+- `objects: fridge (uses: get a drink); lawn mower (off; uses: mow the lawn)`
+- `the front lawn: half mowed (14 of 30 tiles cut grass)`
+- `Sam is holding: a cold drink`
+
+And the rules say: when someone uses an object in a way that changes something, name the object and use in the
+beat (`use`), so the change really happens.
+
+## The workshop (the builder side)
+
+A new builder tool, `make_object` (and `make_tile`): the builder writes an entry, the server checks it, and it
+is saved to `catalog/mine/`. The check:
+
+- every effect is a known building block with valid fields
+- states named in `state` effects exist in `states`
+- tiles named in `tile` effects exist (or are made in the same call)
+- the look draws without errors (the builder sees a picture of it, like it sees the map)
+
+If the user asks for something the blocks can't do, the builder says so plainly ("the game can't make water
+spread yet") instead of faking it with text.
+
+### The builder's gap log
+
+Whenever the builder hits something the game doesn't let it do, or that gets in its way, it reports it with a
+tool, `report_gap`, and keeps going with what it can do. This applies to the whole builder, not only objects:
+
+- a missing building block ("no way to make water spread")
+- a tool that doesn't do what it needs ("set_person can't give someone a limp")
+- a tool that's awkward or confusing ("had to place 40 fence tiles one by one")
+- a check that rejects something reasonable
+
+Each report is one JSON line appended to `backend/workshop/gaps.jsonl` (git-ignored: it quotes your requests):
+the time, the scenario, what you asked for, what blocked it, what the builder did instead, and how much it
+mattered ("blocked" or "worked around"). The builder also tells you in its reply.
+
+A report can include a proposed fix, and the fix must be **general**: a building block or tool change that
+would serve many requests, not a patch for this one. It has to come with at least two other examples where the
+same fix would help, besides the one that blocked it. For example:
+
+- Bad: "add a `mow_lawn` effect."
+- Good: "add a `cover` effect: walk over every tile of an area, running effects on each tile. Here: mowing the
+  lawn. Also: vacuuming a room, painting a wall section, raking leaves, searching a room for lost keys."
+
+If the builder can't think of two other uses, it reports the gap without a fix. A one-off fix would fill the
+game with special cases, which is the problem this design removes.
+
+The log is the to-do list for new building blocks and tool fixes: read it now and then, fix the most common
+gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolution can read the same log.
+
+## Build order
+
+1. **Catalog and drawing.** Load `base.json`; draw objects and tiles from it; walking and sight read it. Turn
+   the 17 existing kinds into entries. Nothing should look or play differently: the playthrough and the
+   screenshots must match.
+2. **Uses with today's blocks.** Menu from uses; `PlanStep` and `Beat` can name a use; `go`, `sit`, `wait`,
+   `door` run from data. Remove the hand-written menu code.
+3. **State and holding.** `hold`, `drop`, `give`, `state`, `add`, `remove`; the prompt shows states and what
+   people hold.
+4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
+5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
+   (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)
+6. **Test with real requests:** "add a lawn cart" and "add a lawn mower and let me mow the front lawn". The cut
+   grass must show on the map and stay cut next turn, and someone nearby should notice the noise.
+
+## Open questions
+
+- Can a held item be put down as a real object (a mug on the desk), or are held items only names at first?
+  Proposed: names first; `drop` can `add` an object if the entry says so.
+- Should people use objects on their own (habits, "today")? That's the "characters acting like real people"
+  item; with uses in data, the scene prompt can offer them.
+- How big can the catalog get before the prompt is too long? Proposed: list only objects within sight.

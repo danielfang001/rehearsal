@@ -840,3 +840,20 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
     saved = [json.loads(x) for f in scenes.LEAKS_DIR.glob("*.jsonl") for x in f.read_text().splitlines()]
     assert len(saved) == 1 and saved[0]["leaks"][0]["why"] == "nobody told him about the job"
     assert "ONLY MARCUS KNOWS" in saved[0]["blocks"]["marcus"] and saved[0]["still_there"] == []
+
+
+def test_builder_reports_gaps_and_only_general_fixes():
+    """report_gap appends to the gap log. A proposed fix needs two other uses; otherwise it's refused."""
+    from rehearsal import draft
+    d = draft.Draft()
+    base = {"asked": "let me mow the lawn", "blocked_by": "no way to change tiles as someone walks",
+            "did_instead": "left the lawn as is", "severity": "blocked"}
+    _, ok = d.run("report_gap", {**base, "fix": "add a mow_lawn effect"})
+    assert not ok
+    _, ok = d.run("report_gap", {**base, "fix": "a cover effect: walk every tile of an area, running effects on each",
+                                 "other_uses": ["vacuuming a room", "raking leaves"]})
+    assert ok
+    _, ok = d.run("report_gap", base)  # no fix is fine
+    assert ok
+    lines = [json.loads(x) for x in (draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()]
+    assert len(lines) == 2 and lines[0]["other_uses"] == ["vacuuming a room", "raking leaves"] and lines[1]["fix"] == ""

@@ -9,7 +9,11 @@ places, and events. An old draft or scenario with a "layout" is turned into tile
 """
 
 import copy
-from typing import Callable
+import json
+import os
+from datetime import datetime
+from pathlib import Path
+from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
@@ -751,3 +755,36 @@ def tool_list() -> list[dict]:
     """Tools in the form an MCP client wants."""
     return [{"name": t.name, "description": t.desc, "inputSchema": t.schema()} for t in TOOLS.values()]
 
+
+
+# ---------------------------------------------------------------- gaps
+
+# What the builder couldn't do, or what got in its way: one JSON line each. The to-do list for new building blocks
+# and tool fixes (docs/WORKSHOP.md). Git ignores it: it quotes the user's requests.
+GAPS_DIR = Path(os.environ.get("REHEARSAL_WORKSHOP") or Path(__file__).resolve().parents[2] / "workshop")
+
+
+class Gap(BaseModel):
+    asked: str  # what the user wanted, in their words
+    blocked_by: str  # what the game or a tool couldn't do, or what got in the way, concretely
+    did_instead: str  # what you did instead ("" if nothing)
+    severity: Literal["blocked", "worked around"]
+    fix: str = ""  # optional: a GENERAL fix (a building block or tool change for many requests), never a one-off
+    other_uses: list[str] = []  # required with a fix: at least two other cases it would help, besides this one
+
+
+@tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
+           "that falls short, something awkward), then carry on with what you can do. A proposed `fix` must be "
+           "general, a building block or tool change that serves many requests, with at least two `other_uses` "
+           "besides this one. Bad: 'add a mow_lawn effect'. Good: 'a cover effect that walks every tile of an area "
+           "and runs effects on each' (other uses: vacuuming a room, raking leaves). No general fix? Leave fix empty.")
+def report_gap(d: Draft, a: Gap) -> str:
+    if a.fix.strip() and len([u for u in a.other_uses if u.strip()]) < 2:
+        raise ValueError("a fix needs at least two other cases it would help, besides this one; "
+                         "if you can't name two, it's a one-off: report the gap with fix empty")
+    entry = {"at": datetime.now().isoformat(timespec="seconds"),
+             "scenario": d.data.get("scenario_id") or d.data.get("title", ""), **a.model_dump()}
+    GAPS_DIR.mkdir(parents=True, exist_ok=True)
+    with open(GAPS_DIR / "gaps.jsonl", "a") as f:
+        f.write(json.dumps(entry) + "\n")
+    return "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can."

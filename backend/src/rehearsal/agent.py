@@ -97,6 +97,9 @@ opinions, activity.
   save_to_library: things they really say (exact quotes), what they do when upset with the user, anything they'd
   never say out loud, whether they hold grudges (lets_go), and their habits. Ask about the people who matter most
   first, and stop when the user wants to get on with it.
+- When the game or a tool can't do what the user asked, or gets in your way, call report_gap, tell the user
+  plainly ("the game can't make water spread yet"), and do what you can. Never fake it with text that makes it
+  look done. A fix you propose must be general, with at least two other uses.
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 

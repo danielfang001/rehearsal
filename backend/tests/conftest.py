@@ -13,3 +13,10 @@ def _own_leak_log(monkeypatch, tmp_path):
     """Tests write caught leaks to a temporary folder, never backend/leaks/."""
     from rehearsal import scenes
     monkeypatch.setattr(scenes, "LEAKS_DIR", tmp_path / "leaks")
+
+
+@pytest.fixture(autouse=True)
+def _own_gap_log(monkeypatch, tmp_path):
+    """Tests write builder gap reports to a temporary folder, never backend/workshop/."""
+    from rehearsal import draft
+    monkeypatch.setattr(draft, "GAPS_DIR", tmp_path / "workshop")
