@@ -1556,17 +1556,17 @@ def test_things_in_hands_are_objects():
         c.routines = []
     me, sam = w.player(), w.char("sam")
     desk = next(f for f in w.room.furniture if f.kind == "desk")
-    w.room.furniture.append(Furniture(id="apple_1", kind="apple", x=desk.x, y=desk.y))
+    w.room.furniture.append(Furniture(id="desk_apple", kind="apple", x=desk.x, y=desk.y))
     labels = [m.label for m in menu(w, desk.x, desk.y)]
     assert "Take the apple" in labels and "Eat the apple" in labels  # (a use of the apple, there on the desk)
-    uses.run(w, me, "apple_1:Take {the}")
-    assert me.holding == ["an apple"] and not any(f.id == "apple_1" for f in w.room.furniture)
-    assert not uses.uses_of(things.find(w, "apple_1"), sam)  # it's in your hands, not Sam's
+    uses.run(w, me, "desk_apple:Take {the}")
+    assert me.holding == ["an apple"] and not any(f.id == "desk_apple" for f in w.room.furniture)
+    assert not uses.uses_of(things.find(w, "desk_apple"), sam)  # it's in your hands, not Sam's
     mine = [m.label for m in menu(w, *me.pos)]
     assert {"Eat the apple", "Put the apple down", "Give the apple to Sam", "Throw the apple away"} <= set(mine)
-    things.set_condition(w, things.find(w, "apple_1"), "half-eaten")
+    things.set_condition(w, things.find(w, "desk_apple"), "half-eaten")
     assert me.holding == ["an apple (half-eaten)"]
-    uses.run(w, me, "apple_1:Eat {the}")
+    uses.run(w, me, "desk_apple:Eat {the}")
     assert me.holding == ["an apple core"]
     # put down: onto a table within reach, otherwise the floor where you stand
     core = things.held(w, me)[0]

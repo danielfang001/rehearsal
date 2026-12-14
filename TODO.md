@@ -36,9 +36,6 @@ The order of items says nothing about priority.
 
 - Tutorial: in game on screen tutorial, a manual that can always open like rimworld. Tutorial for both editor and game. PLAYING guide rendered in the page gamelike in menu and esc popup.
 
-- Everything is an object, including what's in your hands: an apple in the fruit bowl is a real object with
-  its own uses (eat, give, put down), so new verbs are catalog entries, not new fields. Design: docs/OBJECTS.md.
-
 ## From Claude
 
 - Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on

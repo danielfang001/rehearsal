@@ -2,7 +2,7 @@
 
 Status: steps 1-5 built (objects in hands, conditions, free uses, new effects, containers, the model's side,
 the builder, the check). How it works now: docs/MECHANISMS.md
-section 16. Not yet: drawing things in people's hands on the map (they show on the cards). `door` on lines and steps stays for now.
+section 16. Things in hands are drawn at people's sides on the map: the first in the right hand, the second in the left. `door` on lines and steps stays for now.
 
 ## The problem
 

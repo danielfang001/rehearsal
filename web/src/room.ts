@@ -26,6 +26,8 @@ interface Pawn {
   thinking: Phaser.GameObjects.Text;
   walking?: Phaser.Tweens.Tween;
   tile: Tile;
+  hands: Phaser.GameObjects.Container; // what they hold, drawn small at their sides
+  handsKey: string; // what's drawn there now, so it's only redrawn when it changes
 }
 
 const hex = (c: string) => parseInt(c.replace("#", ""), 16);
@@ -632,6 +634,7 @@ export class RoomScene extends Phaser.Scene {
   /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
+    for (const p of this.pawns.values()) this.drawHands(p);
     // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
     this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
       for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
@@ -639,6 +642,26 @@ export class RoomScene extends Phaser.Scene {
         const t = this.things.get(f.id);
         if (t && (t.x !== f.x || t.y !== f.y)) this.moveThing(f.id, f.x, f.y, false);
       }
+    });
+  }
+
+  /** What someone holds, drawn small at their sides from the object's own look: the first in the right hand,
+   * the second in the left. */
+  private drawHands(p: Pawn) {
+    const held = (this.world?.things ?? []).filter((t) => t.held_by === p.id);
+    const key = held.map((t) => `${t.id}:${t.kind}:${t.state}:${t.condition}`).join("|");
+    if (key === p.handsKey) return;
+    p.handsKey = key;
+    p.hands.removeAll(true);
+    held.slice(0, 2).forEach((t, i) => {
+      const g = this.add.graphics();
+      const w = Math.max(1, t.w), h = Math.max(1, t.h);
+      drawObject(g, t.kind, t.label, (-w * TILE) / 2, (-h * TILE) / 2, w, h, TILE, { state: t.state });
+      // small things (an apple, a mug) at about their size on the map; bigger ones shrunk to fit by the body
+      const size = w * h === 1 ? 0.9 : 0.5 / Math.max(w, h);
+      const item = this.add.container(i === 0 ? 19 : -19, 8, [g]).setScale(size);
+      if (/eaten|bitten|half/.test(t.condition)) item.setAlpha(0.75);
+      p.hands.add(item);
     });
   }
 
@@ -671,10 +694,11 @@ export class RoomScene extends Phaser.Scene {
       .setVisible(false).setResolution(TEXT_RES);
     this.tweens.add({ targets: thinking, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 });
 
-    const root = this.add.container(x, y, [ring, body, name, moodBar, thinking]).setDepth(10);
+    const hands = this.add.container(0, 0);
+    const root = this.add.container(x, y, [ring, body, hands, name, moodBar, thinking]).setDepth(10);
     root.setSize(TILE, TILE).setInteractive({ useHandCursor: true });
     root.on("pointerup", (p: Phaser.Input.Pointer) => !this.drag.moved && p.button === 0 && this.onSelect(c.id));
-    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos };
+    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos, hands, handsKey: "" };
   }
 
   /** Make (once) a texture of this person's portrait, then call back with its key. */

@@ -37,6 +37,8 @@ export interface Character {
 
 export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string;
   spec: string; spec_n: number }
+/** An object off the map: in someone's hands, or inside another object (World.things). */
+export interface Thing extends Furniture { held_by: string; inside: string; condition: string }
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Area { name: string; x: number; y: number; w: number; h: number; door: string; desc: string; floor: string }
 
@@ -83,6 +85,7 @@ export interface World {
   time: string;
   start_time: string;
   room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
+  things?: Thing[]; // objects off the map: in hands or inside containers
   suggestion: { label: string; move_to: string; companions: string[] } | null;
   clips: Clip[];
   pause_reason: string;

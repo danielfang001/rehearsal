@@ -91,6 +91,31 @@ try {
     "their routine steps show in the log");
   await shot("routines");
 
+  // 4c. things in hands are drawn: take an apple from the roommates' fruit bowl through its menu
+  const took = await page.evaluate(async () => {
+    const items = await fetch("/api/menu?x=21&y=9").then((r) => r.json());
+    const it = items.find((i) => i.label.startsWith("Take an apple"));
+    if (!it) return "no Take an apple in: " + items.map((i) => i.label).join(", ");
+    await fetch("/api/act", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: it.plan }) });
+    return "";
+  });
+  check(!took, `the fruit bowl offers an apple ${took}`);
+  const t4 = await text("#turn");
+  await page.click("#waitBtn"); // the page picks up the new state
+  await until((t) => document.getElementById("turn").textContent !== t && !document.getElementById("waitBtn").disabled, 20000, t4);
+  await until(() => window.scene.pawns.get("you").hands.list.length > 0, 30000); // drawn once the turn's lines have played
+  await wait(500);
+  const hand = await page.evaluate(() => {
+    const p = window.scene.pawns.get("you");
+    const cam = window.scene.cameras.main, r = window.scene.game.canvas.getBoundingClientRect();
+    const k = r.width / window.scene.game.canvas.width; // the canvas has more pixels than the page shows
+    return { n: p.hands.list.length, x: r.left + (p.root.x - cam.worldView.x) * cam.zoom * k, y: r.top + (p.root.y - cam.worldView.y) * cam.zoom * k };
+  });
+  const holding = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.world.characters.find((c) => c.is_player).holding));
+  check(holding.includes("an apple") && hand.n === 1, `the apple is in your hand and drawn there (${holding.join(", ")})`);
+  await page.screenshot({ path: `${OUT}/${String(++step).padStart(2, "0")}-in-hand.png`,
+    clip: { x: Math.max(0, hand.x - 90), y: Math.max(0, hand.y - 90), width: 180, height: 180 } });
+
   // 5. back to the scenario list, then the builder
   await page.click("#menuBtn");
   await page.click("#pzScenarios");
