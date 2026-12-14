@@ -33,6 +33,7 @@ The order of items says nothing about priority.
 - Sound effects: not needed for now. Music only.
 
 - Speed: game feels slow, the latency is high, this is big friction in a game (e.g. loading screen games)
+  Measured and two fixes done (about 2 to 3 s a turn): docs/SPEED.md. Next: show lines as they're written.
 
 - Tutorial: in game on screen tutorial, a manual that can always open like rimworld. Tutorial for both editor and game. PLAYING guide rendered in the page gamelike in menu and esc popup.
 
