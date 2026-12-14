@@ -8,9 +8,12 @@ Pick with REHEARSAL_BACKEND.
 """
 
 import json
+import logging
 import os
 import shutil
 import subprocess
+import threading
+import time
 
 from pydantic import BaseModel
 
@@ -51,6 +54,22 @@ class Refused(Exception):
     pass
 
 
+# Every model call is timed (docs/SPEED.md). A test or script can read TIMINGS to see where a turn's time went;
+# each call also goes to the log: "model call SceneOut 9.1s (model 6.8s, start-up 2.3s), 14000 chars in".
+log_ = logging.getLogger("rehearsal.llm")
+TIMINGS: list[dict] = []
+_timing_lock = threading.Lock()
+
+
+def _timed(schema: str, chars: int, wall: float, model: float | None) -> None:
+    t = {"what": schema, "seconds": round(wall, 2), "model": None if model is None else round(model, 2), "chars_in": chars}
+    with _timing_lock:
+        TIMINGS.append(t)
+        del TIMINGS[:-500]
+    extra = f" (model {model:.1f}s, start-up {wall - model:.1f}s)" if model is not None else ""
+    log_.warning("model call %s %.1fs%s, %d chars in", schema, wall, extra, chars)
+
+
 def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], effort: str = "low") -> T:
     if backend == "cli":
         return _cli(system, prompt, schema, effort)
@@ -68,10 +87,14 @@ def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -
         "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
         "--setting-sources", "", "--no-session-persistence",
     ]
+    start = time.monotonic()
     proc = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=180)
+    wall = time.monotonic() - start
     if proc.returncode != 0:
         raise RuntimeError(f"claude -p failed: {proc.stderr.strip() or proc.stdout[:300]}")
     out = json.loads(proc.stdout)
+    api_ms = out.get("duration_api_ms")
+    _timed(schema.__name__, len(system) + len(prompt), wall, api_ms / 1000 if isinstance(api_ms, (int, float)) else None)
     if out.get("is_error") or "structured_output" not in out:
         raise RuntimeError(f"claude -p returned no JSON: {str(out.get('result'))[:300]}")
     return schema.model_validate(out["structured_output"])
