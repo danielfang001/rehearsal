@@ -1491,3 +1491,18 @@ def test_level_of_detail_who_gets_a_call():
     log(w, "speech", "Jordan? You in there?", "sam")
     w.log[-1].witnesses = {"jordan": "clear"}
     assert worth_a_call(w, ["jordan"])  # heard someone
+
+
+def test_errands_happen_in_time_order_across_people():
+    """One person's routine that comes due between another's errand steps is logged between them."""
+    from rehearsal import errands
+    from rehearsal.state import ErrandStep, Routine
+    w = server.load_scenario("roommates")
+    sam, jordan = w.char("sam"), w.char("jordan")
+    for c in w.npcs():
+        c.routines = []
+    jordan.routines = [Routine(what="a", steps=[ErrandStep(text="a1", minutes=10), ErrandStep(text="a2", minutes=1)])]
+    sam.routines = [Routine(what="b", steps=[ErrandStep(text="b1", minutes=1)])]
+    w.clock += 40 * 60; tick(w, 40 * 60)
+    times = [l.time for l in w.log if l.speaker in ("sam", "jordan")]
+    assert times == sorted(times) and len(times) == 3

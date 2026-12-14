@@ -41,14 +41,16 @@ def doing(c: Character) -> str:
 def run(w: World) -> None:
     """Start every errand step that's due by now, in time order across people, and every routine that comes due
     on the way (someone who finishes one errand can start the next inside the same jump of the clock)."""
-    for _ in range(200):  # each pass starts the earliest due step; a safe bound for long waits
+    for _ in range(200):  # each pass does the earliest thing due; a safe bound for long waits
         due = [c for c in w.characters if c.errand and c.status == "present" and c.errand.until <= w.clock]
-        if not due:
-            if not pick(w):
-                return
-            continue
-        c = min(due, key=lambda c: c.errand.until)
-        _next(w, c)
+        step = min(due, key=lambda c: c.errand.until) if due else None
+        routine = _best(w)
+        if routine and (step is None or routine[0] < step.errand.until):
+            _begin(w, *routine)
+        elif step:
+            _next(w, step)
+        else:
+            return
 
 
 def clock_of(w: World, hhmm: str) -> int:
@@ -86,7 +88,15 @@ def when_due(w: World, c: Character, r: Routine) -> int | None:
 
 
 def pick(w: World) -> bool:
-    """Start the routine that came due first, among people with no errand. Returns whether one started.
+    """Start the routine that came due first, among people with no errand. Returns whether one started."""
+    best = _best(w)
+    if best:
+        _begin(w, *best)
+    return bool(best)
+
+
+def _best(w: World):
+    """The routine that came due first (clock, person, routine), among people with no errand, or None.
     In the player's view, nobody starts something within a minute of someone else starting, so a
     conversation isn't drowned out by everyone wandering off at once."""
     from rehearsal.perception import visible_people
@@ -100,18 +110,21 @@ def pick(w: World) -> bool:
             if t is None or t > w.clock:
                 continue
             if not r.at and c.id in seen and any(o.id in seen and o.errand and o.errand.why == "routine" and
-                                                 w.clock - o.errand.since < 60 for o in w.npcs() if o is not c):
+                                                 abs(t - o.errand.since) < 60 for o in w.npcs() if o is not c):
                 continue
             key = (0 if r.mood else 1, t)  # a mood routine comes before the ordinary ones
             if best is None or key < best[0]:
                 best = (key, c, r)
     if not best:
-        return False
+        return None
     (_, t), c, r = best
+    return t, c, r
+
+
+def _begin(w: World, t: int, c: Character, r: Routine) -> None:
     r.last = t
     start(w, c, Errand(goal=r.what, steps=[s.model_copy() for s in r.steps], needs=list(r.needs),
                        why="set-up" if r.at else f"mood {r.mood}" if r.mood else "routine", since=t), at=t)
-    return True
 
 
 def _next(w: World, c: Character) -> None:
