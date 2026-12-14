@@ -1164,3 +1164,17 @@ def test_a_use_can_depend_on_whether_you_push_the_thing():
     assert [u.label for u in uses.uses_of(f, sam)] == ["Push {the}"]  # Sam isn't pushing it
     uses.run(w, me, "cart:Let go of {the}")
     assert not f.carried_by
+
+
+def test_the_map_picture_draws_every_object():
+    """see_map draws objects from their looks, in their state. A kind with states but one look (the TV) still
+    shows: on the picture, the TV's tiles aren't plain floor."""
+    import io
+    from PIL import Image
+    from rehearsal.picture import PX, png
+    w = server.load_scenario("roommates")
+    img = Image.open(io.BytesIO(png(w))).convert("RGB")
+    for f in w.room.furniture:
+        if f.kind in ("tv", "sofa", "desk"):
+            px = [img.getpixel((x, y)) for x in range(f.x * PX, (f.x + f.w) * PX) for y in range(f.y * PX, (f.y + f.h) * PX)]
+            assert len(set(px)) > 4, f.kind  # something drawn there, not one flat floor colour

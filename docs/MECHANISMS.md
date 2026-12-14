@@ -384,7 +384,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   walls). An object in a noisy state (the TV on) is heard by people within reach, and talk near it carries
   less far: someone 3 tiles away is only half heard.
 - Your own entries: the builder's make_object and make_tile save to `backend/catalog/mine/`, loaded after
-  base.json. A scenario keeps a copy of the ones it uses. An edited built-in scenario is saved as
+  base.json. A scenario keeps a copy of the ones it uses.
+- The builder's map picture (see_map, `picture.png`) draws every object from its look in its current state, at
+  24 pixels a tile, the same drawing as see_object and the drawing check. An edited built-in scenario is saved as
   `<name>_mine`, next to the original.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
