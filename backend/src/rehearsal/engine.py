@@ -19,9 +19,9 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from rehearsal import catalog, storyteller, uses
+from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
-from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
+from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
 from rehearsal.state import (BREAK_MOOD, Beat, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
                              Moment, Suggestion, Thought, World)
@@ -160,8 +160,8 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             set_door(w, step.door)
         if used:
             uses.apply(w, p, used, step.use, clock=True)
-        if step.give:
-            uses.hand_over(w, p, step.give)
+        _conditions(w, step.conditions)
+        p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
         if step.say.strip():  # a line said as part of the step: heard like any Say, from where you are now
@@ -171,7 +171,8 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
         clip.beats.append(Beat(at=at, character=p.id, says=step.say.strip(), action=step.text,
-                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, give=step.give, causes=[]))
+                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door,
+                               conditions=step.conditions, causes=[]))
         clip.moments.append(Moment(at=w.clock - clip.start, text=step.text))
         w.clock += int(clamp(step.minutes, 0, 30) * 60)
         clip.duration = w.clock - clip.start
@@ -180,6 +181,15 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
         if checkpoints and new and i < len(steps) - 1:
             return steps[i + 1 :]
     return []
+
+
+def _conditions(w: World, changes) -> None:
+    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away."""
+    from rehearsal import things
+    for ch in changes:
+        t = things.find(w, ch.thing)
+        if t:
+            things.set_condition(w, t, ch.condition)
 
 
 def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
@@ -346,8 +356,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                     nxt = uses.find(w, r)
                     if nxt:
                         track(lambda: uses.apply(w, c, nxt, r))
-            if b.give:
-                uses.hand_over(w, c, b.give)
+            _conditions(w, b.conditions)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action
@@ -391,7 +400,7 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
     w.pause_reason = ""
     rng = random.Random(f"{w.seed}-{w.turn}")
     for c in w.characters:
-        c.action, c.path, c.hears = "", [], ""
+        c.action, c.path, c.hears = errands.doing(c), [], ""
     start = w.clock
     left = apply_player(w, act)
     tick(w, w.clock - start)
@@ -432,7 +441,7 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
     start = w.clock
     in_view = visible_people(w, p)
     for _ in range(MAX_ROUNDS):
-        groups = [g for g in scenes(w) if any(not w.char(m).is_player and has_news(w, w.char(m)) for m in g)]
+        groups = [g for g in scenes(w) if worth_a_call(w, g)]
         if not groups:
             w.pause_reason = w.pause_reason or "Nothing else is happening."
             return "quiet"
@@ -457,6 +466,7 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
             for cid in out.drops_plan:
                 if cid in g and not w.char(cid).is_player:
                     w.char(cid).plan = None
+            errands.from_scene(w, g, out, clip)
             longest = max(longest, clip.duration)
         w.clock += int(longest)
         tick(w, longest)
@@ -564,6 +574,7 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
 def tick(w: World, seconds: float) -> None:
     """Thoughts and memories fade with game time, and states that end by themselves end (the dishwasher's run)."""
     timers(w)
+    errands.run(w)
     mins = seconds / 60
     for c in w.characters:
         for t in c.thoughts:

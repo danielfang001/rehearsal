@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, World
+from rehearsal.state import Room, Routine, World
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -192,6 +192,7 @@ def look(d: Draft) -> str:
                f"START: {s.get('start_time')}")
     w, problems = d.world()
     if w is not None:
+        from rehearsal import things
         people = {c.id: tuple(c.pos) for c in w.characters}
         out.append(_ruled(ascii_map(w.room, people)))
         r = w.room
@@ -203,13 +204,24 @@ def look(d: Draft) -> str:
                                          for f in r.furniture if in_wall(f)) or "none"))
         out.append("FURNITURE (id: kind at [x, y] w x h): " + "; ".join(
             f"{f.id}: {f.kind} at [{f.x}, {f.y}] {f.w}x{f.h}{' \"' + f.label + '\"' if f.label else ''}"
-            f"{' landmark ' + f.landmark if f.landmark else ''}" for f in r.furniture if not in_wall(f)))
+            f"{' landmark ' + f.landmark if f.landmark else ''}"
+            f"{' holding ' + things.contents(w, f) if things.contents(w, f) else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
         out.append(f"PERSON {c['id']} ({c['name']}, {who}){linked}: starts at {c.get('start') or c.get('pos')}; "
-                   f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}")
+                   f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}"
+                   + (f"; holding {', '.join(c['holding'])}" if c.get("holding") else ""))
+        prof = library.get(c["profile"]) if c.get("profile") else None
+        if prof and prof.habits:
+            out.append(f"  habits (library): {'; '.join(prof.habits)}")
+        for r in c.get("routines", []):
+            when = ", ".join(x for x in (f"every {r['every']:g} min" if r.get("every") else "",
+                                         f"from {r['start']}" if r.get("start") else "", f"until {r['end']}" if r.get("end") else "",
+                                         f"set-up at {r['at']}" if r.get("at") else "") if x) or "once"
+            out.append(f"  routine: {r['what']} ({when}): " + " / ".join(st["text"] for st in r["steps"])
+                       + (f"; needs {', '.join(r['needs'])}" if r.get("needs") else ""))
     for e in s.get("events", []):
         out.append(f"EVENT {e['id']} (after {e['earliest_minute']} min): {e['text']}")
     lib = library.all_profiles()
@@ -704,7 +716,9 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
-    clear: list[Literal["role", "private", "activity", "traits"]] = []  # fields to empty (an empty value above keeps)
+    holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
+    # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
+    clear: list[Literal["role", "private", "activity", "traits", "holding"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -724,8 +738,10 @@ def change_person(d: Draft, a: PersonChange) -> str:
             c[k] = getattr(a, k)
     if a.traits:
         c["traits"] = a.traits
+    if a.holding:
+        c["holding"] = a.holding
     for k in a.clear:
-        c[k] = [] if k == "traits" else ""
+        c[k] = [] if k in ("traits", "holding") else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:
@@ -739,6 +755,50 @@ def change_person(d: Draft, a: PersonChange) -> str:
         library.save(p)
     c.pop("pos", None) if a.start else None
     return f"Changed {c['name']}. " + _summary(d)
+
+
+class RoutinesSet(BaseModel):
+    person: str  # the person's id
+    routines: list[Routine]  # replaces all of theirs; [] removes them
+
+
+@tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
+      "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
+      "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
+      "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
+      "menu; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
+      "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
+      "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
+      "mood). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
+      "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
+      "routines out by itself when the person has nothing else going on.")
+def set_routines(d: Draft, a: RoutinesSet) -> str:
+    from rehearsal import uses
+    from rehearsal.world_map import resolve
+    import re as _re
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player does what they choose; routines are for the other people")
+    w, _ = d.world()
+    problems = []
+    for r in a.routines:
+        for t in (r.start, r.end, r.at):
+            if t and not _re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t):
+                problems.append(f"{r.what}: {t!r} isn't a clock time like 19:30")
+        if not r.steps:
+            problems.append(f"{r.what}: no steps")
+        for s in r.steps if w else []:
+            if s.move_to and resolve(w, s.move_to, a.person) is None:
+                problems.append(f"{r.what}: can't find the place {s.move_to!r}")
+            if s.use and not uses.find(w, s.use):
+                problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
+    if problems:
+        raise ValueError("; ".join(problems))
+    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
+    return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
 
 
 class LibrarySave(BaseModel):
@@ -874,14 +934,22 @@ class MakeObject(BaseModel):
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
                   "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
-                  "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
+                  "blocks: go (here / seat / person), wait (minutes), door, state, make (a new thing of that kind into their "
+                  "hands: a coffee machine makes a coffee), take, take_out (one of a kind from inside it), put (down), "
+                  "put_in (a kind: \"bin\"), hand_to (the person the use is for), gone (used up), becomes (turns into "
+                  "a kind: an apple into an apple core), add, remove, "
                   "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
                   "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
                   "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
                   "only while they don't, as for 'Push'). A state can end by itself: state_rules {\"running\": {\"after\": "
                   "{\"minutes\": 60, \"to\": \"clean\", \"say\": \"The dishwasher beeps: it's done.\"}}}. Something "
                   "small that stands on a table, desk, counter or shelf (a mug, a fruit bowl, a laptop) gets on_top: true "
-                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Only these: if what "
+                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Things people pick up "
+                  "and carry (an apple, a mug, a lighter) get portable: true; they get Take, Put down, Give and Throw away "
+                  "without writing them, so only write what's special (Eat, Drink). A container gets `contains`, the kinds "
+                  "and counts in a new one: a fruit bowl {\"apple\": 3, \"banana\": 2}; make those kinds first. How a "
+                  "thing is (half-eaten, gone cold) is its condition, which the scenes write themselves; don't make states "
+                  "for that. Only these: if what "
                   "the user wants needs something else, call report_gap and tell them. Then look at it with "
                   "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
                   "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
@@ -890,6 +958,9 @@ def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal.picture import object_png
     k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
     name = a.name.lower().strip()
+    missing = [x for x in k.contains if x not in catalog.KINDS]
+    if missing:
+        raise ValueError(f"make what goes in it first ({', '.join(missing)}), each portable, then this")
     before = catalog.KINDS.get(name)
     catalog.KINDS[name] = k  # try drawing it before saving anything
     try:

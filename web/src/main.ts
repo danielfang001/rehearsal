@@ -11,6 +11,22 @@ import { api, type ActionPlan, type PlanStep, type Character, type Clip, type Lo
 import { DPR, RoomScene } from "./room";
 import { renderTimeline } from "./timeline";
 
+// A deployed copy has logins (backend/src/rehearsal/gate.py): when the login runs out, /api answers 401.
+const _fetch = window.fetch.bind(window);
+window.fetch = async (...args: Parameters<typeof fetch>) => {
+  const res = await _fetch(...args);
+  if (res.status === 401 && String(args[0]).startsWith("/api/")) location.href = "/login";
+  return res;
+};
+// the pause menu's Log out, only when logged in
+_fetch("/account").then(r => r.ok ? r.json() : null).then((a: { name: string } | null) => {
+  const b = document.querySelector<HTMLButtonElement>("#pzLogout");
+  if (!a || !b) return;
+  b.hidden = false;
+  b.textContent = `Log out (${a.name})`;
+  b.onclick = () => { location.href = "/logout"; };
+}).catch(() => {});
+
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 let state: Payload;
@@ -150,7 +166,7 @@ let refocus = false; // put the cursor back in the box afterwards only if you we
 
 function setBusy(on: boolean, label = "") {
   if (on) refocus = document.activeElement === $("input");
-  for (const id of ["say", "silent", "input", "modeBtn"]) $<HTMLInputElement>(id).disabled = on;
+  for (const id of ["say", "silent", "waitBtn", "input", "modeBtn"]) $<HTMLInputElement>(id).disabled = on;
   $("status").textContent = on ? label : "";
   scene.setThinking(on, state.world);
   if (!on && refocus) $("input").focus();
@@ -437,7 +453,9 @@ function openFix(w: World, i: number, btn: HTMLElement) {
     const did = l.kind === "speech" ? `said "${l.text}"` : `did this: ${c.name} ${l.text}`;
     const text = `In a rehearsal, ${c.name} ${did}. The real ${c.name} wouldn't. The user says they would instead: ${ta.value.trim()}. `
       + "Update the file (sayings, voice, when_upset, unsaid, habits, about) so they act like that next time. "
-      + "If the user gives their words, add them to sayings as they are.";
+      + "If the user gives their words, add them to sayings as they are."
+      + (l.errand ? ` This was part of something ${c.name} did on their own (${l.errand}): if they wouldn't do that `
+        + "at all, or would do it differently, change their habits to say what they'd do." : "");
     const reply = box.querySelector(".reply")!;
     reply.textContent = "Teaching…";
     try {
@@ -541,10 +559,12 @@ function npcPanel(w: World, c: Character) {
   const where = c.status === "left" ? `<span class="neg">left</span>` : `in the ${esc(c.area)}${c.hears && w.turn > 0 ? ` · ${HEARD[c.hears] ?? c.hears}` : ""}`;
   return `
     <h3>${esc(c.name)} <span class="muted">${esc(c.role)}</span></h3>
+    <div class="label">Status</div>
     <p class="muted">${where}</p>
     ${c.action || c.activity ? `<p class="muted"><i>${esc(c.action || c.activity)}</i></p>` : ""}
     ${c.holding?.length ? `<p class="muted">Holding ${esc(c.holding.join(" and "))}</p>` : ""}
     ${c.plan ? `<p class="muted">Agreed to: ${esc(c.plan.label)}</p>` : ""}
+    ${c.errand ? `<p class="muted" title="${esc(c.errand.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n"))}">Up to: ${esc(c.errand.goal)}${c.errand.why ? ` <span class="small">(${esc(c.errand.why)})</span>` : ""}</p>` : ""}
     <div class="label">Mood <b>${c.mood_now}</b></div>
     <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>
     <div class="label">Thoughts <span class="muted">(base ${c.base_mood})</span></div>
@@ -581,6 +601,7 @@ $("interrupt").onclick = interrupt;
 $("suggest").onclick = followSuggestion;
 $("editPlan").onclick = editLeftover;
 $("silent").onclick = () => act({}, "You stay silent…");
+$("waitBtn").onclick = () => act({ wait_minutes: 5 }, "Waiting…");
 $("modeBtn").onclick = () => { setMode(mode === "say" ? "do" : "say"); $("input").focus(); };
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submit();

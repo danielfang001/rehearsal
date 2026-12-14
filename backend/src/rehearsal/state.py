@@ -52,13 +52,17 @@ class Character(BaseModel):
     path: list[tuple[int, int]] = []  # the walk they took this turn, for animation
     status: Literal["present", "left"] = "present"
     action: str = ""  # visible action this turn: "crosses arms"
-    holding: list[str] = []  # things in their hands: "a coffee"
+    holding: list[str] = []  # what's in their hands, in words ("an apple (half-eaten)"); worked out from the
+    # objects they hold (World.things) by things.refresh. Text alone (old saves) becomes objects when a world loads.
     hears: str = ""  # how well they heard the player this turn: clear / partial / none
     activity: str = ""  # what they're doing when nothing new happens: "typing the staffing plan"
     beliefs: list[str] = []  # their own short notes about what's going on; can be wrong
     last_seen: dict[str, str] = {}  # character id -> "2:03 PM in the kitchen, making coffee"
     seen_upto: int = 0  # log index: lines before this were already shown to them in a call
     plan: "Commitment | None" = None  # something they agreed to do with the player
+    errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
+    routines: "list[Routine]" = []  # what they do on their own now and then, on this map
+    free_since: int = 0  # clock when their last errand ended
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
     # from their character file in the library (see library.py), when the scenario links one
     profile: str = ""  # the character file's id
@@ -91,6 +95,47 @@ class Character(BaseModel):
         return max(-100, min(100, total))
 
 
+class ErrandStep(BaseModel):
+    """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
+
+    text: str  # what it looks like to others: "goes out to the back step"
+    move_to: str = ""  # where to go first (same forms as a plan step: "at:bench", "near:sam", "area:kitchen")
+    use: str = ""  # an object use, as in a plan step: "bowl:Take a piece of fruit from {the}"
+    door: str = ""  # a door to set on the way: "d1:open"
+    minutes: float = 0  # time spent on the step once there
+    say: str = ""  # a line said on the way (to nobody in particular)
+    take: str = ""  # pick up this object (furniture id): it goes into their hands and off the map
+
+
+class Errand(BaseModel):
+    """One small thing someone sets out to do on their own. The simulator carries it out with no model call."""
+
+    goal: str  # "have a smoke on the back step"
+    steps: list[ErrandStep]
+    needs: list[str] = []  # things they must hold for it: "a lighter"
+    why: str = ""  # where it came from: "routine", "scene", "set-up", "mood"
+    step: int = 0  # the next step to start
+    until: int = 0  # clock (seconds) when the current step is done and the next can start
+    since: int = 0  # clock when it started
+    step_checked: bool = False  # the next step's needs were checked already
+    went_back: list[str] = []  # needs they already went back for (they don't go twice)
+
+
+class Routine(BaseModel):
+    """Something someone does on their own now and then, on this map: an errand with a when. The builder writes
+    these from their habits (character file) and the scenario (at a party, Sam hands out drinks)."""
+
+    what: str  # the errand's goal: "have a smoke on the back step"
+    steps: list[ErrandStep]
+    needs: list[str] = []
+    every: float = 0  # minutes between two goes; 0: once
+    start: str = ""  # not before this clock time, "19:30" ("" any time)
+    end: str = ""  # not after this clock time
+    at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
+    mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
+    last: int = -1  # clock when it last started (-1 never)
+
+
 class Commitment(BaseModel):
     """'I'll go out to the bench with you.' They wait for the player, then go together."""
 
@@ -113,6 +158,11 @@ class Furniture(BaseModel):
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
     since: list = []  # [state, game second] when it got into this state, for states that end by themselves
+    # Off the map (in World.things): in someone's hands, or inside another object. See things.py.
+    held_by: str = ""  # a person's id
+    inside: str = ""  # a container's id (a bin, the fruit bowl)
+    condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
+    filled: bool = False  # a container's starting contents (its kind's `contains`) were put in
 
 
 class Area(BaseModel):
@@ -348,11 +398,20 @@ class LogLine(BaseModel):
     witnesses: dict[str, str] = {}  # character id -> "clear" | "partial" (heard) | "saw"
     clip: str = ""  # the clip this line belongs to, if any
     walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
+    errand: str = ""  # the goal of the errand this line was a step of ("" if none)
 
 
 class Moment(BaseModel):
     at: float  # seconds from the start of the clip
     text: str
+
+
+class ThingCondition(BaseModel):
+    """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
+    "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
+
+    thing: str  # object id
+    condition: str  # "half-eaten", "gone cold", "crumpled", "gone"
 
 
 class Beat(BaseModel):
@@ -365,7 +424,7 @@ class Beat(BaseModel):
     move_to: str
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
-    give: str = ""  # if they hand over something they hold: "<thing>@<person id>", else ""
+    conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 
@@ -430,6 +489,7 @@ class World(BaseModel):
     turn: int = 0
     clock: int = 0  # seconds since start
     room: Room
+    things: list[Furniture] = []  # objects off the map: in someone's hands or inside another object
     characters: list[Character]
     events: list[StoryEvent] = []
     fired_events: list[str] = []
@@ -438,6 +498,13 @@ class World(BaseModel):
     pending_plan: dict | None = None  # steps left of an action someone interrupted (an ActionPlan)
     pause_reason: str = ""  # why the engine handed control back to the player
     log: list[LogLine] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _things_in_hands(self):
+        """Old saves and scenarios hold text ("a coffee"): make it real objects."""
+        from rehearsal import things
+        things.migrate(self)
+        return self
 
     def char(self, cid: str) -> Character:
         return next(c for c in self.characters if c.id == cid)
@@ -450,6 +517,10 @@ class World(BaseModel):
 
     def minutes(self) -> float:
         return self.clock / 60
+
+    def minute_of_day(self, at: int | None = None) -> int:
+        h, m = (int(v) for v in self.start_time.split(":"))
+        return (h * 60 + m + (self.clock if at is None else at) // 60) % (24 * 60)
 
     def time_str(self, at: int | None = None) -> str:
         h, m = (int(v) for v in self.start_time.split(":"))

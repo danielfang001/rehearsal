@@ -23,8 +23,16 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, Moment, World
+from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of
+
+
+class SceneErrand(BaseModel):
+    """Something a character sets out to do on their own after this clip ("I'll grab us some drinks")."""
+
+    character: str  # id
+    goal: str  # "get drinks from the kitchen"
+    steps: list[ErrandStep]
 
 
 class SceneOut(BaseModel):
@@ -39,6 +47,8 @@ class SceneOut(BaseModel):
     suggest_move_to: str
     companions: list[str]
     drops_plan: list[str]
+    errands: list[SceneErrand] = []
+    drops_errand: list[str] = []
 
 
 class ExpandOut(BaseModel):
@@ -135,6 +145,13 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   `companions` (ids of those who agreed; they wait for the player and go together). Otherwise "", "", [].
   Never move the player: they decide next turn.
 - `drops_plan`: ids of characters who give up on something they agreed to (e.g. waited too long).
+- `errands`: when a character sets out to do something on their own that takes a few steps or minutes ("I'll
+  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character`, `goal`, and
+  `steps`, each with `text` (what it looks like: "gets two beers from the fridge"), `move_to` (a place as above,
+  or ""), `use` (one of the OBJECT USES, or ""), `minutes` there, and `say` (or ""). The simulator carries it out
+  after the clip, so don't also write those steps as beats. Usually [].
+- `drops_errand`: ids of characters who stop what they were doing on their own (the block says if they're in the
+  middle of something) because something more important came up. Usually [].
 - Movement is real only through `move_to`. Whenever a beat or end has someone change place (walks over, steps
   into the hallway, sits down on the couch, leaves the room), set `move_to` to where they end up. To stand in a
   doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
@@ -155,9 +172,11 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
   "<door id>:closed" if they open or close a door, else ""), `use` ("<object id>:<use label>" if the beat is
   one of the OBJECT USES, so the simulator walks them there and does it; else ""; the beat's own `character`
-  does the use: someone asking for a coffee doesn't make it, the one making it does), `give` ("<thing>@<person id>"
-  if they hand something they're holding to someone next to them, else ""; use what they hold, don't fetch
-  another), and `causes`: the ids of the
+  does the use: someone asking for a coffee doesn't make it, the one making it does. Things in someone's hands
+  have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
+  fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
+  <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold", "gone" once it's
+  finished. Usually []), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
@@ -247,7 +266,7 @@ def _blocks(w: World, members: list[str]) -> str:
         f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if catalog.in_wall(f)))
     out.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
                  "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
-                 "works): " + uses.listing(w, w.room.furniture))
+                 "works): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
     out.append("SEATS (sit with at:<seat id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind in SEATS and f.label) )
     return "\n".join(out)
@@ -280,17 +299,72 @@ def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
     return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
 
 
+THINGS_SYSTEM = """You check one scene of a life simulation against what it changed. The game only knows an object
+changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
+words}; "gone" when it's finished). Find lines whose words say something happened to an object that the line
+doesn't record: "finishes the apple" with no Eat use and no condition "gone"; "takes a bite" with no condition;
+"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use.
+For each, give `beat` (its number), the `use` that records it (exactly as listed, or ""), and the `conditions`
+to add ([] if none). Only clear cases; talking about a thing isn't doing something to it. Usually []."""
+
+
+class ThingFix(BaseModel):
+    beat: int
+    use: str
+    conditions: list[ThingCondition]
+    why: str  # "says she finished the apple; nothing recorded it"
+
+
+class ThingFixes(BaseModel):
+    fixes: list[ThingFix]
+
+
+def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
+    """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
+    where the fix names a real use or object, and logs each to the gap log. Only when someone there holds
+    something or a line uses an object, so most scenes cost nothing."""
+    from rehearsal import things
+    held = [t for t in w.things if t.held_by in members]
+    if not out.beats or not (held or any(b.use for b in out.beats)):
+        return []
+    lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
+             + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
+             for i, b in enumerate(out.beats)]
+    prompt = ("IN HANDS: " + ("; ".join(f"{t.id} ({things.describe(t)}, held by {t.held_by})" for t in held) or "nothing")
+              + "\nOBJECT USES: " + uses.listing(w, w.room.furniture + held) + "\n\nTHE SCENE'S LINES:\n" + "\n".join(lines))
+    fixes = llm.ask_json(backend, THINGS_SYSTEM, prompt, ThingFixes).fixes
+    good = []
+    for f in fixes:
+        if not 0 <= f.beat < len(out.beats):
+            continue
+        b = out.beats[f.beat]
+        if f.use and not b.use and uses.find(w, f.use):
+            b.use = f.use
+        b.conditions += [c for c in f.conditions if things.find(w, c.thing)]
+        good.append(f)
+        things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"{b.character}: {b.action or b.says}",
+                           "blocked_by": f.why, "did_instead": f"added {f.use or ''} {[(c.thing, c.condition) for c in f.conditions]}"})
+    return good
+
+
 class LLMDirector:
     def __init__(self, backend: str):
         self.backend = backend
         self.name = {"cli": "claude-code", "api": "claude"}[backend]
         self.leak_check = False  # a setting: check scenes for leaks and rewrite once if any (one more call)
         self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
+        self.thing_check = True  # check written scenes for changes to objects the lines don't record (one more
+        # call, only when someone there holds something or a line uses an object)
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
         out = llm.ask_json(self.backend, system, prompt, SceneOut)
+        if self.thing_check and detail:
+            try:
+                check_things(self.backend, w, members, out)
+            except Exception as e:  # a check that fails mustn't stop the game
+                log_.warning("thing check failed: %s", e)
         if not (self.leak_check and out.beats):
             return out
         leaks = find_leaks(self.backend, w, out)

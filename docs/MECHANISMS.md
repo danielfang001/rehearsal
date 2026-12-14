@@ -3,6 +3,22 @@
 Every mechanism in the game, what it does, and where it lives in the code. Keep this up to date when you change one.
 Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
 
+## Words we use
+
+- **Scene:** a group of people who can see or hear each other right now. Join another group and you're in their
+  scene; your words reach them and not the others. Section 5.
+- **Clip:** what one scene does in one round, written by one model call. Section 6.
+- **Turn:** your action plus the rounds of scenes until a pause rule hands control back. Section 7.
+- **Status** (a person): where they are, what they're doing, what's in their hands, what they're up to on their
+  own. It changes any minute. The "Status" part of the person panel. Different from who they are (their character
+  file) and how they feel (mood: thoughts and opinions).
+- **State** (an object): one of the states its kind lists, which the game acts on: a dishwasher "running" hums
+  and finishes by itself; a door "closed" blocks sight.
+- **Condition** (an object): a few free words the model writes and the game only remembers and shows:
+  "half-eaten", "gone cold", "crumpled" (docs/OBJECTS.md).
+- **Errand / routine / set-up:** something someone does on their own / an errand with a when / a routine at an
+  exact time, set up on purpose. Section 15.
+
 ## 1. The map
 
 `world_map.py`, scenario files in `backend/scenarios/*.json`.
@@ -136,7 +152,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
 `engine.take_turn`.
 
 1. **Your action** (section 8) moves the clock forward.
-2. The clock **ticks**: thoughts fade and scripted events may fire (`storyteller.py`).
+2. The clock **ticks**: thoughts fade, objects' timers end (the dishwasher finishes), errands move on (section
+   15), and scripted events may fire (`storyteller.py`).
 3. **Rounds:** run every scene with news at once, apply the clips, and move the clock by the longest clip.
    Then check the **pause rules**, which hand control back to you when:
    - someone wants your answer (`player_should_respond`)
@@ -164,6 +181,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
   A step done with or next to someone goes to `near:<id>` (or their seat, for sitting). After planning,
   `check_plan` makes sure of it: if a step says "next to Alex" but its place is more than 2 tiles from Alex,
   it's changed to Alex.
+- A step or line can change objects' **conditions** (`conditions`: [{thing, condition}]): "half-eaten", "gone cold";
+  "gone" when it's finished. Handing over, eating or putting down is a use of the thing in hand (section 16).
 - Menu items (right-click on things) are ready-made one-step plans.
 - **Every step is carried out** and logged on its own line. Its witnesses are worked out from where you stood
   at that moment.
@@ -175,7 +194,7 @@ person stays where they are, whatever the text says. If a line's action sounds l
   a step's words (then "Update the plan" plans them again, e.g. "…and bring Theo"), or change its line.
 - Your action is a clip on your own timeline row, with id `<turn>.you`. Each beat stores the exact tile you
   ended on, so a break-in can replay it.
-- **Stay silent** takes 15 seconds. **Wait** takes the minutes you choose.
+- **Stay silent** takes 15 seconds. **Wait 5 min** lets five minutes pass, so people get on with their routines.
 
 ## 9. Agreements and suggested moves
 
@@ -373,9 +392,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A kind can have states that change how it behaves (`state_rules`: a closed door is solid, opaque and blocks
   sound) and can stand in a wall (`in_wall`). Doors are such kinds: every tile of one is a doorway, so a
   `double door` (2 tiles) works like a door. Its look can differ by state.
-- Uses can also change an object's state (the TV goes on), put things in hands (`hold`, `give`) or take them
-  out (`drop`), and add or remove objects. People carry a `holding` list; everyone who sees them is told what
-  they hold. `uses.apply` does these after the walk and any door.
+- Uses can also change an object's state (the TV goes on), put things in hands (`make`, `take`, `take_out`) or
+  take them out (`put`, `put_in`, `hand_to`, `gone`), and add or remove objects. What people hold is real
+  objects (section 16); everyone who sees them is told what they hold. `uses.apply` does these after the walk
+  and any door.
 - Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
   changes the floor under the person, for example grass to cut grass.
 - `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
@@ -403,10 +423,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A Do step can carry a line (`say`): the planner writes its best guess (quoted words copied exactly), the
   preview shows it in a box you can change or empty, and "+ say something" adds one to any step. It's logged
   as your speech after the step, heard like a Say from where you stand then.
-- Handing over: an action step or a scene beat can have `give` "<thing>@<person id>": the thing moves from
-  the doer's hands to that person's, if they stand within 2 tiles (`uses.hand_over`). The thing is matched
-  loosely; someone holding one thing hands that one. The planner sees what everyone holds and is told to use
-  what's in hand before taking another.
+- Handing over is a use of the thing in hand ("Give the apple to Sam"), done within 2 tiles. The planner sees what
+  everyone holds and is told to use what's in hand before taking another.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
 
@@ -434,6 +452,86 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   is logged as an action instead of speech.
 - The builder agent can set looks when you describe someone ("grey beard, glasses"). In the builder, each
   person card has a face editor (hair, hair color, skin, beard, glasses, **New face**). It works for you too.
+
+## 15. Errands: people doing things on their own
+
+`errands.py`. Design and what's still to come: docs/LIFE.md.
+
+- An **errand** is one small thing someone sets out to do: a goal ("make tea") and steps. Each step can walk
+  somewhere (`move_to`), use an object (`use`, e.g. `kettle:Boil {the}`), set a door, say a line, and take some
+  minutes.
+- The simulator carries errands out with **no model call**. Every time the clock moves (`tick`), each step that's
+  due starts: the person walks, the use happens, and the step is logged as their action at the time it started,
+  with the walk attached so the browser plays it first. Witnesses are worked out as for any action.
+- The step someone is on is their visible action, so others' prompts show "Sam (…, puts the kettle on)". Their
+  own prompt says what they're in the middle of and what's left; they carry on unless something more important
+  comes up.
+- The inspector shows "Up to: make tea"; hover for the steps.
+- **Routines** (`Character.routines`) are errands with a when: `every` N minutes, between `start` and `end`
+  clock times, or a **set-up** at an exact time (`at`). Someone with no errand who hasn't been in a
+  conversation for a few game minutes (3-6, fixed per person by the seed) starts the routine that came due
+  first. That's worked out inside a jump of the clock, so during a 30-minute Wait people get on with things at
+  the right minutes. In your view, two people don't start routines within a minute of each other. A set-up
+  starts at its time whatever they're doing.
+- **Needs:** an errand can list things they must hold ("a lighter"). Before the first step that takes time (the
+  smoke itself), the game checks. If something's missing and it's on the map (an object whose label or kind
+  matches), they go back for it, pick it up, and return. If it's nowhere, they give up with a short annoyed
+  thought. They only go back once per thing.
+- **Mood:** a routine with `mood: "low"` can only start when their mood is below 35 (after you upset them), and
+  comes before their ordinary routines; `"high"` needs a mood above 70.
+- **Scenes** start and stop errands: a scene's answer has `errands` (someone sets out to do something: "I'll
+  grab us some drinks") and `drops_errand` (someone stops what they were doing because something more important
+  came up). A started errand begins when the clip ends. Its steps that take time with no object use are made
+  up; each new one goes in the gap log (kind "made up"), so common ones can become real object uses.
+- **Errands that meet:** an errand step is an action like any other, so someone who sees it has news, and the
+  two get a scene together on the next round. That's where the interesting moments come from.
+- **✎ on an errand line** ("Sam goes out back for a smoke") works as on any line, and tells Claude it was part of
+  something they do on their own, so it changes their habits, not only that one line. The routine already in
+  this scenario stays until the builder rewrites it.
+- **Set-ups** are for rehearsing a moment on purpose: "have Sam go out for a smoke around quarter to eight and
+  forget his lighter" becomes a routine with `at: "19:45"` and `needs: ["a lighter"]`, Sam starting with empty
+  hands (change_person `holding`), and a lighter object on the kitchen counter. At 7:45 he goes out, notices,
+  comes back in for it, and anyone in the kitchen sees.
+- **Level of detail** (`perception.worth_a_call`): a round makes a model call for your own scene (line by line)
+  and for two or more people meeting (a summary), whenever there's news. Someone alone, away from you, gets a
+  call only if they heard someone or an event happened; seeing other people's errands go by doesn't need one, and
+  their own errand carries on with no call. What they saw stays news until their next call, so they still know
+  it then. People who have left the map don't move.
+- The builder writes routines with `set_routines` from the person's library habits and the situation, using real
+  places and object uses on the map. The person's card lists them with × to remove one. The library's
+  "Habits" field is where routines start: say when, and what they need.
+
+## 16. Things in hands and containers
+
+`things.py`. Design and what's still to come: docs/OBJECTS.md.
+
+- What someone holds is real objects, like the furniture they came from: a kind, uses, a state and a
+  **condition** (free words: "half-eaten"). Objects on the map are in `room.furniture`; objects in someone's hands
+  (`held_by`) or inside another object (`inside`, a bin) are in `World.things`, so map code never sees them.
+- `Character.holding` is the same thing in words ("an apple (half-eaten)"), kept up to date by `things.py`, which
+  every change to hands goes through. Old saves and scenarios that hold text get objects when they load (an
+  object of the catalog kind with that name, or a plain `thing` with that label).
+- A kind marked `portable` gets uses without writing them: **Take** on the map, and in hand **Put down** (onto a
+  surface within reach, otherwise the floor), **Give to …**, **Throw away** (into the nearest bin). Uses of a held
+  thing are only for the person holding it; right-click yourself to see them.
+- New effects: `take`, `put`, `put_in`, `hand_to`, `gone`, `becomes` (an apple into an apple core), `make` (a new
+  object in hand; the old `hold` text does the same).
+- Two hands: taking a third thing puts the oldest down first.
+- **Containers:** a kind's `contains` ({"apple": 3, "banana": 2}) is put inside each new one when a world loads,
+  once (`filled`). Its menu offers "Take an apple from the fruit bowl" for each kind still inside, so the last
+  apple taken takes that item away. Prompts list what's inside: "bowl (the fruit bowl, 3 apples, 2 bananas)".
+- **The model's side:** the OBJECT USES lists in the scene and planner prompts include what's in people's hands
+  ("apple_4 (the apple, in Sam's hands): Eat the apple | Put the apple down | Give the apple to {name}@<id> | …").
+  Lines and Do steps hand things over, eat or put down with `use`, and change how a thing is with `conditions`
+  ("bitten", "half-eaten", "gone"). The old `give` and `done_with` fields are gone; `door` stays for now, since
+  it also decides which side of the doorway you end up on.
+- **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
+  that go inside must exist first), and `look` lists what's in each container.
+- **The thing check** (`scenes.check_things`): after a scene is written line by line, one more call compares
+  what the lines say with what they record ("finishes his apple" but no Eat use and no condition "gone"). The
+  missing use or condition is added before the scene happens, and each catch goes in the gap log (kind
+  "mismatch"). It only runs when someone in the scene holds something or a line uses an object.
+  The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps
 

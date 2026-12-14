@@ -67,7 +67,7 @@ class Profile(BaseModel):
     when_upset: str = Field("", **_ui("long", "When they're upset", "what they usually do: goes quiet and starts cleaning"))
     unsaid: str = Field("", **_ui("long", "What they never say out loud", "never admits she's lonely; never says no to family"))
     lets_go: str = Field("", **_ui("choice", "Gets over things", "how long a hurt stays with them", LETS_GO))
-    habits: list[str] = Field([], **_ui("lines", "Habits", "what they do on their own, one per line: smokes on the back step after dinner"))
+    habits: list[str] = Field([], **_ui("lines", "Habits", "what they do on their own, one per line, with when and what they need: smokes on the back step after dinner, about every 40 minutes; needs his lighter"))
     relationships: list[Relationship] = Field([], **_ui("rows", "Relationships"))
     memories: list[PastMemory] = Field([], **_ui("rows", "Memories", "what they remember from the past, oldest first"))
     updated: str = Field("", **_ui("readonly", "Last changed"))

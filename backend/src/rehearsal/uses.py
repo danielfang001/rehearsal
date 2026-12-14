@@ -40,24 +40,45 @@ def _applies(w: When | None, f: Furniture) -> bool:
 
 
 def held(u: Use, who: Character | None) -> str:
-    """What the person holds that this use needs ("" if it needs nothing, or they don't hold it)."""
+    """What the person holds that this use needs, in words ("" if it needs nothing, or they don't hold it).
+    `if_holding` is "*" (anything) or a thing's kind or name ("lighter" matches "a lighter", "Sam's lighter")."""
     if not u.if_holding or not who:
         return ""
     if u.if_holding == "*":
         return who.holding[0] if who.holding else ""
-    return u.if_holding if u.if_holding in who.holding else ""
+    from rehearsal.things import bare
+    want = bare(u.if_holding)
+    return next((h for h in who.holding if want == bare(h) or want in bare(h)), "")
 
 
-def uses_of(f: Furniture, who: Character | None = None) -> list[Use]:
+def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) -> list[Use]:
     """The uses this object has right now (by its label, shape and state). With `who`, only those they can do
-    (uses that need something in hand need them to hold it); without, every use whatever anyone holds."""
+    (uses that need something in hand need them to hold it); without, every use whatever anyone holds.
+    Something in someone's hands has uses only for them; something inside a container has none of its own."""
     k = KINDS.get(f.kind)
-    if not k:
+    if not k or f.inside or (who is not None and f.held_by and f.held_by != who.id):
         return []
     st = state_of(f)
-    return [u for u in k.uses if _applies(u.when, f) and (not u.if_state or u.if_state == st)
+    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (not u.if_state or u.if_state == st)
             and (who is None or not u.if_holding or held(u, who))
             and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
+
+
+def _free(f: Furniture, k, w: World | None) -> list[Use]:
+    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it."""
+    from rehearsal.catalog import Effect
+    if f.filled and w is not None:  # a container: take one of each kind that's in it
+        from rehearsal import things
+        kinds = list(dict.fromkeys(t.kind for t in things.inside(w, f)))
+        return [Use(label=f"Take {things.name(Furniture(id='', kind=kd, x=0, y=0))} from {{the}}",
+                    effects=[Effect(go="here"), Effect(take_out=kd)]) for kd in kinds]
+    if not k.portable:
+        return []
+    if not f.held_by:
+        return [Use(label="Take {the}", effects=[Effect(go="here"), Effect(take=True)])]
+    return [Use(label="Put {the} down", effects=[Effect(put=True)]),
+            Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
+            Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
 
 
 def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:
@@ -133,12 +154,12 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
         r = r.rpartition("#")[0]
     r, _, person = r.partition("@")
     fid, _, label = r.partition(":")
-    f = next((x for x in w.room.furniture if x.id == fid), None)
+    f = next((x for x in [*w.room.furniture, *w.things] if x.id == fid), None)
     if not f:
         return None
     p = next((c for c in w.characters if c.id == person), None)
     names = {"", p.name} if p else {""}  # "Make a coffee for {name}" or, filled in, "Make a coffee for Marcus"
-    u = next((u for u in uses_of(f) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
+    u = next((u for u in uses_of(f, w=w) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
     return (f, u, person) if u else None
 
 
@@ -204,17 +225,42 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
         f.state = e.state
         f.since = [e.state, w.clock]  # a state that ends by itself counts from now
         done.append(f"{the(f)} is {e.state}")
-    if e.hold:
-        who.holding.append(e.hold)
-        done.append(f"{who.name} holds {e.hold}")
-    if e.drop:
-        thing = item if e.drop == "*" else e.drop
-        if thing in who.holding:
-            who.holding.remove(thing)
-            done.append(f"{who.name} put down {thing}")
+    from rehearsal import things
+    if e.hold or e.make:  # (hold: the old name, in words)
+        t = things.make(w, who, e.make or e.hold)
+        done.append(f"{who.name} holds {things.name(t)}")
+    if e.drop:  # the old way to let go: onto this object if it's a surface, otherwise into it (a bin)
+        t = things.find_held(w, who, item if e.drop == "*" else e.drop)
+        if t:
+            if KINDS.get(f.kind) and KINDS[f.kind].surface:
+                things.put_down(w, who, t, on=f)
+            else:
+                things.put_in(w, t, f)
+            done.append(f"{who.name} put down {things.name(t)}")
     if e.give and other:
-        other.holding.append(e.give)
-        done.append(f"{other.name} holds {e.give}")
+        t = things.make(w, other, e.give)
+        done.append(f"{other.name} holds {things.name(t)}")
+    if e.take_out:
+        t = things.take_out(w, who, f, e.take_out)
+        if t:
+            done.append(f"{who.name} holds {things.name(t)}")
+    if e.take:
+        things.take(w, who, f)
+        done.append(f"{who.name} holds {things.name(f)}")
+    if e.put and f.held_by == who.id:
+        things.put_down(w, who, f)
+        done.append(f"{who.name} put down {things.name(f)}")
+    if e.put_in:
+        _put_in(w, who, f, e.put_in, done)
+    if e.hand_to and other and f.held_by == who.id:
+        if things.hand(w, who, f, other):
+            done.append(f"{other.name} holds {things.name(f)}")
+    if e.gone:
+        things.gone(w, f)
+        done.append(f"{things.name(f)} is gone")
+    if e.becomes:
+        things.become(w, f, e.becomes)
+        done.append(f"it's {things.name(f)} now")
     if e.add:
         spot = _beside(w, f)
         if spot:
@@ -298,32 +344,36 @@ def listing(w: World, things: list[Furniture]) -> str:
     'tv12 (the TV, off): Turn the TV on'; uses for a person end in @<person id>."""
     out = []
     for f in things:
-        us = [u for u in uses_of(f) if u.effects]
+        us = [u for u in uses_of(f, w=w) if u.effects]
         if not us:
             continue
-        st = state_of(f)
+        from rehearsal import things as _t
+        st = ", ".join(x for x in (state_of(f), _t.contents(w, f) if f.filled else "", f.condition) if x)
         names = [u.label + ("@<person id>" if u.for_each_person else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
                  for u in us]
+        if f.held_by:  # only the one holding it can do these
+            holder = next((c for c in w.characters if c.id == f.held_by), None)
+            if not holder or holder.status != "present":
+                continue
+            st = ", ".join(x for x in (st, f"in {'the player' if holder.is_player else holder.name}'s hands") if x)
         out.append(f"{f.id} ({the(f)}{', ' + st if st else ''}): " + " | ".join(names))
     return "; ".join(out)
 
 
-def hand_over(w: World, giver: Character, spec: str) -> str:
-    """Give something the giver holds to someone near them: spec "<thing>@<person id>" ("the apple@grandma").
-    The thing is matched loosely ("the apple" finds "an apple"); holding one thing, that's the one. Returns what happened, or "" if it couldn't."""
-    import re
-    thing, _, to = spec.rpartition("@")
-    other = next((c for c in w.characters if c.id == to.strip() and c.status == "present" and c.id != giver.id), None)
-    bare = lambda s: re.sub(r"^(a|an|the|some|my|your|her|his|their)\s+", "", s.strip().lower())
-    held = next((h for h in giver.holding if bare(h) == bare(thing) or bare(thing) in bare(h) or bare(h) in bare(thing)), None)
-    if held is None and len(giver.holding) == 1:  # "the fruit" while holding "an apple": the one thing they hold
-        held = giver.holding[0]
-    if not other or not held:
-        return ""
-    if max(abs(giver.pos[0] - other.pos[0]), abs(giver.pos[1] - other.pos[1])) > 2:
-        return ""  # too far to hand it over
-    giver.holding.remove(held)
-    other.holding.append(held)
-    return f"{other.name} holds {held}"
+def _put_in(w: World, who: Character, f: Furniture, target: str, done: list[str]) -> None:
+    """Walk to the nearest object of that kind (or with that id) and put f in it; with none, put it down."""
+    from rehearsal import things
+    from rehearsal.engine import walk
+    from rehearsal.world_map import dist
+    options = [g for g in w.room.furniture if g.id == target or g.kind == target]
+    if not options:
+        if f.held_by == who.id:
+            things.put_down(w, who, f)
+            done.append(f"no {target}: {who.name} put down {things.name(f)}")
+        return
+    box = min(options, key=lambda g: dist((g.x, g.y), tuple(who.pos)))
+    walk(w, who, f"at:{box.id}", keep_path=True)
+    things.put_in(w, f, box)
+    done.append(f"{things.name(f)} is in {the(box)}")

@@ -27,6 +27,7 @@ export interface Character {
   hears: string;
   activity: string;
   holding?: string[]; // things in their hands: "a coffee"
+  errand?: { goal: string; why: string; step: number; steps: { text: string }[] } | null; // what they're doing on their own
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
@@ -48,6 +49,7 @@ export interface LogLine {
   witnesses: Record<string, string>; // character id -> clear | partial | saw
   clip: string;
   walk?: [number, number][]; // the route the speaker walked just before this line
+  errand?: string; // the goal of the errand this line was a step of
 }
 
 export interface Moment { at: number; text: string }
@@ -98,7 +100,8 @@ export interface Payload { world: World; turns: number; reactor: string; notice:
 
 export interface PlanStep {
   text: string; move_to: string; door: string; minutes: number;
-  use?: string; give?: string; // "<thing>@<person id>": hand over something held
+  use?: string; // "<object id>:<use>", including things in hand: "apple_1:Give {the} to {name}@grandma"
+  conditions?: { thing: string; condition: string }[]; // objects whose condition the step changes ("half-eaten", "gone")
   say?: string; // a line said during the step: the planner's best guess, editable in the preview
 }
 
@@ -157,9 +160,16 @@ export const api = {
 
 export interface BuildStep { n: number; who: string; tool: string; args: Record<string, unknown>; result: string; ok: boolean }
 
+/** Something someone does on their own now and then (backend state.Routine). */
+export interface Routine {
+  what: string; steps: { text: string; move_to?: string; use?: string; door?: string; minutes?: number; say?: string }[];
+  needs?: string[]; every?: number; start?: string; end?: string; at?: string;
+}
+
 export interface DraftPerson {
   id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
   activity?: string; start?: string; color: string; base_mood?: number;
+  routines?: Routine[]; // what they do on their own now and then
 }
 
 export interface BuildState {

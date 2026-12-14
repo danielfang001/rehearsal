@@ -91,9 +91,22 @@ def visible_people(w: World, c: Character) -> set[str]:
     return {o.id for o in w.characters if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque)}
 
 
-def has_news(w: World, c: Character) -> bool:
-    """Did this person perceive anything since their last call (besides their own doings)?"""
-    return any(c.id in l.witnesses and l.speaker != c.id for l in w.log[c.seen_upto :])
+def has_news(w: World, c: Character, kinds: tuple[str, ...] = ()) -> bool:
+    """Did this person perceive anything since their last call (besides their own doings)? With `kinds`, only
+    lines of those kinds count ("speech", "event")."""
+    return any(c.id in l.witnesses and l.speaker != c.id and (not kinds or l.kind in kinds) for l in w.log[c.seen_upto :])
+
+
+def worth_a_call(w: World, group: list[str]) -> bool:
+    """Level of detail: which scenes get a model call this round. Your own scene, and two or more people
+    meeting, whenever there's news. Someone alone, away from you, only when they heard someone or something
+    happened (an event); seeing other people go about their errands doesn't need one: their own errand goes on
+    without a call."""
+    p = w.player()
+    npcs = [w.char(m) for m in group if not w.char(m).is_player]
+    if p.id in group or len(npcs) > 1:
+        return any(has_news(w, c) for c in npcs)
+    return any(has_news(w, c, ("speech", "event")) for c in npcs)
 
 
 def perceive(w: World, c: Character) -> str:
@@ -106,6 +119,12 @@ def perceive(w: World, c: Character) -> str:
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
+    if c.errand:
+        now = c.errand.steps[c.errand.step - 1].text if c.errand.step else "about to start"
+        left = [s.text for s in c.errand.steps[c.errand.step:]]
+        lines.append(f"On your own you're in the middle of: {c.errand.goal} (now: {now}"
+                     + (f"; then {', then '.join(left)}" if left else "") + "). You carry on with it unless something"
+                     " more important comes up.")
     heard = [f"{sound} ({area_of(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
     if heard:
         lines.append("You can hear: " + "; ".join(heard))
