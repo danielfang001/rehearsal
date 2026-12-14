@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, World
+from rehearsal.state import Room, Routine, World
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -210,6 +210,15 @@ def look(d: Draft) -> str:
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
         out.append(f"PERSON {c['id']} ({c['name']}, {who}){linked}: starts at {c.get('start') or c.get('pos')}; "
                    f"traits {c.get('traits', [])}; activity: {c.get('activity', '')}; private: {c.get('private', '')}")
+        prof = library.get(c["profile"]) if c.get("profile") else None
+        if prof and prof.habits:
+            out.append(f"  habits (library): {'; '.join(prof.habits)}")
+        for r in c.get("routines", []):
+            when = ", ".join(x for x in (f"every {r['every']:g} min" if r.get("every") else "",
+                                         f"from {r['start']}" if r.get("start") else "", f"until {r['end']}" if r.get("end") else "",
+                                         f"set-up at {r['at']}" if r.get("at") else "") if x) or "once"
+            out.append(f"  routine: {r['what']} ({when}): " + " / ".join(st["text"] for st in r["steps"])
+                       + (f"; needs {', '.join(r['needs'])}" if r.get("needs") else ""))
     for e in s.get("events", []):
         out.append(f"EVENT {e['id']} (after {e['earliest_minute']} min): {e['text']}")
     lib = library.all_profiles()
@@ -739,6 +748,47 @@ def change_person(d: Draft, a: PersonChange) -> str:
         library.save(p)
     c.pop("pos", None) if a.start else None
     return f"Changed {c['name']}. " + _summary(d)
+
+
+class RoutinesSet(BaseModel):
+    person: str  # the person's id
+    routines: list[Routine]  # replaces all of theirs; [] removes them
+
+
+@tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
+      "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
+      "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
+      "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
+      "menu; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
+      "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse). The game carries "
+      "routines out by itself when the person has nothing else going on.")
+def set_routines(d: Draft, a: RoutinesSet) -> str:
+    from rehearsal import uses
+    from rehearsal.world_map import resolve
+    import re as _re
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player does what they choose; routines are for the other people")
+    w, _ = d.world()
+    problems = []
+    for r in a.routines:
+        for t in (r.start, r.end, r.at):
+            if t and not _re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t):
+                problems.append(f"{r.what}: {t!r} isn't a clock time like 19:30")
+        if not r.steps:
+            problems.append(f"{r.what}: no steps")
+        for s in r.steps if w else []:
+            if s.move_to and resolve(w, s.move_to, a.person) is None:
+                problems.append(f"{r.what}: can't find the place {s.move_to!r}")
+            if s.use and not uses.find(w, s.use):
+                problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
+    if problems:
+        raise ValueError("; ".join(problems))
+    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
+    return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
 
 
 class LibrarySave(BaseModel):

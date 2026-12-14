@@ -1231,6 +1231,8 @@ def test_a_state_can_end_by_itself():
         "state_rules": {"running": {"after": {"minutes": 60, "to": "clean", "say": "The dishwasher beeps: it's done."}}},
         "uses": [{"label": "Run {the}", "if_state": "dirty", "effects": [{"go": "here"}, {"state": "running"}]}]}})
     w = server.load_scenario("roommates")
+    for c in w.npcs():
+        c.routines = []  # only the dishwasher's line, please
     me = w.player()
     f = Furniture(id="dw", kind="dishwasher", x=me.pos[0] + 2, y=me.pos[1], state="dirty")
     w.room.furniture.append(f)
@@ -1323,6 +1325,8 @@ def test_errands_run_by_themselves():
         "state_rules": {"boiling": {"after": {"minutes": 3, "to": "cold"}}},
         "uses": [{"label": "Boil {the}", "if_state": "cold", "effects": [{"go": "here"}, {"state": "boiling"}]}]}})
     w = server.load_scenario("roommates")
+    for c in w.npcs():
+        c.routines = []
     me, sam = w.player(), w.char("sam")
     k = Furniture(id="kettle", kind="kettle", x=me.pos[0] + 2, y=me.pos[1], state="cold")
     w.room.furniture.append(k)
@@ -1345,3 +1349,47 @@ def test_errands_run_by_themselves():
     w.clock += 1; tick(w, 1)
     w = take_turn(w, MockDirector(), say("hi"))
     assert w.char("sam").errand.goal == "read" and errands.doing(w.char("sam")) == "reads on the sofa"
+
+
+def test_idle_people_start_their_routines():
+    """Someone with nothing going on starts a routine that's due after a few idle minutes, inside a jump of the
+    clock; it repeats `every` minutes, keeps to its hours, and a set-up starts at its exact time."""
+    from rehearsal import errands, draft
+    from rehearsal.state import ErrandStep, Routine
+    w = server.load_scenario("roommates")
+    sam, jordan = w.char("sam"), w.char("jordan")
+    for c in w.npcs():
+        c.routines = []
+    sam.routines = [Routine(what="stretch", every=20, steps=[ErrandStep(text="stretches", minutes=2)])]
+    lim = errands.idle_minutes(w, sam)
+    assert 3 <= lim <= 6
+    w.clock += 60 * 60; tick(w, 60 * 60)  # an hour of waiting: first after the idle minutes, then every 20
+    starts = [l.time for l in w.log if l.speaker == "sam" and l.text == "stretches."]
+    assert starts[0] >= lim * 60
+    assert len(starts) == 3 and starts[1] - starts[0] == 20 * 60
+    # hours: a routine from 30 minutes after the start (clock time) doesn't happen before then
+    w2 = server.load_scenario("roommates")
+    for c in w2.npcs():
+        c.routines = []
+    h, m = (int(v) for v in w2.start_time.split(":"))
+    later = f"{(h + (m + 30) // 60) % 24:02d}:{(m + 30) % 60:02d}"
+    w2.char("jordan").routines = [Routine(what="water the plant", start=later, steps=[ErrandStep(text="waters the plant")])]
+    w2.clock += 20 * 60; tick(w2, 20 * 60)
+    assert not any(l.speaker == "jordan" for l in w2.log)
+    w2.clock += 20 * 60; tick(w2, 20 * 60)
+    assert [l.time for l in w2.log if l.speaker == "jordan"] == [30 * 60]
+    # a set-up starts at its time even if they were busy talking
+    w3 = server.load_scenario("roommates")
+    for c in w3.npcs():
+        c.routines = []
+    w3.char("jordan").routines = [Routine(what="take out the trash", at=later, steps=[ErrandStep(text="takes out the trash")])]
+    w3.clock += 31 * 60; tick(w3, 31 * 60)
+    assert [l.time for l in w3.log if l.speaker == "jordan"] == [30 * 60]
+    # the builder checks places and uses against the map
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    ok, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "x", "steps": [{"text": "goes", "move_to": "at:nowhere"}]}]})[:2]
+    assert not good and "can't find the place" in ok
+    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretch", "every": 20, "steps": [{"text": "stretches", "minutes": 2}]}]})[:2]
+    assert good and next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretch"
+    assert "routine: stretch (every 20 min): stretches" in d.run("look", {})[0]

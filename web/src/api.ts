@@ -158,9 +158,16 @@ export const api = {
 
 export interface BuildStep { n: number; who: string; tool: string; args: Record<string, unknown>; result: string; ok: boolean }
 
+/** Something someone does on their own now and then (backend state.Routine). */
+export interface Routine {
+  what: string; steps: { text: string; move_to?: string; use?: string; door?: string; minutes?: number; say?: string }[];
+  needs?: string[]; every?: number; start?: string; end?: string; at?: string;
+}
+
 export interface DraftPerson {
   id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
   activity?: string; start?: string; color: string; base_mood?: number;
+  routines?: Routine[]; // what they do on their own now and then
 }
 
 export interface BuildState {

@@ -450,6 +450,15 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   own prompt says what they're in the middle of and what's left; they carry on unless something more important
   comes up.
 - The inspector shows "Up to: make tea"; hover for the steps.
+- **Routines** (`Character.routines`) are errands with a when: `every` N minutes, between `start` and `end`
+  clock times, or a **set-up** at an exact time (`at`). Someone with no errand who hasn't been in a
+  conversation for a few game minutes (3-6, fixed per person by the seed) starts the routine that came due
+  first. That's worked out inside a jump of the clock, so during a 30-minute Wait people get on with things at
+  the right minutes. In your view, two people don't start routines within a minute of each other. A set-up
+  starts at its time whatever they're doing.
+- The builder writes routines with `set_routines` from the person's library habits and the situation, using real
+  places and object uses on the map. The person's card lists them with × to remove one. The library's
+  "Habits" field is where routines start: say when, and what they need.
 
 ## Known gaps
 

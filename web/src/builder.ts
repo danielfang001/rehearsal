@@ -3,7 +3,7 @@
 // order they happened. When it asks something, the box answers it (or Skip lets it guess).
 
 import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from "./catalog";
-import { api, type BuildState, type Furniture, type Payload } from "./api";
+import { api, type BuildState, type Furniture, type Payload, type Routine } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
 import { CharactersTab } from "./characters";
@@ -266,6 +266,10 @@ export class Builder {
         ${box("traits", "Traits", (c.traits ?? []).join("\n"), "one per line", true)}
         ${box("private", "What they know and want here", c.private ?? "", "never your plan")}
         <label class="pf">Mood at the start <span class="hint">1 low, 100 high</span><input type="number" min="1" max="100" data-pf="base_mood" value="${c.base_mood ?? 50}" ${off}></label>
+        <div class="pf">On their own <span class="hint">routines; ask the builder to add or change them</span>
+          ${(c.routines ?? []).map((r, i) => `<div class="routine" title="${esc(r.steps.map((s, j) => `${j + 1}. ${s.text}`).join("\n"))}">
+            <span>${esc(r.what)} <span class="hint">${esc(routineWhen(r))}</span></span>
+            <button class="small" data-unroutine="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">nothing yet</div>`}</div>
         <button class="small" data-more="${c.id}" ${off}>More: who they are, how they talk, memories…</button>`}
     </div>`;
   }
@@ -280,6 +284,13 @@ export class Builder {
           if (k === "base_mood") return this.edit("change_person", { id, base_mood: Math.max(1, Math.min(100, Number(v) || 50)) });
           if (!v) return k === "name" ? this.run(api.build.state()) : this.edit("change_person", { id, clear: [k] });
           this.edit("change_person", { id, [k]: el.hasAttribute("data-lines") ? v.split("\n").map((s) => s.trim()).filter(Boolean) : v });
+        };
+      }
+      for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unroutine]")) {
+        x.onclick = () => {
+          const c = this.st?.draft.characters.find((p) => p.id === id);
+          const rest = (c?.routines ?? []).filter((_, i) => i !== Number(x.dataset.unroutine));
+          this.edit("set_routines", { person: id, routines: rest });
         };
       }
       const more = form.querySelector<HTMLButtonElement>("[data-more]");
@@ -572,4 +583,10 @@ export class Builder {
       };
     }
   }
+}
+
+/** When a routine happens, in words: "every 40 min, from 19:45", "at 19:45". */
+function routineWhen(r: Routine): string {
+  if (r.at) return `at ${r.at}`;
+  return [r.every ? `every ${r.every} min` : "once", r.start ? `from ${r.start}` : "", r.end ? `until ${r.end}` : ""].filter(Boolean).join(", ");
 }

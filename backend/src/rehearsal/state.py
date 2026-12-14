@@ -60,6 +60,8 @@ class Character(BaseModel):
     seen_upto: int = 0  # log index: lines before this were already shown to them in a call
     plan: "Commitment | None" = None  # something they agreed to do with the player
     errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
+    routines: "list[Routine]" = []  # what they do on their own now and then, on this map
+    free_since: int = 0  # clock when their last errand ended
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
     # from their character file in the library (see library.py), when the scenario links one
     profile: str = ""  # the character file's id
@@ -112,6 +114,21 @@ class Errand(BaseModel):
     why: str = ""  # where it came from: "routine", "scene", "set-up", "mood"
     step: int = 0  # the next step to start
     until: int = 0  # clock (seconds) when the current step is done and the next can start
+    since: int = 0  # clock when it started
+
+
+class Routine(BaseModel):
+    """Something someone does on their own now and then, on this map: an errand with a when. The builder writes
+    these from their habits (character file) and the scenario (at a party, Sam hands out drinks)."""
+
+    what: str  # the errand's goal: "have a smoke on the back step"
+    steps: list[ErrandStep]
+    needs: list[str] = []
+    every: float = 0  # minutes between two goes; 0: once
+    start: str = ""  # not before this clock time, "19:30" ("" any time)
+    end: str = ""  # not after this clock time
+    at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
+    last: int = -1  # clock when it last started (-1 never)
 
 
 class Commitment(BaseModel):
@@ -473,6 +490,10 @@ class World(BaseModel):
 
     def minutes(self) -> float:
         return self.clock / 60
+
+    def minute_of_day(self, at: int | None = None) -> int:
+        h, m = (int(v) for v in self.start_time.split(":"))
+        return (h * 60 + m + (self.clock if at is None else at) // 60) % (24 * 60)
 
     def time_str(self, at: int | None = None) -> str:
         h, m = (int(v) for v in self.start_time.split(":"))

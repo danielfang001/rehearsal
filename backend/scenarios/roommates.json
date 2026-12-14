@@ -552,7 +552,13 @@
     20,
     6
    ],
-   "activity": "cooking pasta at the counter"
+   "activity": "cooking pasta at the counter",
+   "routines": [
+    {"what": "stir the pasta", "every": 12, "steps": [{"text": "stirs the pasta and tastes the sauce", "move_to": "at:counter16", "minutes": 2}]},
+    {"what": "set the table", "start": "19:45", "steps": [
+     {"text": "takes plates over to the table", "move_to": "at:desk18", "minutes": 2},
+     {"text": "goes back to the stove", "move_to": "at:counter16", "minutes": 1}]}
+   ]
   },
   {
    "id": "jordan",
@@ -581,7 +587,13 @@
     21,
     16
    ],
-   "activity": "playing a game with headphones on"
+   "activity": "playing a game with headphones on",
+   "routines": [
+    {"what": "get a drink from the kitchen", "every": 40, "steps": [
+     {"text": "comes out of his room for a drink", "door": "door_jordan:open", "move_to": "at:counter17", "minutes": 1},
+     {"text": "goes back to his game", "move_to": "at:desk28", "minutes": 0},
+     {"text": "shuts his door", "door": "door_jordan:closed", "minutes": 0}]}
+   ]
   }
  ],
  "events": [
