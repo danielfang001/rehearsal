@@ -325,7 +325,8 @@ function renderPeople() {
     .map((c) => {
       const mood = c.is_player ? "" : `<div class="mini"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>`;
       const cls = ["person", c.id === selected ? "selected" : "", c.status === "left" ? "left" : ""].join(" ");
-      return `<div class="${cls}" data-id="${c.id}" title="${esc(c.area)}"><div class="face">${faceSVG(c.looks, c.color, { mood: c.is_player ? undefined : c.mood_now })}</div>${esc(c.name)}${mood}</div>`;
+      const hands = c.holding?.length ? `<div class="hands" title="In ${c.is_player ? "your" : "their"} hands">${esc(c.holding.join(", "))}</div>` : "";
+      return `<div class="${cls}" data-id="${c.id}" title="${esc(c.area)}"><div class="face">${faceSVG(c.looks, c.color, { mood: c.is_player ? undefined : c.mood_now })}</div>${esc(c.name)}${mood}${hands}</div>`;
     })
     .join("");
   for (const el of $("people").querySelectorAll<HTMLElement>(".person")) el.onclick = () => select(el.dataset.id!, true);
@@ -509,6 +510,7 @@ function playerPanel(w: World, c: Character) {
     .map((o) => `<div class="row"><span>${esc(o.name)}</span>${opBar(o.opinions[c.id])}<span>${signed(o.opinions[c.id])}</span></div>`).join("");
   return `<h3>You <span class="muted">${esc(c.role)}</span></h3>
     <p class="muted">in the ${esc(c.area)}</p>
+    ${c.holding?.length ? `<p>In your hands: <b>${esc(c.holding.join(" and "))}</b></p>` : ""}
     <div class="label">What they think of you</div>${rows}
     <div class="label">Your goal</div><p>${esc(w.player_goal)}</p>`;
 }

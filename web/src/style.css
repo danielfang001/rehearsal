@@ -475,3 +475,6 @@ body:not(.building) #bPeople { display: none; }
 #bLib .b-lib-head .hint { color: var(--muted); font-size: 12px; }
 #bLib .b-lib-head .grow { flex: 1; }
 #bLibForm { flex: 1; min-height: 0; border: none; border-radius: 0; }
+
+/* what someone holds, under their name on the portrait cards */
+#people .person .hands { font-size: 10.5px; color: #e6c062; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
