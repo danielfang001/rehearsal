@@ -36,15 +36,22 @@ The model is only needed for two things:
 
 ### Where errands come from
 
-1. **Routines**, written once per character when the scenario starts: their habits turned into errands with a
-   rough "when". From Sam's library habit "smokes on the back step after dinner": `after dinner, every ~40
-   minutes: have a smoke on the back step, needs a lighter`. The builder writes these, and you can edit them in
-   the person's card.
+1. **Routines** live in two places, and both count:
+   - **The character library** (who they are, in every scenario): a new `routines` field, rows of what, when
+     and what it needs. From Sam's habit "smokes on the back step after dinner": `after dinner, every ~40
+     minutes: have a smoke on the back step, needs a lighter`. Editable in the Characters tab and from "More…"
+     in the builder.
+   - **The scenario** (tonight): what this evening adds or changes. At a birthday party Sam hands out drinks
+     and lights the candles; his smoke break still happens, just less often. The builder writes these from
+     the scenario, and you edit them in the person's card.
 2. **Scenes**: a scene call can start an errand for someone in it ("I'll grab us some drinks"). That's a new
    field in the scene's answer, like the suggested move is today.
 3. **Set-ups** you write on purpose, for the rehearsal (see "Setting moments up").
-4. **Idle**: someone with nothing going on and no news, for a few game minutes, picks their next routine that's
-   due. That's a rule, no model call. It fixes the frozen scenes.
+4. **Idle**: someone with nothing going on and no news picks their next routine that's due. That's a rule, no
+   model call. It fixes the frozen scenes. How often: see "How often idle people pick something".
+5. **Mood**: what you do to them changes what they do. Their library field "when they're upset" ("goes quiet
+   and starts cleaning") becomes errands that start when their mood drops low; a good mood favours sociable
+   ones (offering drinks, joining you). So hurting Sam's feelings can send him out back for a smoke, early.
 
 ### From a list, or made up?
 
@@ -65,6 +72,29 @@ An errand can say what it **needs** (a lighter, keys, the coffee). The simulator
 
 Nothing is random unless you want it: a scenario setting can add a small chance that someone forgets what an
 errand needs, so these moments happen on their own sometimes.
+
+## How often idle people pick something
+
+By game time, not by turns, because one turn of yours can be 15 seconds or 30 minutes. My proposal:
+
+- It's checked whenever game time passes, like the timers that end a dishwasher run.
+- Someone is **idle** when they have no errand, no news, and aren't in a conversation. After 3 to 6 idle game
+  minutes (a different number per person, fixed by the scenario's seed so a rewind replays the same), they
+  start their next routine that's due. If none is due, they stay with their activity and check again later.
+- Routines have their own rhythm ("every ~40 minutes", "at 7:45", "after dinner"), so a person doesn't do
+  something every 5 minutes just because they're idle.
+- In your scene, at most one person starts something per round, so a conversation isn't drowned out by
+  everyone wandering off at once. Someone talking to you doesn't start an errand unless the scene says so.
+
+To find the right numbers, play the roommates scenario with only this built and watch: does the flat feel
+alive, or busy? The numbers are settings, easy to change.
+
+## "They wouldn't do that"
+
+The ✎ on a line already teaches a character file what the real person would say or do instead. It works the
+same way on errands: an errand shows in the log ("Sam goes out back for a smoke"), so ✎ on it lets you say
+"Sam quit smoking last year; he'd go for a walk instead". Claude then changes his routines in the library,
+not only the one line.
 
 ## Setting moments up
 
@@ -102,10 +132,11 @@ in needs a line-by-line call; scenes around you are summaries or no call at all.
 
 1. **Errands, run by the simulator**: the data (goal, steps, needs), running steps as game time passes (walk,
    uses, waits), and showing them: the step someone's on is their visible action. No model call.
-2. **Routines and idle picking**: the builder writes routines from habits; idle people start the next one due.
-   Frozen scenes stop.
-3. **Needs and going back**: checking what a step needs, fetching it or giving up.
-4. **Scenes start errands**, and made-up steps go in the gap log.
+2. **Routines and idle picking**: the `routines` field in the library and in the scenario, the builder writing
+   them, idle people starting the next one due. Frozen scenes stop.
+3. **Needs and going back**: checking what a step needs, fetching it or giving up. Mood starting errands.
+4. **Scenes start errands**, errands that meet start a scene, made-up steps go in the gap log, and ✎ on an
+   errand changes the routines.
 5. **Set-ups** in the builder.
 6. **Rings**: who gets line-by-line calls, who gets summaries, who gets none.
 
@@ -118,6 +149,8 @@ calls.
   seconds or 30 minutes.
 - Should routines live in the character library (who they are, every scenario) or in the scenario (this
   evening)? Probably both: habits in the library, tonight's routines in the scenario, written from the habits.
-- When two people's errands meet (Sam's smoke and Jordan taking out the trash), is that a scene call, or only
-  when one of them has a reason to talk?
-- How much should mood change errands? Someone upset might skip dinner or go for a walk instead.
+- Decided: when two people's errands meet (Sam's smoke, Jordan taking out the trash), that's a scene call, even
+  when you're far away (written as a summary then). The interactions are the best part.
+- Decided: routines live in the character library and in the scenario, and both count.
+- Decided: mood changes errands (see "Where errands come from"), and ✎ works on errands too.
+- Open: the idle numbers above are a first guess, to tune by playing.
