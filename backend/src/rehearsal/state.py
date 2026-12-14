@@ -111,6 +111,7 @@ class Furniture(BaseModel):
     landmark: str = ""  # a name for the free spot beside it that people can walk to ("coffee_machine")
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
+    carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
 
 
 class Area(BaseModel):

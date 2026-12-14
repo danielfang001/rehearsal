@@ -240,7 +240,11 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
 4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`. **First part done:** floor
    kinds are in the catalog's `tiles` (colour, and `stripe` for every other row); a map's tile names a kind, or
    for older maps gives a colour that matches one, and "" is grass. The `tile` effect (`{"to": "cut grass",
-   "only": "grass"}`) changes the floor under the person, and the change is saved with the map.
+   "only": "grass"}`) changes the floor under the person, and the change is saved with the map. **Second part
+   done:** `take_along: true` makes the object follow its person one tile behind on every walk (`false` lets
+   go); `cover` (`radius`, `minutes_per_tile`, `each_tile`) walks every free tile of the same floor near them,
+   row by row. On the map, a changed floor is repainted when someone walks onto it, and a pushed object
+   follows them step by step. `noise` is the last part.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)
 6. **Test with real requests:** "add a lawn cart" and "add a lawn mower and let me mow the front lawn". The cut

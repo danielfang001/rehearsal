@@ -171,10 +171,11 @@ def run(w: World, who: Character, r: str) -> str:
     return apply(w, who, found, r)
 
 
-def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = "") -> str:
-    """Do a use's effects beyond walking and doors: states, holding, giving, adding and removing objects.
+def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = "", clock: bool = False) -> str:
+    """Do a use's effects beyond walking and doors: states, holding, giving, objects, floors, covering a patch.
     `found` is from find(), looked up before the walk and any door changed. A reference to one part ("#2")
-    does that part's effects; to a whole use with several walks, its first part. Returns what changed, or ""."""
+    does that part's effects; to a whole use with several walks, its first part. `clock`: move the game clock
+    by the time a `cover` takes (your own actions; a scene's beats have their own times). Returns what changed."""
     f, u, pid = found
     ps = parts(u)
     effects = ps[min(part_of(r) or 1, len(ps)) - 1]
@@ -183,39 +184,93 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
         log_.warning("%s can't %r: not holding %s", who.id, r, u.if_holding)
         return ""
     other = next((c for c in w.characters if c.id == pid and c.status == "present"), None)
-    done = []
+    done: list[str] = []
     for e in effects:
-        if e.state:
-            f.state = e.state
-            done.append(f"{the(f)} is {e.state}")
-        if e.hold:
-            who.holding.append(e.hold)
-            done.append(f"{who.name} holds {e.hold}")
-        if e.drop:
-            thing = item if e.drop == "*" else e.drop
-            if thing in who.holding:
-                who.holding.remove(thing)
-                done.append(f"{who.name} put down {thing}")
-        if e.give and other:
-            other.holding.append(e.give)
-            done.append(f"{other.name} holds {e.give}")
-        if e.add:
-            spot = _beside(w, f)
-            if spot:
-                k = KINDS[e.add]
-                n = sum(1 for x in w.room.furniture if x.kind == e.add)
-                w.room.furniture.append(Furniture(id=f"{e.add.replace(' ', '_')}_{n + 1}", kind=e.add, x=spot[0], y=spot[1],
-                                                  w=k.size[0], h=k.size[1]))
-                done.append(f"a new {e.add} by {the(f)}")
-        if e.tile:
-            t = (who.pos[0], who.pos[1])
-            if not e.tile.only or tile_kind(w.room.cell(t).floor) == e.tile.only:
-                if w.room.paint([t], floor=e.tile.to):
-                    done.append(f"the {e.tile.to} under {who.name}")
-        if e.remove and f in w.room.furniture:
-            w.room.furniture.remove(f)
-            done.append(f"{the(f)} is gone")
+        if e.cover:
+            n, secs = _cover(w, who, f, e.cover, item, other)
+            if clock:
+                w.clock += secs
+            if n:
+                done.append(f"{who.name} went over {n} tiles")
+        else:
+            _effect(w, who, f, e, item, other, done)
     return "; ".join(done)
+
+
+def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Character | None, done: list[str]) -> None:
+    """One effect (not go, wait, door or cover: those are walks and time, done elsewhere)."""
+    if e.state:
+        f.state = e.state
+        done.append(f"{the(f)} is {e.state}")
+    if e.hold:
+        who.holding.append(e.hold)
+        done.append(f"{who.name} holds {e.hold}")
+    if e.drop:
+        thing = item if e.drop == "*" else e.drop
+        if thing in who.holding:
+            who.holding.remove(thing)
+            done.append(f"{who.name} put down {thing}")
+    if e.give and other:
+        other.holding.append(e.give)
+        done.append(f"{other.name} holds {e.give}")
+    if e.add:
+        spot = _beside(w, f)
+        if spot:
+            k = KINDS[e.add]
+            n = sum(1 for x in w.room.furniture if x.kind == e.add)
+            w.room.furniture.append(Furniture(id=f"{e.add.replace(' ', '_')}_{n + 1}", kind=e.add, x=spot[0], y=spot[1],
+                                              w=k.size[0], h=k.size[1]))
+            done.append(f"a new {e.add} by {the(f)}")
+    if e.tile:
+        t = (who.pos[0], who.pos[1])
+        if not e.tile.only or tile_kind(w.room.cell(t).floor) == e.tile.only:
+            if w.room.paint([t], floor=e.tile.to):
+                done.append(f"the {e.tile.to} under {who.name}")
+    if e.take_along is True:
+        f.carried_by = who.id
+        done.append(f"{who.name} takes {the(f)} along")
+    elif e.take_along is False and f.carried_by:
+        f.carried_by = ""
+        done.append(f"{who.name} leaves {the(f)}")
+    if e.remove and f in w.room.furniture:
+        w.room.furniture.remove(f)
+        done.append(f"{the(f)} is gone")
+
+
+def patch(w: World, who: Character, f: Furniture, radius: int) -> list[tuple[int, int]]:
+    """The tiles a `cover` walks: free tiles with the same area and floor kind as where the person stands,
+    within `radius` of them, in rows that go back and forth (like mowing)."""
+    from rehearsal.world_map import blocked
+    start = (who.pos[0], who.pos[1])
+    c0 = w.room.cell(start)
+    kind = tile_kind(c0.floor)
+    taken = blocked(w.room) | {t for g in w.room.furniture if g is not f and not g.carried_by for t in tiles(g)}
+    out = []
+    for n, y in enumerate(range(start[1] - radius, start[1] + radius + 1)):
+        xs = range(start[0] - radius, start[0] + radius + 1)
+        for x in (xs if n % 2 == 0 else reversed(xs)):
+            c = w.room.cell((x, y))
+            if (0 <= x < w.room.width and 0 <= y < w.room.height and (x, y) not in taken and c.area == c0.area
+                    and not c.wall and tile_kind(c.floor) == kind):
+                out.append((x, y))
+    return out
+
+
+def _cover(w: World, who: Character, f: Furniture, cover, item: str, other: Character | None) -> tuple[int, int]:
+    """Walk over the patch, doing each_tile on every tile. Returns (tiles covered, seconds taken)."""
+    from rehearsal.engine import walk
+    secs, n = 0, 0
+    for t in patch(w, who, f, cover.radius):
+        if t != (who.pos[0], who.pos[1]):
+            took = walk(w, who, f"tile:{t[0]},{t[1]}", keep_path=True)
+            if (who.pos[0], who.pos[1]) != t:
+                continue  # couldn't get there
+            secs += took
+        for e in cover.each_tile:
+            _effect(w, who, f, e, item, other, [])
+        secs += int(cover.minutes_per_tile * 60)
+        n += 1
+    return n, secs
 
 
 def _beside(w: World, f: Furniture) -> tuple[int, int] | None:

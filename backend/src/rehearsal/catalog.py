@@ -103,6 +103,14 @@ class TileChange(BaseModel):
     only: str = ""  # only if the floor is this kind now ("" = any floor)
 
 
+class Cover(BaseModel):
+    """Walk over every free tile of the floor you're on, within `radius` of where you start, row by row (each
+    row the other way, like mowing), doing `each_tile` on each one."""
+    radius: int = 3
+    minutes_per_tile: float = 0.1
+    each_tile: list["Effect"] = []
+
+
 class Effect(BaseModel):
     """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
     go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
@@ -115,6 +123,8 @@ class Effect(BaseModel):
     add: str | None = None  # put a new object of this kind beside this one
     remove: bool | None = None  # take this object off the map
     tile: TileChange | None = None  # change the floor under the person
+    take_along: bool | None = None  # true: the object follows the person from now on (pushed, carried); false: let go
+    cover: Cover | None = None  # walk over a patch of floor, doing something on every tile
 
     @model_validator(mode="after")
     def _one(self):
@@ -188,6 +198,9 @@ class PaletteItem(BaseModel):
     swatch: str = ""  # "" = the kind's colour
 
 
+Cover.model_rebuild()
+
+
 class TileKind(BaseModel):
     """A kind of floor. Maps store a tile's floor as this name, or (older maps) as its colour."""
     color: str
@@ -212,7 +225,7 @@ class Catalog(BaseModel):
         _check_adds(self.objects)
         for name, k in self.objects.items():
             for u in k.uses:
-                for e in u.effects:
+                for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
                     for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
                         if t not in self.tiles:
                             raise ValueError(f"{name}: use {u.label!r} changes tiles to or from {t!r}, which isn't a tile kind")

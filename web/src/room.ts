@@ -19,6 +19,7 @@ const WALL = 0x4a453d; // warm dark stone
 const MARGIN = 60; // tiles of plain ground drawn past the edge of the map, so it doesn't end in a void
 
 interface Pawn {
+  id: string;
   root: Phaser.GameObjects.Container;
   moodBar: Phaser.GameObjects.Graphics;
   ring: Phaser.GameObjects.Graphics;
@@ -49,6 +50,12 @@ export class RoomScene extends Phaser.Scene {
   private bubbles = new Map<Pawn, Phaser.GameObjects.Container>();
   private newest: Phaser.GameObjects.Container | null = null;
   private doors = new Map<string, Phaser.GameObjects.Graphics>();
+  private things = new Map<string, { g: Phaser.GameObjects.Graphics; x: number; y: number; x0: number; y0: number; look: string }>();
+  private changed = new Map<string, Tile>(); // floor tiles changed this turn, not yet repainted
+  private followers = new Map<string, string[]>(); // person id -> objects they push this turn
+  private floorFix?: Phaser.GameObjects.Graphics;
+  private lastRoom?: World["room"];
+  private walksEnd = 0; // when the last walk now playing ends (scene time, ms)
   private hover?: Phaser.GameObjects.Graphics;
   private world?: World;
   private drawnScenario = "";
@@ -104,17 +111,67 @@ export class RoomScene extends Phaser.Scene {
       this.bubbles.clear();
       this.hover = this.add.graphics().setDepth(5);
       this.pickedBox = this.add.graphics().setDepth(6);
+      this.things.clear();
+      this.changed.clear();
       this.drawWorld(world);
       this.drawnScenario = world.scenario_id;
       if (!this.keepCamera) this.fitBuilding(world);
+    } else {
+      this.updateFloor(world);
     }
+    this.lastRoom = structuredClone(world.room);
     for (const f of world.room.furniture) if (hasStates(f.kind)) this.drawStateful(f);
     this.playerId = world.characters.find((c) => c.is_player)?.id ?? "";
     // people who walk somewhere before one of this turn's lines stay put until that line plays
     const held = new Set(newLines.filter((l) => l.speaker && (l.walk?.length ?? 0) > 1).map((l) => l.speaker!));
     let longestWalk = 0;
+    this.updateThings(world); // before anyone walks: what they push follows them
     for (const c of world.characters) longestWalk = Math.max(longestWalk, this.placePawn(c, newLines.length > 0, held.has(c.id)));
     this.showLines(newLines, Math.min(longestWalk, 1500));
+  }
+
+  // ---------------------------------------------------------------- things that change during play
+
+  /** Floors that changed this turn (grass that got mowed): each is repainted when someone walks onto it,
+   * and the rest once everyone has arrived. */
+  private updateFloor(world: World) {
+    const prev = this.lastRoom;
+    if (!prev || !this.floorFix) return;
+    const before = { ...world, room: prev } as World;
+    for (let y = 0; y < world.room.height; y++)
+      for (let x = 0; x < world.room.width; x++)
+        if (this.floorColor(before, x, y) !== this.floorColor(world, x, y)) this.changed.set(`${x},${y}`, [x, y]);
+  }
+
+  private repaint(x: number, y: number) {
+    if (!this.changed.delete(`${x},${y}`) || !this.world || !this.floorFix) return;
+    this.floorFix.fillStyle(this.floorColor(this.world, x, y)).fillRect(x * TILE, y * TILE, TILE, TILE);
+    this.floorFix.lineStyle(1, 0x000000, 0.06).strokeRect(x * TILE, y * TILE, TILE, TILE);
+  }
+
+  /** Objects added, removed or moved this turn. One that ends right behind someone who walked was pushed or
+   * carried: it follows them step by step. */
+  private updateThings(world: World) {
+    const now = new Set(world.room.furniture.filter((f) => !hasStates(f.kind)).map((f) => f.id));
+    for (const [id, t] of this.things) if (!now.has(id)) { t.g.destroy(); this.things.delete(id); }
+    this.followers.clear();
+    for (const f of world.room.furniture) {
+      if (hasStates(f.kind)) continue;
+      const t = this.things.get(f.id);
+      if (!t || t.look !== lookKey(f)) { t?.g.destroy(); this.drawFurniture(f); continue; }
+      if (t.x === f.x && t.y === f.y) continue;
+      const pusher = world.characters.find((c) => c.path.length > 2 && c.path[c.path.length - 2][0] === f.x && c.path[c.path.length - 2][1] === f.y);
+      if (pusher) this.followers.set(pusher.id, [...(this.followers.get(pusher.id) ?? []), f.id]);
+      else this.moveThing(f.id, f.x, f.y, false);
+    }
+  }
+
+  private moveThing(id: string, x: number, y: number, animate: boolean) {
+    const t = this.things.get(id);
+    if (!t) return;
+    t.x = x;
+    t.y = y;
+    this.tweens.add({ targets: t.g, x: (x - t.x0) * TILE, y: (y - t.y0) * TILE, duration: animate ? STEP_MS : 0 });
   }
 
   /** Show nothing (the builder before there's a place). */
@@ -123,6 +180,8 @@ export class RoomScene extends Phaser.Scene {
     this.pawns.clear();
     this.doors.clear();
     this.bubbles.clear();
+    this.things.clear();
+    this.changed.clear();
     this.world = undefined;
     this.drawnScenario = "";
   }
@@ -483,6 +542,7 @@ export class RoomScene extends Phaser.Scene {
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
     g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
+    this.floorFix = this.add.graphics().setDepth(0.5); // floors changed during play (mowed grass)
     for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
     const labelled = new Set<string>();
     // area names, faint on the floor (not the lawn, which is everywhere)
@@ -491,7 +551,7 @@ export class RoomScene extends Phaser.Scene {
       labelled.add(a.name);
       this.add.text((a.x + a.w / 2) * TILE, (a.y + a.h - 0.5) * TILE, a.name.toUpperCase(), {
         fontSize: "13px", color: a.name === "street" ? "#ffffff30" : "#00000030", fontFamily: "system-ui", fontStyle: "bold",
-      }).setOrigin(0.5).setResolution(TEXT_RES).setLetterSpacing(3);
+      }).setOrigin(0.5).setResolution(TEXT_RES).setLetterSpacing(3).setDepth(2);
     }
   }
 
@@ -518,7 +578,9 @@ export class RoomScene extends Phaser.Scene {
 
   private drawFurniture(f: Furniture) {
     // how each kind looks is data: backend/catalog/base.json
-    drawObject(this.add.graphics(), f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
+    const g = this.add.graphics().setDepth(1);
+    drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
+    this.things.set(f.id, { g, x: f.x, y: f.y, x0: f.x, y0: f.y, look: lookKey(f) });
   }
 
   // ---------------------------------------------------------------- characters
@@ -546,18 +608,30 @@ export class RoomScene extends Phaser.Scene {
     p.tile = route[route.length - 1];
     p.walking?.stop();
     let i = 0;
+    const pushed = this.followers.get(p.id) ?? [];
     const step = () => {
+      if (i > 0) this.repaint(...route[i - 1]); // the floor they just reached (mowed grass)
       if (i >= route.length) return;
+      if (i > 0) for (const id of pushed) this.moveThing(id, ...route[i - 1], animate); // one tile behind
       const [x, y] = center(...route[i++]);
       p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
     };
     step();
+    this.walksEnd = Math.max(this.walksEnd, this.time.now + route.length * (animate ? STEP_MS : 300));
     return route.length * STEP_MS;
   }
 
   /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
+    // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
+    this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
+      for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
+      for (const f of this.world?.room.furniture ?? []) {
+        const t = this.things.get(f.id);
+        if (t && (t.x !== f.x || t.y !== f.y)) this.moveThing(f.id, f.x, f.y, false);
+      }
+    });
   }
 
   private makePawn(c: Character, x: number, y: number): Pawn {
@@ -592,7 +666,7 @@ export class RoomScene extends Phaser.Scene {
     const root = this.add.container(x, y, [ring, body, name, moodBar, thinking]).setDepth(10);
     root.setSize(TILE, TILE).setInteractive({ useHandCursor: true });
     root.on("pointerup", (p: Phaser.Input.Pointer) => !this.drag.moved && p.button === 0 && this.onSelect(c.id));
-    return { root, moodBar, ring, thinking, tile: c.pos };
+    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos };
   }
 
   /** Make (once) a texture of this person's portrait, then call back with its key. */
@@ -701,4 +775,9 @@ export class RoomScene extends Phaser.Scene {
     this.bubbles.set(p, bubble);
     this.newest = bubble;
   }
+}
+
+/** What an object's drawing depends on, besides where it is. */
+function lookKey(f: Furniture) {
+  return `${f.kind}|${f.label}|${f.w}|${f.h}`;
 }

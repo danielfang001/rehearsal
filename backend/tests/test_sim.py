@@ -1000,3 +1000,40 @@ def test_a_use_can_change_the_floor_under_you():
     sofa = next(f for f in w.room.furniture if f.kind == "sofa")
     me.pos = (sofa.x, sofa.y + 1)
     assert not uses.apply(w, me, (tree, mow, ""))  # indoors there's no grass to cut
+
+
+MOWER = {
+    "size": [1, 1], "color": "#b8423b", "solid": True, "see_through": True,
+    "states": ["off", "running"], "default_state": "off",
+    "uses": [{"label": "Mow the lawn", "say": "mow the lawn", "if_state": "off", "effects": [
+        {"go": "here"}, {"take_along": True}, {"state": "running"},
+        {"cover": {"radius": 2, "minutes_per_tile": 0.1, "each_tile": [{"tile": {"to": "cut grass", "only": "grass"}}]}},
+        {"state": "off"}, {"take_along": False}]}],
+}
+
+
+def test_mowing_walks_the_lawn_cuts_the_grass_and_pushes_the_mower(monkeypatch):
+    """`cover` walks a person over every free grass tile near them, row by row, cutting each one; `take_along`
+    makes the mower follow one tile behind until they let go. A beat that mows shows the whole walk."""
+    from rehearsal import catalog
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import blocked
+    monkeypatch.setitem(catalog.KINDS, "lawn mower", catalog.Kind.model_validate(MOWER))
+    w = server.load_scenario("roommates")
+    b = w.room.building
+    spot = (b.x + 3, b.y + b.h + 3)  # out on the lawn, below the building
+    assert not w.room.cell(spot).area and spot not in blocked(w.room)
+    w.room.furniture.append(Furniture(id="mower", kind="lawn mower", x=spot[0], y=spot[1]))
+    sam = w.char("sam")
+    clip = make_clip(w, ["you", "sam"], scene_out(beats=[
+        Beat(at=1, character="sam", says="Somebody had to do it.", action="", move_to="", use="mower:Mow the lawn", causes=[])]), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    mower = next(f for f in w.room.furniture if f.id == "mower")
+    cut = [(x, y) for y in range(w.room.height) for x in range(w.room.width) if w.room.cell((x, y)).floor == "cut grass"]
+    assert len(cut) >= 12  # a 5x5 patch, less the map edge and a tree
+    assert all(abs(x - sam.pos[0]) <= 4 and abs(y - sam.pos[1]) <= 4 for x, y in cut)
+    assert mower.state == "off" and not mower.carried_by and (mower.x, mower.y) != spot  # pushed, then let go
+    assert abs(mower.x - sam.pos[0]) + abs(mower.y - sam.pos[1]) == 1  # left right behind Sam
+    line = next(l for l in w.log if l.speaker == "sam" and l.text.startswith("Somebody"))
+    assert len(line.walk) >= 12 and set(cut) <= set(map(tuple, line.walk))  # the map plays every tile walked

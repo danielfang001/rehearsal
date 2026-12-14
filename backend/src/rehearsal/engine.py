@@ -58,7 +58,14 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
     goal = resolve(w, where, c.id)
     if goal is None or goal == tuple(c.pos):
         return 0
+    carried = [f for f in w.room.furniture if f.carried_by == c.id]
+    for f in carried:  # what you push doesn't stand in your way
+        w.room.furniture.remove(f)
     route = path(w.room, tuple(c.pos), goal)
+    if route and len(route) >= 2:
+        for f in carried:  # it ends up one tile behind you
+            f.x, f.y = route[-2]
+    w.room.furniture += carried
     if not route:
         return 0
     c.path = c.path + route[1:] if keep_path and c.path else route
@@ -152,7 +159,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
         if door:
             set_door(w, step.door)
         if used:
-            uses.apply(w, p, used, step.use)
+            uses.apply(w, p, used, step.use, clock=True)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
@@ -320,16 +327,19 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if b.door:
                 set_door(w, b.door)
             if used:
-                uses.apply(w, c, used, b.use)
-                for pl, r in uses.later_parts(w, b.use):  # a use with more walks: the counter, then Priya
+                def track(do):  # a walk inside a use (the counter, then Priya; mowing a lawn) plays before the line
+                    start, n = tuple(c.pos), len(c.path)
+                    do()
+                    if len(c.path) > n:
+                        walked[c.id] = walked.get(c.id) or [start]
+                        walked[c.id] += c.path[n:] if n else c.path[1:]
+                track(lambda: uses.apply(w, c, used, b.use))
+                for pl, r in uses.later_parts(w, b.use):
                     if pl.move_to:
-                        start, n = tuple(c.pos), len(c.path)
-                        if walk(w, c, pl.move_to, keep_path=True):
-                            walked[c.id] = walked.get(c.id) or [start]
-                            walked[c.id] += c.path[n:] if n else c.path[1:]
+                        track(lambda: walk(w, c, pl.move_to, keep_path=True))
                     nxt = uses.find(w, r)
                     if nxt:
-                        uses.apply(w, c, nxt, r)
+                        track(lambda: uses.apply(w, c, nxt, r))
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

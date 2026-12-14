@@ -378,6 +378,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   they hold. `uses.apply` does these after the walk and any door.
 - Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
   changes the floor under the person, for example grass to cut grass.
+- `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
+  over a patch of floor, doing its `each_tile` effects on every tile: mowing is cover + tile.
 
 ## 14. Faces
 
