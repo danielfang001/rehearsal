@@ -3,6 +3,19 @@
 Every mechanism in the game, what it does, and where it lives in the code. Keep this up to date when you change one.
 Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
 
+## Words we use
+
+- **Scene:** a group of people who can see or hear each other right now. Join another group and you're in their
+  scene; your words reach them and not the others. Section 5.
+- **Clip:** what one scene does in one round, written by one model call. Section 6.
+- **Turn:** your action plus the rounds of scenes until a pause rule hands control back. Section 7.
+- **Right now:** what's true about a person or an object at this moment and can change any minute. For a person:
+  where they are, what they're doing, what's in their hands, what they're up to on their own (the "Right now"
+  part of the person panel). For an object: a few free words, "half-eaten", "gone cold" (docs/OBJECTS.md).
+  Different from who they are (their character file) and how they feel (mood: thoughts and opinions).
+- **Errand / routine / set-up:** something someone does on their own / an errand with a when / a routine at an
+  exact time, set up on purpose. Section 15.
+
 ## 1. The map
 
 `world_map.py`, scenario files in `backend/scenarios/*.json`.
