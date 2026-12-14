@@ -181,7 +181,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
   A step done with or next to someone goes to `near:<id>` (or their seat, for sitting). After planning,
   `check_plan` makes sure of it: if a step says "next to Alex" but its place is more than 2 tiles from Alex,
   it's changed to Alex.
-- A step or line can say `done_with`: something leaves their hands (eaten, drunk, put down, thrown away).
+- A step or line can change objects' **conditions** (`conditions`: [{thing, condition}]): "half-eaten", "gone cold";
+  "gone" when it's finished. Handing over, eating or putting down is a use of the thing in hand (section 16).
 - Menu items (right-click on things) are ready-made one-step plans.
 - **Every step is carried out** and logged on its own line. Its witnesses are worked out from where you stood
   at that moment.
@@ -391,9 +392,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A kind can have states that change how it behaves (`state_rules`: a closed door is solid, opaque and blocks
   sound) and can stand in a wall (`in_wall`). Doors are such kinds: every tile of one is a doorway, so a
   `double door` (2 tiles) works like a door. Its look can differ by state.
-- Uses can also change an object's state (the TV goes on), put things in hands (`hold`, `give`) or take them
-  out (`drop`), and add or remove objects. People carry a `holding` list; everyone who sees them is told what
-  they hold. `uses.apply` does these after the walk and any door.
+- Uses can also change an object's state (the TV goes on), put things in hands (`make`, `take`, `take_out`) or
+  take them out (`put`, `put_in`, `hand_to`, `gone`), and add or remove objects. What people hold is real
+  objects (section 16); everyone who sees them is told what they hold. `uses.apply` does these after the walk
+  and any door.
 - Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
   changes the floor under the person, for example grass to cut grass.
 - `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
@@ -421,10 +423,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A Do step can carry a line (`say`): the planner writes its best guess (quoted words copied exactly), the
   preview shows it in a box you can change or empty, and "+ say something" adds one to any step. It's logged
   as your speech after the step, heard like a Say from where you stand then.
-- Handing over: an action step or a scene beat can have `give` "<thing>@<person id>": the thing moves from
-  the doer's hands to that person's, if they stand within 2 tiles (`uses.hand_over`). The thing is matched
-  loosely; someone holding one thing hands that one. The planner sees what everyone holds and is told to use
-  what's in hand before taking another.
+- Handing over is a use of the thing in hand ("Give the apple to Sam"), done within 2 tiles. The planner sees what
+  everyone holds and is told to use what's in hand before taking another.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
 
@@ -520,6 +520,11 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - **Containers:** a kind's `contains` ({"apple": 3, "banana": 2}) is put inside each new one when a world loads,
   once (`filled`). Its menu offers "Take an apple from the fruit bowl" for each kind still inside, so the last
   apple taken takes that item away. Prompts list what's inside: "bowl (the fruit bowl, 3 apples, 2 bananas)".
+- **The model's side:** the OBJECT USES lists in the scene and planner prompts include what's in people's hands
+  ("apple_4 (the apple, in Sam's hands): Eat the apple | Put the apple down | Give the apple to {name}@<id> | …").
+  Lines and Do steps hand things over, eat or put down with `use`, and change how a thing is with `conditions`
+  ("bitten", "half-eaten", "gone"). The old `give` and `done_with` fields are gone; `door` stays for now, since
+  it also decides which side of the doorway you end up on.
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps

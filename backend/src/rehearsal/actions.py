@@ -12,7 +12,7 @@ import re
 from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
-from rehearsal.state import Furniture, World
+from rehearsal.state import Furniture, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
 
 
@@ -23,8 +23,7 @@ class PlanStep(BaseModel):
     through: bool = False  # go through the door in this step (closing it behind you)
     minutes: float  # time for the step itself, not counting the walk
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
-    give: str = ""  # hand over something the player holds: "<thing>@<person id>" ("the apple@grandma"), else ""
-    done_with: str = ""  # something the player holds that leaves their hands: eaten, drunk, put down, thrown away
+    conditions: list[ThingCondition] = []  # objects whose condition this step changes ("half-eaten", "gone")
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
 
 
@@ -72,15 +71,16 @@ Rules:
   from the lists.
   `use`: if the step is one of the OBJECT USES listed, "<object id>:<use label>" exactly as listed (the
   simulator then knows what the player did with what); otherwise "".
-  `give`: if the step hands something the player is holding (PEOPLE says what each person holds) to someone:
-  "<thing>@<their id>", e.g. "the apple@grandma", with `move_to` "near:<their id>"; otherwise "".
-  `done_with`: if the step uses up or gets rid of something the player is holding (eats the apple, drinks the
-  coffee, puts the mug down, throws the wrapper away): that thing ("the apple"); otherwise "".
+  Things in someone's hands are objects too, with their own uses in OBJECT USES (giving, eating, putting down,
+  throwing away): "apple_1:Give {the} to {name}@grandma" hands the player's apple to Grandma.
+  `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
+  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). "gone" when it's
+  finished (eaten up, drunk). Usually [].
   `say`: if the action includes speaking ("give her the apple and tell her to eat"), the exact words the player
   says in that step, short and natural, in the player's voice ("You should eat something."). Words the player
   put in quotes are copied exactly. The player sees and can edit this before it happens. Otherwise "".
-- Use what the player already holds. Holding an apple, "offer Grandma some fruit" is one step that gives the
-  apple: don't take another from the bowl. Only take or make one if they don't have it.
+- Use what the player already holds. Holding an apple, "offer Grandma some fruit" is one step that gives that
+  apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it.
 - `feasible`: false only if it's impossible here (no such object, physically absurd). Then explain in `why_not`.
   Unusual or socially awkward actions are feasible. The point is to see what happens."""
 
@@ -121,7 +121,7 @@ def place_description(w: World) -> str:
     lines.append("OBJECTS: " + ", ".join(things))
     lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
                  "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
-                 "works): " + uses.listing(w, w.room.furniture))
+                 "works): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
     p = w.player()
     lines.append("PEOPLE:")
     for c in w.characters:

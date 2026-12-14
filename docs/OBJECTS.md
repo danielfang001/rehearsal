@@ -1,7 +1,7 @@
 # Everything is an object, including what's in your hands (design)
 
-Status: steps 1-2 built (objects in hands, conditions, free uses, new effects, containers). How it works now: docs/MECHANISMS.md
-section 16. Not yet: drawing in hands, the model's side, the builder, the check.
+Status: steps 1-3 built (objects in hands, conditions, free uses, new effects, containers, the model's side). How it works now: docs/MECHANISMS.md
+section 16. Not yet: drawing in hands, the builder, the check. `door` on lines and steps stays for now.
 
 ## The problem
 

@@ -100,7 +100,8 @@ export interface Payload { world: World; turns: number; reactor: string; notice:
 
 export interface PlanStep {
   text: string; move_to: string; door: string; minutes: number;
-  use?: string; give?: string; // "<thing>@<person id>": hand over something held
+  use?: string; // "<object id>:<use>", including things in hand: "apple_1:Give {the} to {name}@grandma"
+  conditions?: { thing: string; condition: string }[]; // objects whose condition the step changes ("half-eaten", "gone")
   say?: string; // a line said during the step: the planner's best guess, editable in the preview
 }
 

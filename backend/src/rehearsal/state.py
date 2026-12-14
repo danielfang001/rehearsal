@@ -406,6 +406,14 @@ class Moment(BaseModel):
     text: str
 
 
+class ThingCondition(BaseModel):
+    """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
+    "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
+
+    thing: str  # object id
+    condition: str  # "half-eaten", "gone cold", "crumpled", "gone"
+
+
 class Beat(BaseModel):
     """One line or action inside an expanded clip."""
 
@@ -416,8 +424,7 @@ class Beat(BaseModel):
     move_to: str
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
-    give: str = ""  # if they hand over something they hold: "<thing>@<person id>", else ""
-    done_with: str = ""  # something they held that leaves their hands: eaten, drunk, put down, thrown away
+    conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 

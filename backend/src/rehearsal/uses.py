@@ -353,30 +353,13 @@ def listing(w: World, things: list[Furniture]) -> str:
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
                  for u in us]
+        if f.held_by:  # only the one holding it can do these
+            holder = next((c for c in w.characters if c.id == f.held_by), None)
+            if not holder or holder.status != "present":
+                continue
+            st = ", ".join(x for x in (st, f"in {'the player' if holder.is_player else holder.name}'s hands") if x)
         out.append(f"{f.id} ({the(f)}{', ' + st if st else ''}): " + " | ".join(names))
     return "; ".join(out)
-
-
-def let_go(w: World, c: Character, thing: str) -> str:
-    """Something leaves their hands for good: eaten, drunk, used up. Returns what, or "" if they held nothing
-    like it."""
-    from rehearsal import things
-    t = things.find_held(w, c, thing) if thing.strip() else None
-    if t:
-        things.gone(w, t)
-    return things.name(t) if t else ""
-
-
-def hand_over(w: World, giver: Character, spec: str) -> str:
-    """Give something the giver holds to someone near them: spec "<thing>@<person id>" ("the apple@grandma").
-    The thing is matched loosely ("the apple" finds "an apple"); holding one thing, that's the one. Returns what happened, or "" if it couldn't."""
-    thing, _, to = spec.rpartition("@")
-    other = next((c for c in w.characters if c.id == to.strip() and c.status == "present" and c.id != giver.id), None)
-    from rehearsal import things
-    t = things.find_held(w, giver, thing)  # "the fruit" while holding only "an apple": the apple
-    if not other or not t or not things.hand(w, giver, t, other):  # (too far away: no)
-        return ""
-    return f"{other.name} holds {things.name(t)}"
 
 
 def _put_in(w: World, who: Character, f: Furniture, target: str, done: list[str]) -> None:

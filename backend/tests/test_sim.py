@@ -1296,20 +1296,17 @@ def test_small_things_can_stand_on_a_table():
 
 
 def test_you_can_hand_over_what_you_hold():
-    """A step with give "<thing>@<person>" walks you over and moves the thing from your hands to theirs, matched
-    loosely; not if you don't hold it or they're too far. The planner is told what everyone holds."""
-    from rehearsal import actions, engine, uses
+    """Handing over is a use of the thing in your hand: "apple_1:Give {the} to {name}@sam" walks you over and
+    moves it into their hands. The planner is told what everyone holds, and the uses of what's in hands."""
+    from rehearsal import actions, engine, things
     from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
     w = server.load_scenario("roommates")
     me, sam = w.player(), w.char("sam")
     hold(w, me, "an apple")
-    assert "holding an apple" in actions.place_description(w)
-    hold(w, me, "an apple", "a mug")
-    assert uses.hand_over(w, me, "a banana@sam") == ""  # not holding one (and two things in hand: no guessing)
-    hold(w, me, "an apple")
-    far = max(abs(me.pos[0] - sam.pos[0]), abs(me.pos[1] - sam.pos[1])) > 2
-    assert not far or uses.hand_over(w, me, "the apple@sam") == ""  # too far to reach
-    step = PlanStep(text="give Sam the fruit", move_to="near:sam", door="", minutes=0.1, give="the fruit@sam")  # the one thing held
+    apple = things.held(w, me)[0]
+    desc = actions.place_description(w)
+    assert "holding an apple" in desc and f"{apple.id} (the apple, in the player's hands): " in desc
+    step = PlanStep(text="give Sam the fruit", move_to="", door="", minutes=0.1, use=f"{apple.id}:Give {{the}} to {{name}}@sam")
     engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="give Sam the apple", steps=[step], feasible=True, why_not="")))
     assert me.holding == [] and sam.holding == ["an apple"]
 
@@ -1518,22 +1515,28 @@ def test_errands_happen_in_time_order_across_people():
 
 
 def test_finishing_something_empties_your_hands():
-    """A line or Do step that finishes, puts down or throws away what someone holds takes it out of their hands
+    """A line or Do step can change how a thing is (its condition), bite by bite; "gone" takes it away
     (Grandma finishing her fruit kept holding it)."""
+    from rehearsal import things
+    from rehearsal.state import ThingCondition
     w = server.load_scenario("roommates")
     sam, me = w.char("sam"), w.player()
     hold(w, sam, "a piece of fruit")
-    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="takes a bite", move_to="", door="", causes=[]),
+    fruit = things.held(w, sam)[0].id
+    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="takes a bite", move_to="", door="",
+                                conditions=[ThingCondition(thing=fruit, condition="half-eaten")], causes=[]),
                            Beat(at=5, character="sam", says="All gone.", action="finishes the fruit", move_to="",
-                                door="", done_with="the fruit", causes=[])])
+                                door="", conditions=[ThingCondition(thing=fruit, condition="gone")], causes=[])])
     clip = make_clip(w, ["you", "sam"], out, 0, 0)
-    apply_clip(w, clip, upto=2)  # a break-in before the last bite: still holding it
-    assert sam.holding == ["a piece of fruit"]
+    apply_clip(w, clip, upto=2)  # a break-in after the first bite
+    assert sam.holding == ["a piece of fruit (half-eaten)"]
     apply_clip(w, clip)
     assert sam.holding == []
     hold(w, me, "a coffee")
+    cup = things.held(w, me)[0].id
     w = take_turn(w, MockDirector(), PlayerAction(plan=ActionPlan(summary="drink", feasible=True, why_not="", steps=[
-        PlanStep(text="drink the coffee", move_to="", door="", minutes=1, done_with="the coffee")])))
+        PlanStep(text="drink the coffee", move_to="", door="", minutes=1,
+                 conditions=[ThingCondition(thing=cup, condition="gone")])])))
     assert w.player().holding == []
 
 
