@@ -482,4 +482,10 @@ body:not(.building) #bPeople { display: none; }
 /* a line said during a step of a Do, editable before it happens */
 #preview li .says { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0 4px; color: #e6c062; font-size: 12px; }
 #preview li .says textarea { flex: 1; resize: none; overflow: hidden; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 3px 6px; font: inherit; font-size: 13px; }
-#preview li .addsay { margin-left: 8px; padding: 0 6px; font-size: 11px; opacity: 0.75; }
+#preview li .addsay { padding: 0 6px; font-size: 11px; opacity: 0.75; white-space: nowrap; }
+#preview li .srow { display: flex; align-items: center; gap: 6px; }
+#preview li .stext { flex: 1; min-width: 0; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 2px; padding: 2px 5px; font: inherit; font-size: 13px; }
+#preview li .stext:hover { border-color: #5a564c; }
+#preview li .stext:focus { border-color: #8f6528; background: #1f1e1b; outline: none; }
+#preview li .where { white-space: nowrap; font-size: 12px; }
+#preview li .srow .x { margin-left: 0; }

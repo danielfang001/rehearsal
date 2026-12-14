@@ -190,6 +190,7 @@ function followSuggestion() {
 function clearPreview() {
   pending = null;
   said.clear();
+  reworded = false;
   $("preview").hidden = true;
 }
 
@@ -223,6 +224,8 @@ function editLeftover() {
 }
 
 const said = new Set<number>(); // steps whose line box you opened (shown even while empty)
+let reworded = false; // you changed a step's words: "Do it" plans again first
+let pendingLeftover = false; // the preview shows the steps left of an interrupted action
 
 function showPreview(p: ActionPlan, editing = false) {
   const el = $("preview");
@@ -236,25 +239,38 @@ function showPreview(p: ActionPlan, editing = false) {
     return;
   }
   pending = p;
+  pendingLeftover = editing;
   const m = planMinutes(p);
   const mins = m < 1 ? `${Math.round(m * 60)} sec` : `${m.toFixed(m % 1 ? 1 : 0)} min`;
-  const step = (s: PlanStep) => esc(s.text) + `<span class="muted">${s.move_to ? ` · ${esc(placeName(s.move_to))}` : ""}${s.door ? ` · door ${esc(s.door.split(":")[1])}` : ""}</span>`;
-  const x = (i: number) => (editing && p.steps.length > 1 ? `<button class="small x" data-i="${i}" title="Remove this step">×</button>` : "");
+  // each step's words are yours to change; where it goes and what it does then get worked out again
+  const step = (s: PlanStep, i: number) => `<input class="stext" data-t="${i}" value="${esc(s.text)}" title="Change what you do in this step">`
+    + `<span class="muted where">${esc([s.move_to ? placeName(s.move_to) : "", s.door ? `door ${s.door.split(":")[1]}` : ""].filter(Boolean).join(" · "))}</span>`;
+  const x = (i: number) => (p.steps.length > 1 ? `<button class="small x" data-i="${i}" title="Remove this step">×</button>` : "");
   // a line said during the step: the planner's guess, yours to change (empty = say nothing)
-  const says = (s: PlanStep, i: number) => s.say !== undefined && s.say !== null && (s.say !== "" || said.has(i))
-    ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say)}</textarea></label>`
-    : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say something</button>`;
+  const open = (s: PlanStep, i: number) => !!s.say || said.has(i);
+  const says = (s: PlanStep, i: number) => open(s, i)
+    ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say ?? "")}</textarea></label>` : "";
+  const add = (s: PlanStep, i: number) => open(s, i) ? ""
+    : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
-    <ol>${p.steps.map((s, i) => `<li>${step(s)}${x(i)}${says(s, i)}</li>`).join("")}</ol>
+    <ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${says(s, i)}</li>`).join("")}</ol>
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
-    <div class="buttons"><button id="pvGo">Do it (Enter)</button>${editing ? `<button id="pvWords" class="small">Rewrite…</button>` : ""}<button id="pvCancel" class="small">${editing ? "Cancel" : "Edit"}</button></div>`;
+    <div class="buttons"><button id="pvGo">${reworded ? "Update the plan (Enter)" : "Do it (Enter)"}</button><button id="pvCancel" class="small">${editing ? "Cancel" : "Retype"}</button></div>`;
   $("pvGo").onclick = confirmPlan;
   $("pvCancel").onclick = () => { clearPreview(); $("input").focus(); };
+  const enter = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmPlan(); } };
+  el.querySelectorAll<HTMLInputElement>("input.stext").forEach((t) => {
+    t.oninput = () => {
+      p.steps[Number(t.dataset.t)].text = t.value;
+      if (!reworded) { reworded = true; $("pvGo").textContent = "Update the plan (Enter)"; }
+    };
+    t.onkeydown = enter;
+  });
   el.querySelectorAll<HTMLTextAreaElement>("textarea[data-say]").forEach((t) => {
     const fit = () => { t.style.height = "auto"; t.style.height = `${t.scrollHeight}px`; };
     fit();
     t.oninput = () => { p.steps[Number(t.dataset.say)].say = t.value; fit(); };
-    t.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmPlan(); } };
+    t.onkeydown = enter;
   });
   el.querySelectorAll<HTMLButtonElement>(".addsay").forEach((b) => (b.onclick = () => {
     const i = Number(b.dataset.i);
@@ -264,22 +280,37 @@ function showPreview(p: ActionPlan, editing = false) {
     el.querySelector<HTMLTextAreaElement>(`textarea[data-say="${i}"]`)?.focus();
   }));
   el.querySelectorAll<HTMLButtonElement>(".x").forEach((b) => (b.onclick = () => {
-    p.steps.splice(Number(b.dataset.i), 1);
-    showPreview(p, true);
+    const i = Number(b.dataset.i);
+    p.steps.splice(i, 1);
+    const open = [...said].filter((k) => k !== i).map((k) => (k > i ? k - 1 : k));
+    said.clear();
+    open.forEach((k) => said.add(k));
+    showPreview(p, editing);
   }));
-  if (editing) $("pvWords").onclick = () => {
-    // put the steps in the Do box as words, to change and plan again ("…and take Theo with me")
-    clearPreview();
-    setMode("do");
-    const input = $<HTMLInputElement>("input");
-    input.value = p.steps.map((s) => s.text).join(", then ");
-    input.focus();
-  };
 }
 
-function confirmPlan() {
+/** The steps as words for the planner, your lines in quotes so they're kept word for word. */
+const asWords = (p: ActionPlan) =>
+  p.steps.map((s) => s.text.trim() + (s.say?.trim() ? ` and say "${s.say.trim().replace(/"/g, "'")}"` : "")).filter(Boolean).join(", then ");
+
+async function confirmPlan() {
   if (!pending) return;
   const plan = pending;
+  if (reworded) { // you changed what a step does: work out where it goes and what it uses again
+    const leftover = pendingLeftover;
+    clearPreview();
+    busy = true;
+    setBusy(true, "Working out the changed steps…");
+    try {
+      showPreview(await api.plan(asWords(plan)), leftover);
+    } catch (e) {
+      $("notice").textContent = String(e);
+    } finally {
+      busy = false;
+      setBusy(false);
+    }
+    return;
+  }
   clearPreview();
   $<HTMLInputElement>("input").value = "";
   act({ plan }, "Doing it…");

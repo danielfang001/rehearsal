@@ -397,6 +397,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Things on surfaces: a kind with `on_top` (small, never solid) can share a tile with one whose kind has
   `surface` (desk, counter, shelf, bench). It's drawn and picked above the surface; moving or removing the
   surface takes it along.
+- In the Do preview every step's words can be changed and any step removed. Once you change words, "Do it"
+  becomes "Update the plan": the steps go back to the planner as words (your lines in quotes, so they stay
+  word for word), since where a step goes and what it uses come from its words.
 - A Do step can carry a line (`say`): the planner writes its best guess (quoted words copied exactly), the
   preview shows it in a box you can change or empty, and "+ say something" adds one to any step. It's logged
   as your speech after the step, heard like a Say from where you stand then.
