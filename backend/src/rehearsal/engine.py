@@ -19,7 +19,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from rehearsal import uses, storyteller
+from rehearsal import catalog, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
 from rehearsal.scenes import Director, SceneOut
@@ -70,8 +70,8 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
 
 def set_door(w: World, spec: str) -> bool:
     door_id, _, state = spec.partition(":")
-    door = next((f for f in w.room.furniture if f.id == door_id and f.kind == "door"), None)
-    if door and state in ("open", "closed"):
+    door = next((f for f in w.room.furniture if f.id == door_id and catalog.in_wall(f)), None)
+    if door and state in (catalog.KINDS[door.kind].states or ("open", "closed")):
         door.state = state
         return True
     return False
@@ -120,20 +120,21 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     p = w.player()
     for i, step in enumerate(steps):
         _fill_from_use(w, step)
-        door = next((f for f in w.room.furniture if f.kind == "door" and f.id == step.door.partition(":")[0]), None)
+        door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
         if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
-            if dist((door.x, door.y), tuple(p.pos)) > 1.5:
-                route = path(w.room, tuple(p.pos), (door.x, door.y))
+            spot = min(catalog.tiles(door), key=lambda t: dist(t, tuple(p.pos)))  # its nearest tile (wide doors)
+            if dist(spot, tuple(p.pos)) > 1.5:
+                route = path(w.room, tuple(p.pos), spot)
                 if len(route) >= 2:
                     w.clock += walk(w, p, f"tile:{route[-2][0]},{route[-2][1]}", keep_path=True)
             if step.through:  # walk onto the door tile; closing it below moves you out the far side
-                w.clock += walk(w, p, f"tile:{door.x},{door.y}", keep_path=True)
+                w.clock += walk(w, p, f"tile:{spot[0]},{spot[1]}", keep_path=True)
         elif step.move_to:
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
-        if door and tuple(p.pos) == (door.x, door.y):
+        if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
         clip.beats.append(Beat(at=w.clock - clip.start, character=p.id, says="", action=step.text,
@@ -285,7 +286,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
                 # using a door: stop beside it, not in the doorway it's about to close
                 d = next(f for f in w.room.furniture if f.id == b.door.partition(":")[0])
-                route = path(w.room, tuple(c.pos), (d.x, d.y)) if dist((d.x, d.y), tuple(c.pos)) > 1.5 else []
+                spot = min(catalog.tiles(d), key=lambda t: dist(t, tuple(c.pos)))
+                route = path(w.room, tuple(c.pos), spot) if dist(spot, tuple(c.pos)) > 1.5 else []
                 b.move_to = f"tile:{route[-2][0]},{route[-2][1]}" if len(route) >= 2 else ""
             t = clip.start + b.at
             if b.move_to:

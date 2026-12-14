@@ -8,6 +8,7 @@ open or close, how many minutes).
 from dataclasses import dataclass
 
 from rehearsal.catalog import KINDS, Use, When
+from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Furniture, World
 
 
@@ -18,8 +19,7 @@ def the(f: Furniture) -> str:
 
 
 def state_of(f: Furniture) -> str:
-    k = KINDS.get(f.kind)
-    return f.state or (k.default_state if k else "")
+    return catalog_state(f)
 
 
 def _applies(w: When | None, f: Furniture) -> bool:

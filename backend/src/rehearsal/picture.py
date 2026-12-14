@@ -38,8 +38,8 @@ def png(w: World) -> bytes:
             if not c.wall and c.area:  # faint tile lines on floors
                 fill(tx * PX, ty * PX, tx * PX + PX, ty * PX + 1, tuple(max(0, v - 12) for v in col))
     for f in r.furniture:
-        col = DOOR if f.kind == "door" else FURN.get(f.kind, (138, 106, 74))
-        pad = 0 if f.kind == "door" else 2
+        col = DOOR if KINDS.get(f.kind) and KINDS[f.kind].in_wall else FURN.get(f.kind, (138, 106, 74))
+        pad = 0 if col == DOOR else 2
         fill(f.x * PX + pad, f.y * PX + pad, (f.x + f.w) * PX - pad, (f.y + f.h) * PX - pad, col)
     for c in w.characters:
         x, y = c.pos

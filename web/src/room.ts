@@ -4,7 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject } from "./catalog";
+import { drawObject, hasStates, inWall, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -108,7 +108,7 @@ export class RoomScene extends Phaser.Scene {
       this.drawnScenario = world.scenario_id;
       if (!this.keepCamera) this.fitBuilding(world);
     }
-    for (const f of world.room.furniture) if (f.kind === "door") this.drawDoor(f);
+    for (const f of world.room.furniture) if (hasStates(f.kind)) this.drawStateful(f);
     this.playerId = world.characters.find((c) => c.is_player)?.id ?? "";
     // people who walk somewhere before one of this turn's lines stay put until that line plays
     const held = new Set(newLines.filter((l) => l.speaker && (l.walk?.length ?? 0) > 1).map((l) => l.speaker!));
@@ -335,7 +335,7 @@ export class RoomScene extends Phaser.Scene {
     }
     const f = this.thingAt(tile);
     if (!f) return;
-    if (f.kind === "door") return this.pick({ furniture: f }); // doors stay in their wall
+    if (inWall(f.kind)) return this.pick({ furniture: f }); // doors stay in their wall
     this.grab = { furniture: f, off: [tile[0] - f.x, tile[1] - f.y], at: [f.x, f.y], moved: false };
   }
 
@@ -390,7 +390,7 @@ export class RoomScene extends Phaser.Scene {
 
   private isWall([x, y]: Tile) {
     if (!this.world || !cellAt(this.world, x, y).wall) return false;
-    return !this.world.room.furniture.some((f) => f.kind === "door" && f.x === x && f.y === y);
+    return !this.world.room.furniture.some((f) => inWall(f.kind) && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
   private thingAt([x, y]: Tile) {
@@ -403,7 +403,7 @@ export class RoomScene extends Phaser.Scene {
     g.clear();
     if (!this.inLot(tile)) return;
     const f = this.thingAt(tile);
-    if (f && f.kind !== "door") {
+    if (f && !inWall(f.kind)) {
       // outline the whole object: right-click it for what you can do with it
       g.lineStyle(2, 0xd9b04f, 0.8).strokeRoundedRect(f.x * TILE + 1, f.y * TILE + 1, f.w * TILE - 2, f.h * TILE - 2, 6);
     } else {
@@ -477,7 +477,7 @@ export class RoomScene extends Phaser.Scene {
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
     g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
-    for (const f of world.room.furniture) if (f.kind !== "door") this.drawFurniture(f);
+    for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
     const labelled = new Set<string>();
     // area names, faint on the floor (not the lawn, which is everywhere)
     for (const a of world.room.areas) {
@@ -489,31 +489,25 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  private drawDoor(f: Furniture) {
+  /** Something whose look depends on its state (a door, open or closed): its own layer, drawn again on change. */
+  private drawStateful(f: Furniture) {
     let g = this.doors.get(f.id);
     if (!g) {
       g = this.add.graphics().setDepth(3);
       this.doors.set(f.id, g);
     }
     g.clear();
-    const x = f.x * TILE, y = f.y * TILE;
-    const bld = this.world!.room.building;
-    // a door in a wall that runs left-right is drawn flat; in a wall that runs up-down, upright
-    const solid = (tx: number, ty: number) =>
-      this.isWall([tx, ty]) || this.world!.room.furniture.some((o) => ["wall", "glass", "window"].includes(o.kind) && tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
-    const vertical = bld ? !(solid(f.x - 1, f.y) || solid(f.x + 1, f.y)) : true;
-    // the door tile itself belongs to no room: paint it like the floor on the inner side
-    g.fillStyle(this.floorColor(this.world!, vertical ? f.x - 1 : f.x, vertical ? f.y : f.y - 1)).fillRect(x, y, TILE, TILE);
-    g.fillStyle(0x6b4a2e);
-    if (f.state === "closed") {
-      if (vertical) g.fillRect(x + 18, y, 12, TILE);
-      else g.fillRect(x, y + 18, TILE, 12);
-      g.fillStyle(0xe8c547).fillCircle(x + TILE / 2 + 9, y + TILE / 2 + 14, 3);
-    } else if (vertical) {
-      g.fillRect(x + 4, y + 4, TILE - 12, 8); // swung open into the room
-    } else {
-      g.fillRect(x + 2, y + 4, 8, TILE - 12);
+    let at: Where = { state: f.state };
+    if (inWall(f.kind)) {
+      // a door in a wall that runs left-right is drawn flat; in a wall that runs up-down, upright
+      const bld = this.world!.room.building;
+      const solid = (tx: number, ty: number) =>
+        this.isWall([tx, ty]) || this.world!.room.furniture.some((o) => ["wall", "glass", "window"].includes(o.kind) && tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
+      const upright = f.w > f.h ? false : f.h > f.w ? true : bld ? !(solid(f.x - 1, f.y) || solid(f.x + 1, f.y)) : true;
+      // the doorway belongs to no room: paint it like the floor on the inner side
+      at = { ...at, wall: upright ? "upright" : "flat", floor: this.floorColor(this.world!, upright ? f.x - 1 : f.x, upright ? f.y : f.y - 1) };
     }
+    drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE, at);
   }
 
   private drawFurniture(f: Furniture) {

@@ -2,8 +2,56 @@
   "_about": "Every kind of object the game knows: how it looks and how it behaves. Design: docs/WORKSHOP.md. Looks are shapes drawn in order. Numbers can be formulas (strings) using w and h (the object's size in pixels), fw and fh (its size in tiles), T (one tile in pixels, 48) and i (the count in a repeat); + - * / %, brackets and floor() are allowed.",
   "objects": {
     "door": {
-      "_about": "Still drawn and placed by code until doors move into the catalog (docs/WORKSHOP.md, step 3).",
-      "size": [1, 1], "letter": "+", "default_state": "open", "color": "#6b4a2e",
+      "size": [1, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
+      "states": ["open", "closed"], "default_state": "open",
+      "state_rules": {
+        "open": { "see_through": true },
+        "closed": { "solid": true, "blocks_sound": true }
+      },
+      "look": {
+        "open": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [4, 4, "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [2, 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } }
+        ],
+        "closed": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [18, 0, 12, "h"], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [0, 18, "w", 12], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "circle": ["w/2+9", "h/2+14", 3], "fill": "#e8c547" }
+        ]
+      },
+      "uses": [
+        { "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "door": "open" }, { "wait": 0.1 }] },
+        { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "door": "closed" }, { "wait": 0.1 }] }
+      ]
+    },
+    "double door": {
+      "aliases": ["double doors", "french doors"],
+      "size": [2, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
+      "states": ["open", "closed"], "default_state": "closed",
+      "state_rules": {
+        "open": { "see_through": true },
+        "closed": { "solid": true, "blocks_sound": true }
+      },
+      "look": {
+        "open": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [2, 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": ["w-10", 4, 8, "T-12"], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": [4, 2, "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "rect": [4, "h-10", "T-12", 8], "fill": "#6b4a2e", "when": { "wall": "upright" } }
+        ],
+        "closed": [
+          { "rect": [0, 0, "w", "h"], "fill": "floor" },
+          { "rect": [0, 18, "w", 12], "fill": "#6b4a2e", "when": { "wall": "flat" } },
+          { "rect": [18, 0, 12, "h"], "fill": "#6b4a2e", "when": { "wall": "upright" } },
+          { "line": ["w/2", 18, "w/2", 30], "stroke": "#4a3220", "width": 2, "when": { "wall": "flat" } },
+          { "line": [18, "h/2", 30, "h/2"], "stroke": "#4a3220", "width": 2, "when": { "wall": "upright" } },
+          { "circle": ["w/2-6", 32, 3], "fill": "#e8c547", "when": { "wall": "flat" } },
+          { "circle": ["w/2+6", 32, 3], "fill": "#e8c547", "when": { "wall": "flat" } }
+        ]
+      },
       "uses": [
         { "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "door": "open" }, { "wait": 0.1 }] },
         { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "door": "closed" }, { "wait": 0.1 }] }

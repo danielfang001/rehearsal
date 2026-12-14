@@ -11,7 +11,7 @@ import re
 
 from pydantic import BaseModel
 
-from rehearsal import llm, uses
+from rehearsal import catalog, llm, uses
 from rehearsal.state import Furniture, World
 from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
 
@@ -102,10 +102,10 @@ def check_plan(w: World, p: ActionPlan) -> ActionPlan:
 def place_description(w: World) -> str:
     lines = [f"TIME: {w.time_str()}", "AREAS: " + ", ".join(a.name for a in w.room.areas)]
     lines.append("LANDMARKS: " + ", ".join(f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items()))
-    doors = [f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, in/near the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind == "door"]
+    doors = [f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, in/near the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if catalog.in_wall(f)]
     lines.append("DOORS: " + ", ".join(doors))
     things = [f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x + f.w // 2, f.y + f.h // 2))}{', a seat' if f.kind in SEATS else ''})"
-              for f in w.room.furniture if f.kind not in ("door", "wall", "glass", "tree")]
+              for f in w.room.furniture if f.kind not in ("wall", "glass", "tree") and not catalog.in_wall(f)]
     lines.append("OBJECTS: " + ", ".join(things))
     lines.append("OBJECT USES (<object id> (name): use | use): " + uses.listing(w, w.room.furniture))
     p = w.player()

@@ -21,7 +21,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from rehearsal import llm, uses
+from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
 from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, Moment, World
 from rehearsal.world_map import SEATS, area_of
@@ -241,7 +241,7 @@ def _blocks(w: World, members: list[str]) -> str:
         f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())
     out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
     out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
-        f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if f.kind == "door"))
+        f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if catalog.in_wall(f)))
     out.append("OBJECT USES (<object id> (name): use | use): " + uses.listing(w, w.room.furniture))
     out.append("SEATS (sit with at:<seat id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind in SEATS and f.label) )

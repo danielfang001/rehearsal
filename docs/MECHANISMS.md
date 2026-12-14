@@ -370,6 +370,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Each kind's `uses` (made of `go`, `wait`, `door`) make its right-click menu. An action step or a scene beat can
   name one (`use: "<object id>:<use label>"`); the engine then walks the person there (beside a door, onto a
   seat) and opens or closes the door. `uses.py`.
+- A kind can have states that change how it behaves (`state_rules`: a closed door is solid, opaque and blocks
+  sound) and can stand in a wall (`in_wall`). Doors are such kinds: every tile of one is a doorway, so a
+  `double door` (2 tiles) works like a door. Its look can differ by state.
 
 ## 14. Faces
 

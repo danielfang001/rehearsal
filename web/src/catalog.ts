@@ -4,13 +4,24 @@
 import type Phaser from "phaser";
 
 type Num = number | string; // a number, or a formula like "w-4"
-interface When { label?: string; label_ends?: string; label_not?: string; wide?: boolean }
+interface When { label?: string; label_ends?: string; label_not?: string; wide?: boolean; wall?: "flat" | "upright" }
 interface Shape {
   rect?: Num[]; rrect?: Num[]; ellipse?: Num[]; circle?: Num[]; line?: Num[];
   r?: number; fill?: string; stroke?: string; width?: number; alpha?: number;
   when?: When; repeat?: Num; colors?: string[];
 }
-export interface Kind { size: [number, number]; color: string; look: Shape[]; solid?: boolean; seat?: boolean }
+export interface Kind {
+  size: [number, number]; color: string; look: Shape[] | Record<string, Shape[]>; solid?: boolean; seat?: boolean;
+  in_wall?: boolean; states?: string[]; default_state?: string;
+}
+
+/** Doors, gates: things that stand in a wall. */
+export const inWall = (kind: string) => !!KINDS[kind]?.in_wall;
+/** Things whose look depends on their state: drawn again whenever the map is. */
+export const hasStates = (kind: string) => !!KINDS[kind] && !Array.isArray(KINDS[kind].look);
+
+/** Extra facts some looks need: the object's state, which way its wall runs, and the floor colour beside it. */
+export interface Where { state?: string; wall?: "flat" | "upright"; floor?: number }
 export interface PaletteItem { kind: string; name: string; size: [number, number]; swatch: string }
 
 export let KINDS: Record<string, Kind> = {};
@@ -78,8 +89,9 @@ function compile(src: string): (v: Record<string, number>) => number {
 
 const hex = (c: string) => parseInt(c.replace("#", ""), 16);
 
-function applies(w: When | undefined, label: string, fw: number, fh: number) {
+function applies(w: When | undefined, label: string, fw: number, fh: number, at: Where) {
   if (!w) return true;
+  if (w.wall !== undefined && at.wall !== w.wall) return false;
   if (w.label !== undefined && label !== w.label) return false;
   if (w.label_ends !== undefined && !label.endsWith(w.label_ends)) return false;
   if (w.label_not !== undefined && label === w.label_not) return false;
@@ -89,19 +101,20 @@ function applies(w: When | undefined, label: string, fw: number, fh: number) {
 
 /** Draw one object from its kind's shapes, with its top-left corner at x, y (pixels). Unknown kinds draw nothing. */
 export function drawObject(g: Phaser.GameObjects.Graphics, kind: string, label: string,
-                           x: number, y: number, fw: number, fh: number, tile: number) {
+                           x: number, y: number, fw: number, fh: number, tile: number, at: Where = {}) {
   const k = KINDS[kind];
   if (!k) return;
   const base = { w: fw * tile, h: fh * tile, fw, fh, T: tile, i: 0 };
-  for (const s of k.look) {
-    if (!applies(s.when, label, fw, fh)) continue;
+  const look = Array.isArray(k.look) ? k.look : k.look[at.state || k.default_state || ""] ?? Object.values(k.look)[0] ?? [];
+  for (const s of look) {
+    if (!applies(s.when, label, fw, fh, at)) continue;
     const times = s.repeat === undefined ? 1 : Math.max(0, Math.floor(num(s.repeat, base)));
     for (let i = 0; i < times; i++) {
       const v = { ...base, i };
       const fill = s.colors?.length ? s.colors[i % s.colors.length] : s.fill;
       const a = s.alpha ?? 1;
       const n = (list: Num[]) => list.map((f) => num(f, v));
-      if (fill) g.fillStyle(hex(fill), a);
+      if (fill) g.fillStyle(fill === "floor" ? at.floor ?? 0xc9a27a : hex(fill), a);
       if (s.stroke) g.lineStyle(s.width ?? 1, hex(s.stroke), a);
       if (s.rect) {
         const [rx, ry, rw, rh] = n(s.rect);

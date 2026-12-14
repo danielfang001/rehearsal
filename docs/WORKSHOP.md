@@ -1,7 +1,7 @@
 # The workshop: objects and tiles as data
 
-Status: steps 1 and 2 built (the catalog, drawing from it, and uses with today's building blocks). Steps 3 to 6
-are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+Status: steps 1, 2 and the first half of 3 built (the catalog, drawing from it, uses with today's building
+blocks, and states that change behaviour, with doors in the catalog). The rest is designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -227,7 +227,11 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    `door` is a catalog kind now for its uses, but still drawn and placed by code (step 3).
 3. **State and holding.** `hold`, `drop`, `give`, `state`, `add`, `remove`; the prompt shows states and what
    people hold. States that change behaviour and `in_wall`, with doors moved into the catalog (and a double door
-   as the test).
+   as the test). **First half done:** `state_rules`, `in_wall`, looks per state (with `wall: flat/upright` and the
+   fill `"floor"`), and helpers in `catalog.py` (`tiles`, `in_wall`, `rule`, `doorways`) that walking, sight,
+   hearing, the builder and the layout use instead of "a door is one tile at its corner". `add_door` takes a
+   `kind`, so the builder can place a `double door`. The four built-in maps still match the old drawing, doors
+   included. Holding and the other effects are the second half.
 4. **Moving things and changing tiles.** `take_along`, `cover`, `tile`, `noise`.
 5. **The workshop tool.** `make_object` and `make_tile` in the builder, with the check and a picture.
    (`report_gap` doesn't depend on the catalog and can be built first, for today's builder.)

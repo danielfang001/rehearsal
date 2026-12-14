@@ -865,7 +865,7 @@ def test_catalog_drives_walking_sight_and_names():
     import pytest
     from rehearsal import catalog
     from rehearsal.catalog import Kind
-    assert len(catalog.KINDS) == 18 and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
+    assert {"sofa", "door", "double door"} <= set(catalog.KINDS) and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
     assert "sofa" in catalog.BLOCKING and "sofa" in catalog.SEATS and "chair" not in catalog.BLOCKING
     assert "window" in catalog.SEE_THROUGH and "shelf" not in catalog.SEE_THROUGH
     Kind.model_validate({"look": [{"rect": [0, 0, "w-4", "floor(h/2)"], "fill": "#ffffff"}]})
@@ -897,3 +897,27 @@ def test_a_beat_that_names_a_use_walks_there_and_does_it():
     d = next(f for f in w.room.furniture if f.id == door.id)
     assert d.state == "open" and abs(sam.pos[0] - d.x) + abs(sam.pos[1] - d.y) == 1  # beside it, not in it
     assert sofa.x <= jordan.pos[0] < sofa.x + sofa.w and sofa.y <= jordan.pos[1] < sofa.y + sofa.h
+
+
+def test_a_double_door_is_two_doorway_tiles_that_open_and_close_together():
+    """Doors are catalog objects that stand in a wall. A double door takes two wall tiles: both are doorways,
+    a closed one blocks sight and is walked around when it can be, and its menu works from either tile."""
+    from rehearsal import catalog
+    from rehearsal.actions import menu
+    from rehearsal.draft import Draft
+    from rehearsal.world_map import _opaque, area_of, blocked, path
+    d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
+    msg, ok = d.run("add_door", {"between": ["your room", "living room"], "kind": "double door"})
+    assert ok, msg
+    w, _ = d.world()
+    dd = next(f for f in w.room.furniture if f.kind == "double door")
+    assert (dd.w, dd.h) == (2, 1) and dd.state == "closed" and dd.id != "door_outside"
+    tiles = catalog.tiles(dd)
+    assert all(area_of(w.room, t) == "doorway" for t in tiles) and not tiles & blocked(w.room)
+    assert tiles <= _opaque(w.room)  # closed: you can't see through it
+    for t in tiles:
+        assert any(m.label.startswith("Open ") for m in menu(w, *t))
+    dd.state = "open"
+    assert not tiles & _opaque(w.room)
+    above, below = (dd.x, dd.y - 1), (dd.x + 1, dd.y + 1)
+    assert set(path(w.room, above, below)) & tiles  # the short way is through it

@@ -299,7 +299,8 @@ def _bake(room: "Room") -> None:
     for f in room.furniture:
         if f.kind == "wall":
             walls |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
-    doors = {(f.x, f.y) for f in room.furniture if f.kind == "door"}
+    from rehearsal.catalog import doorways
+    doors = doorways(room)
     for a in room.areas:  # the old rule: an area inside the building's box is indoors
         cx, cy = a.x + a.w // 2, a.y + a.h // 2
         a.outside = a.name == "lawn" or not (b and b.x < cx < b.x + b.w - 1 and b.y < cy < b.y + b.h - 1)

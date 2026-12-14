@@ -2,7 +2,7 @@
 // draft, redrawn after every change it makes. Your messages, its messages and its edits are listed in the
 // order they happened. When it asks something, the box answers it (or Skip lets it guess).
 
-import { PALETTE, type PaletteItem } from "./catalog";
+import { inWall, PALETTE, type PaletteItem } from "./catalog";
 import { api, type BuildState, type Furniture, type Payload } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
@@ -77,7 +77,7 @@ export class Builder {
     scene.onEditDrop = (what, [x, y]) => {
       if (what.person) return this.edit("change_person", { id: what.person, start: `tile:${x},${y}` });
       const f = what.furniture!;
-      if (f.kind === "door") return this.redrawKeep(); // doors stay in their wall
+      if (inWall(f.kind)) return this.redrawKeep(); // doors stay in their wall
       this.edit("change_furniture", { id: f.id, tile: [x, y] });
     };
     scene.onEditPaint = (tiles, [sx, sy]) => {
@@ -99,8 +99,8 @@ export class Builder {
         this.scene.pick({});
         this.renderPalette();
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && this.pickedF && this.pickedF.kind !== "door") this.removePicked();
-      if ((e.key === "r" || e.key === "R") && this.pickedF && this.pickedF.kind !== "door") this.turnPicked();
+      if ((e.key === "Delete" || e.key === "Backspace") && this.pickedF && !inWall(this.pickedF.kind)) this.removePicked();
+      if ((e.key === "r" || e.key === "R") && this.pickedF && !inWall(this.pickedF.kind)) this.turnPicked();
     }, true); // capture: runs before the pause menu's Esc
     $<HTMLTextAreaElement>("bInput").onkeydown = (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); }
@@ -246,7 +246,7 @@ export class Builder {
       return;
     }
     const name = f!.label || f!.kind;
-    if (f!.kind === "door") {
+    if (inWall(f!.kind)) {
       box.innerHTML = `<span class="name"><b>${esc(name)}</b> <span class="hint">· ${f!.state || "open"}</span></span>
         <button class="small" id="pDoor">${f!.state === "closed" ? "Open" : "Close"} it</button>`
         + `<button class="small" id="pDoorDel">Remove</button>`;

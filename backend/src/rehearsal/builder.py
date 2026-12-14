@@ -14,6 +14,7 @@ The browser keeps the draft and sends it back with each call; nothing is stored 
 import json
 import re
 
+from rehearsal.catalog import KINDS
 from rehearsal.looks import Looks
 from pydantic import BaseModel
 
@@ -240,7 +241,7 @@ def map_summary(draft: dict) -> str:
     lines = ["ROOMS AND AREAS: " + ", ".join(f"{a['name']} ({a.get('desc', '')})" for a in room["areas"] if a["name"] != "lawn")]
     lines.append("LANDMARKS: " + ", ".join(room["spots"]))
     lines.append("OBJECTS: " + ", ".join(f"{f['id']} ({f.get('label') or f['kind']})" for f in room["furniture"]
-                                          if f["kind"] not in ("wall", "chair", "tree") and (f.get("label") or f["kind"] == "door")))
+                                          if f["kind"] not in ("wall", "chair", "tree") and (f.get("label") or getattr(KINDS.get(f["kind"]), "in_wall", False))))
     return "\n".join(lines)
 
 

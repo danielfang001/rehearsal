@@ -1,3 +1,4 @@
+import { inWall } from "./catalog";
 import type { Looks } from "./face";
 // A small picture of a scenario's map, for the start screen: floors, walls, furniture and where people start.
 // Plain canvas, so it works without the game running.
@@ -58,7 +59,7 @@ export function drawPreview(canvas: HTMLCanvasElement, map: MapPreview, cast: Ca
       g.fillRect(f.x * s, f.y * s, f.w * s, f.h * s);
       continue;
     }
-    const pad = f.kind === "door" ? 0 : Math.max(0.5, s * 0.1);
+    const pad = inWall(f.kind) ? 0 : Math.max(0.5, s * 0.1);
     g.fillStyle = FURN[f.kind] ?? "#8a6a4a";
     if (f.kind === "plant" || f.kind === "tree") {
       g.beginPath();

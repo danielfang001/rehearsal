@@ -36,7 +36,8 @@ Tile = tuple[int, int]
 Side = Literal["north", "south", "east", "west"]
 
 # kinds, their other names and default sizes come from the catalog (backend/catalog/base.json)
-from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS  # noqa: E402
+from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS, doorways, in_wall  # noqa: E402
+from rehearsal.catalog import tiles as tiles_of  # noqa: E402
 FLOORS = {"wood": "#c9a27a", "carpet": "#9aa3b5", "tile": "#e4e6ea", "concrete": "#b8b8b8", "stone": "#b5b0a4",
           "grass": "#7aa65a", "asphalt": "#4a4d55", "sidewalk": "#c8c2b4", "linoleum": "#d9d2bd",
           "dark wood": "#8a6446", "marble": "#ece9e2", "rug": "#b88a7a"}
@@ -403,10 +404,10 @@ def _fits(room: Room, r: Rect, f: Furniture) -> bool:
     tiles = {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
     if not all(_in(r, t) for t in tiles):
         return False
-    taken = {(g.x + dx, g.y + dy) for g in room.furniture if g.kind != "door" for dx in range(g.w) for dy in range(g.h)}
+    taken = {(g.x + dx, g.y + dy) for g in room.furniture if not in_wall(g) for dx in range(g.w) for dy in range(g.h)}
     if tiles & taken:
         return False
-    doors = [(g.x, g.y) for g in room.furniture if g.kind == "door"]
+    doors = list(doorways(room))
     if any(abs(t[0] - d[0]) + abs(t[1] - d[1]) <= 1 for t in tiles for d in doors):
         return False  # keep doorways clear
     if f.kind not in BLOCKING:
@@ -441,7 +442,7 @@ def _free_beside(room: Room, f: Furniture, prefer: Tile = (0, 1)) -> Tile | None
     for dy in range(f.h):
         sides += [((f.x + f.w, f.y + dy), (1, 0)), ((f.x - 1, f.y + dy), (-1, 0))]
     sides.sort(key=lambda s: s[1] != prefer)
-    doors = {(g.x, g.y) for g in room.furniture if g.kind == "door"}
+    doors = doorways(room)
     for t, _ in sides:
         if (0 <= t[0] < room.width and 0 <= t[1] < room.height and t not in walls and t not in taken
                 and t not in doors and (room.building is None or not _corner(t, room.building))):
@@ -461,8 +462,10 @@ def check_map(room: Room, people: dict[str, Tile] | None = None) -> list[str]:
     for f in room.furniture:
         if not (inside((f.x, f.y)) and inside((f.x + f.w - 1, f.y + f.h - 1))):
             problems.append(f"{f.label or f.id} is off the map")
-    for d in (f for f in room.furniture if f.kind == "door"):
-        free = [t for t in ((d.x + 1, d.y), (d.x - 1, d.y), (d.x, d.y + 1), (d.x, d.y - 1)) if inside(t) and t not in walls]
+    for d in (f for f in room.furniture if in_wall(f)):
+        own = tiles_of(d)
+        free = {(x + dx, y + dy) for x, y in own for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))}
+        free = [t for t in free - own if inside(t) and t not in walls]
         if len(free) < 2:
             problems.append(f"{d.label or d.id} is blocked on one side")
     floor = [(x, y) for x in range(room.width) for y in range(room.height) if (x, y) not in walls]
@@ -551,7 +554,7 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
     for f in room.furniture:
         if f.kind in ("wall",):
             continue
-        ch = "+" if f.kind == "door" else letters.get(f.kind, "?")
+        ch = "+" if in_wall(f) else letters.get(f.kind, "?")
         for dx in range(f.w):
             for dy in range(f.h):
                 if 0 <= f.y + dy < room.height and 0 <= f.x + dx < room.width:

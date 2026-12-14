@@ -31,7 +31,7 @@ function fade(a: HTMLAudioElement, to: number, done?: () => void) {
   const from = a.volume, start = performance.now();
   const step = (t: number) => {
     const k = Math.min(1, (t - start) / FADE_MS);
-    a.volume = from + (to - from) * k;
+    a.volume = Math.min(1, Math.max(0, from + (to - from) * k)); // rounding can go a hair below 0, which throws
     if (k < 1) requestAnimationFrame(step);
     else done?.();
   };
@@ -87,5 +87,5 @@ export function setOn(v: boolean) {
 export function setVolume(v: number) {
   level = v;
   localStorage.setItem("musicVolume", String(v));
-  if (current) current.volume = v;
+  if (current) current.volume = Math.min(1, Math.max(0, v));
 }

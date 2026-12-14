@@ -51,6 +51,7 @@ class When(BaseModel):
     label_ends: str | None = None
     label_not: str | None = None
     wide: bool | None = None  # wider than tall (True) or not (False)
+    wall: Literal["flat", "upright"] | None = None  # objects in a wall: the wall runs left-right (flat) or up-down
 
 
 SHAPES = {"rect": 4, "rrect": 4, "ellipse": 4, "circle": 3, "line": 4}
@@ -83,9 +84,16 @@ class Shape(BaseModel):
             check_formula(n)
         if kinds[0] == "line" and not self.stroke:
             raise ValueError("a line needs a stroke colour")
-        if kinds[0] != "line" and not (self.fill or self.stroke or self.colors):
+        if kinds[0] != "line" and not (self.fill or self.stroke or self.colors):  # fill "floor": the floor beside it
             raise ValueError("a shape needs a fill, a stroke or colors")
         return self
+
+
+class StateRule(BaseModel):
+    """How an object behaves in one state. Unset = as the kind says."""
+    solid: bool | None = None
+    see_through: bool | None = None
+    blocks_sound: bool | None = None
 
 
 class Effect(BaseModel):
@@ -131,8 +139,20 @@ class Kind(BaseModel):
     see_through: bool = False  # it doesn't block sight
     color: str = "#8a6a4a"  # one colour for it: the builder's picture and the palette chip
     default_state: str = ""  # the state of one with no state set (doors: "open")
-    look: list[Shape] = []
+    states: list[str] = []  # the states it can be in
+    state_rules: dict[str, StateRule] = {}  # how a state changes its behaviour: a closed door is solid
+    blocks_sound: bool = False
+    in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
+    look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
+
+    @model_validator(mode="after")
+    def _states_known(self):
+        named = set(self.state_rules) | (set(self.look) if isinstance(self.look, dict) else set())
+        named |= {u.if_state for u in self.uses if u.if_state}
+        if self.states and not named <= set(self.states):
+            raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
+        return self
 
 
 class PaletteItem(BaseModel):
@@ -168,6 +188,39 @@ SEE_THROUGH = {k for k, v in KINDS.items() if v.see_through}
 ALIASES = {a: k for k, v in KINDS.items() for a in v.aliases}
 DEFAULT_SIZE = {k: v.size for k, v in KINDS.items()}
 LETTERS = {k: v.letter for k, v in KINDS.items() if v.letter}
+
+
+# ---------------------------------------------------------------- objects on a map
+# (f is a state.Furniture; not imported here, so the catalog loads before everything else)
+
+def tiles(f) -> set[tuple[int, int]]:
+    return {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
+
+
+def in_wall(f) -> bool:
+    """A door, gate or anything else that stands in a wall: its tiles are doorways."""
+    k = KINDS.get(f.kind)
+    return bool(k and k.in_wall)
+
+
+def state(f) -> str:
+    k = KINDS.get(f.kind)
+    return f.state or (k.default_state if k else "")
+
+
+def rule(f, what: str) -> bool:
+    """solid, see_through or blocks_sound, for this object in its current state."""
+    k = KINDS.get(f.kind)
+    if not k:
+        return False
+    r = k.state_rules.get(state(f))
+    v = getattr(r, what) if r else None
+    return getattr(k, what) if v is None else v
+
+
+def doorways(room) -> set[tuple[int, int]]:
+    """Every tile of every object that stands in a wall."""
+    return {t for f in room.furniture if in_wall(f) for t in tiles(f)}
 
 
 def kind_of(name: str) -> str:
