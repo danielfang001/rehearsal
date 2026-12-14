@@ -2,7 +2,7 @@
 
 Status: steps 1 to 6 done (the catalog, drawing from it, uses, states that change behaviour with doors in the
 catalog, the hold, drop, give, state, add and remove effects, floors as tile kinds, cover, take_along and
-noise, and the builder's make_object, make_tile and see_object).  How the game works today: [MECHANISMS.md](MECHANISMS.md).
+noise, and the builder's make_object, make_tile and see_object). How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
