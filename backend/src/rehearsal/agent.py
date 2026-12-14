@@ -125,6 +125,10 @@ opinions, activity.
   quarter to eight"), that's a routine with `at`; to set up a small mishap, give it `needs`
   and leave the thing somewhere else on the map (change_person `holding` sets what they start holding). What someone does when upset (LIBRARY when_upset) is a routine
   with `mood: "low"`, so it happens after the user upsets them. Ask about habits you don't know only for the people who matter.
+- Things people handle are real objects. A bowl of fruit, a box of chocolates or a fridge with beers is a
+  container (`contains`) with the things in it as their own portable kinds (apple, orange, banana), each with
+  its own uses (Eat leaves a core: becomes "apple core"). The catalog already has a fruit bowl with apples,
+  oranges and bananas. change_person `holding` takes kinds: ["lighter"].
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 

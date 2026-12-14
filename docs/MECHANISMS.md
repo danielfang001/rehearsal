@@ -525,6 +525,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   Lines and Do steps hand things over, eat or put down with `use`, and change how a thing is with `conditions`
   ("bitten", "half-eaten", "gone"). The old `give` and `done_with` fields are gone; `door` stays for now, since
   it also decides which side of the doorway you end up on.
+- **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
+  that go inside must exist first), and `look` lists what's in each container.
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps

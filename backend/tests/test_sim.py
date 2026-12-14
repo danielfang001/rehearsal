@@ -1611,3 +1611,19 @@ def test_a_fruit_bowl_holds_real_fruit():
     assert [t.kind for t in w.things if t.inside == "bin1"] == ["apple core", "apple core"]
     w2 = World.model_validate(w.model_dump())  # loading again doesn't refill it
     assert things.contents(w2, things.find(w2, "bowl")) == "2 oranges, 2 bananas"
+
+
+def test_the_builder_makes_containers_and_what_goes_in_them():
+    """make_object takes portable and contains; a container's kinds must exist first; look lists contents."""
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    box = {"size": [1, 1], "on_top": True, "contains": {"chocolate": 6}, "look": [{"rect": [8, 14, 32, 20], "fill": "#6b3e26"}]}
+    msg, ok = d.run("make_object", {"name": "chocolate box", "entry": box})[:2]
+    assert not ok and "make what goes in it first (chocolate)" in msg
+    assert d.run("make_object", {"name": "chocolate", "entry": {"size": [1, 1], "on_top": True, "portable": True,
+        "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
+    assert d.run("make_object", {"name": "chocolate box", "entry": box})[1]
+    desk = next(f for f in d.room().furniture if f.kind == "desk")
+    assert d.run("place_furniture", {"kind": "chocolate box", "tile": [desk.x, desk.y], "id": "choc"})[1]
+    assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]

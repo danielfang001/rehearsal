@@ -192,6 +192,7 @@ def look(d: Draft) -> str:
                f"START: {s.get('start_time')}")
     w, problems = d.world()
     if w is not None:
+        from rehearsal import things
         people = {c.id: tuple(c.pos) for c in w.characters}
         out.append(_ruled(ascii_map(w.room, people)))
         r = w.room
@@ -203,7 +204,8 @@ def look(d: Draft) -> str:
                                          for f in r.furniture if in_wall(f)) or "none"))
         out.append("FURNITURE (id: kind at [x, y] w x h): " + "; ".join(
             f"{f.id}: {f.kind} at [{f.x}, {f.y}] {f.w}x{f.h}{' \"' + f.label + '\"' if f.label else ''}"
-            f"{' landmark ' + f.landmark if f.landmark else ''}" for f in r.furniture if not in_wall(f)))
+            f"{' landmark ' + f.landmark if f.landmark else ''}"
+            f"{' holding ' + things.contents(w, f) if things.contents(w, f) else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
@@ -932,14 +934,22 @@ class MakeObject(BaseModel):
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
                   "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
-                  "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
+                  "blocks: go (here / seat / person), wait (minutes), door, state, make (a new thing of that kind into their "
+                  "hands: a coffee machine makes a coffee), take, take_out (one of a kind from inside it), put (down), "
+                  "put_in (a kind: \"bin\"), hand_to (the person the use is for), gone (used up), becomes (turns into "
+                  "a kind: an apple into an apple core), add, remove, "
                   "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
                   "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
                   "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
                   "only while they don't, as for 'Push'). A state can end by itself: state_rules {\"running\": {\"after\": "
                   "{\"minutes\": 60, \"to\": \"clean\", \"say\": \"The dishwasher beeps: it's done.\"}}}. Something "
                   "small that stands on a table, desk, counter or shelf (a mug, a fruit bowl, a laptop) gets on_top: true "
-                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Only these: if what "
+                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Things people pick up "
+                  "and carry (an apple, a mug, a lighter) get portable: true; they get Take, Put down, Give and Throw away "
+                  "without writing them, so only write what's special (Eat, Drink). A container gets `contains`, the kinds "
+                  "and counts in a new one: a fruit bowl {\"apple\": 3, \"banana\": 2}; make those kinds first. How a "
+                  "thing is (half-eaten, gone cold) is its condition, which the scenes write themselves; don't make states "
+                  "for that. Only these: if what "
                   "the user wants needs something else, call report_gap and tell them. Then look at it with "
                   "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
                   "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
@@ -948,6 +958,9 @@ def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal.picture import object_png
     k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
     name = a.name.lower().strip()
+    missing = [x for x in k.contains if x not in catalog.KINDS]
+    if missing:
+        raise ValueError(f"make what goes in it first ({', '.join(missing)}), each portable, then this")
     before = catalog.KINDS.get(name)
     catalog.KINDS[name] = k  # try drawing it before saving anything
     try:
