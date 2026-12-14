@@ -202,6 +202,7 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     """One effect (not go, wait, door or cover: those are walks and time, done elsewhere)."""
     if e.state:
         f.state = e.state
+        f.since = [e.state, w.clock]  # a state that ends by itself counts from now
         done.append(f"{the(f)} is {e.state}")
     if e.hold:
         who.holding.append(e.hold)
@@ -307,3 +308,22 @@ def listing(w: World, things: list[Furniture]) -> str:
                  for u in us]
         out.append(f"{f.id} ({the(f)}{', ' + st if st else ''}): " + " | ".join(names))
     return "; ".join(out)
+
+
+def hand_over(w: World, giver: Character, spec: str) -> str:
+    """Give something the giver holds to someone near them: spec "<thing>@<person id>" ("the apple@grandma").
+    The thing is matched loosely ("the apple" finds "an apple"); holding one thing, that's the one. Returns what happened, or "" if it couldn't."""
+    import re
+    thing, _, to = spec.rpartition("@")
+    other = next((c for c in w.characters if c.id == to.strip() and c.status == "present" and c.id != giver.id), None)
+    bare = lambda s: re.sub(r"^(a|an|the|some|my|your|her|his|their)\s+", "", s.strip().lower())
+    held = next((h for h in giver.holding if bare(h) == bare(thing) or bare(thing) in bare(h) or bare(h) in bare(thing)), None)
+    if held is None and len(giver.holding) == 1:  # "the fruit" while holding "an apple": the one thing they hold
+        held = giver.holding[0]
+    if not other or not held:
+        return ""
+    if max(abs(giver.pos[0] - other.pos[0]), abs(giver.pos[1] - other.pos[1])) > 2:
+        return ""  # too far to hand it over
+    giver.holding.remove(held)
+    other.holding.append(held)
+    return f"{other.name} holds {held}"

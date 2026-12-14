@@ -231,25 +231,25 @@ button.mode.do { background: #6a4a1f; border-color: #8f6528; }
 .resume .kicker { color: #b7c97a; font-size: 11px; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; }
 .resume .t { font-size: 17px; }
 
-#startDetail { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid #5a564c; border-radius: 3px;
+:is(#startDetail, #bLibForm) { display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid #5a564c; border-radius: 3px;
   font-size: 14px; line-height: 1.55; box-shadow: 0 10px 30px rgba(0,0,0,0.5); align-self: start; max-height: 100%; }
-#startDetail .big { display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; background: #4d6b3c; border-bottom: 1px solid #000; }
-#startDetail .icon.big { display: flex; align-items: center; justify-content: center; font-size: 60px; color: var(--gold);
+:is(#startDetail, #bLibForm) .big { display: block; flex: none; width: 100%; aspect-ratio: 16 / 9; background: #4d6b3c; border-bottom: 1px solid #000; }
+:is(#startDetail, #bLibForm) .icon.big { display: flex; align-items: center; justify-content: center; font-size: 60px; color: var(--gold);
   background: repeating-linear-gradient(45deg, #24231f 0 12px, #2a2824 12px 24px); }
-#startDetail .in { padding: 16px 20px 8px; overflow-y: auto; min-height: 0; flex: 1; }
-#startDetail .foot { flex: none; display: flex; gap: 8px; align-items: center; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
-#startDetail h2 { margin: 0; font-size: 20px; line-height: 1.25; color: #f0e8d4; }
-#startDetail .when { color: var(--muted); font-size: 12px; margin-top: 4px; }
-#startDetail .premise { margin: 12px 0 0; color: #d6cfbe; }
-#startDetail .goal { margin-top: 14px; padding: 9px 12px; border: 1px solid rgba(217,176,79,0.35); background: var(--gold-dim); border-radius: 2px; }
-#startDetail .goal b { display: block; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
-#startDetail .people { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-#startDetail .who { display: flex; gap: 10px; align-items: center; }
-#startDetail .who .av { width: 44px; height: 44px; flex: none; }
-#startDetail .who .role { color: var(--muted); font-size: 12.5px; }
-#startDetail .go { font-size: 15px; font-weight: 700; padding: 9px 22px; color: #1c1b19; background: linear-gradient(180deg, #e6c062, #c9a040); border-color: #f0d68a; }
-#startDetail .go:hover { background: linear-gradient(180deg, #f0cc70, #d6ad4c); }
-#startDetail .go .k { opacity: 0.6; font-weight: 600; font-size: 12px; margin-left: 8px; }
+:is(#startDetail, #bLibForm) .in { padding: 16px 20px 8px; overflow-y: auto; min-height: 0; flex: 1; }
+:is(#startDetail, #bLibForm) .foot { flex: none; display: flex; gap: 8px; align-items: center; padding: 12px 20px 16px; border-top: 1px solid var(--line); }
+:is(#startDetail, #bLibForm) h2 { margin: 0; font-size: 20px; line-height: 1.25; color: #f0e8d4; }
+:is(#startDetail, #bLibForm) .when { color: var(--muted); font-size: 12px; margin-top: 4px; }
+:is(#startDetail, #bLibForm) .premise { margin: 12px 0 0; color: #d6cfbe; }
+:is(#startDetail, #bLibForm) .goal { margin-top: 14px; padding: 9px 12px; border: 1px solid rgba(217,176,79,0.35); background: var(--gold-dim); border-radius: 2px; }
+:is(#startDetail, #bLibForm) .goal b { display: block; font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--gold); margin-bottom: 2px; }
+:is(#startDetail, #bLibForm) .people { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+:is(#startDetail, #bLibForm) .who { display: flex; gap: 10px; align-items: center; }
+:is(#startDetail, #bLibForm) .who .av { width: 44px; height: 44px; flex: none; }
+:is(#startDetail, #bLibForm) .who .role { color: var(--muted); font-size: 12.5px; }
+:is(#startDetail, #bLibForm) .go { font-size: 15px; font-weight: 700; padding: 9px 22px; color: #1c1b19; background: linear-gradient(180deg, #e6c062, #c9a040); border-color: #f0d68a; }
+:is(#startDetail, #bLibForm) .go:hover { background: linear-gradient(180deg, #f0cc70, #d6ad4c); }
+:is(#startDetail, #bLibForm) .go .k { opacity: 0.6; font-weight: 600; font-size: 12px; margin-left: 8px; }
 
 .row-tools { flex-wrap: wrap; row-gap: 6px; }
 .row-tools label { white-space: nowrap; }
@@ -387,36 +387,36 @@ body:not(.building) #bPeople { display: none; }
 .grid.chars .lvl .portrait svg { height: 92%; width: auto; }
 .grid.chars .meta.about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 #startList .empty { color: var(--muted); font-size: 13px; margin-top: 16px; }
-#startDetail .cform { display: flex; flex-direction: column; gap: 12px; }
-#startDetail .chead { display: flex; gap: 14px; align-items: center; }
-#startDetail .chead h2 { margin: 0; }
-#startDetail .cface { width: 72px; height: 72px; flex: none; background: #2e2b26; border-radius: 4px; overflow: hidden; display: block; }
-#startDetail .cface svg { width: 100%; height: 100%; }
-#startDetail .cf { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
-#startDetail .cf > span { color: #cfc4a8; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
-#startDetail .cf small { color: var(--muted); font-size: 11.5px; }
-#startDetail .cf.inline { flex-direction: row; align-items: center; gap: 10px; }
-#startDetail .cf.ro div { color: var(--muted); }
-#startDetail .cf input:not([type]), #startDetail .cf textarea, #startDetail .cf select, #startDetail .cask textarea {
+:is(#startDetail, #bLibForm) .cform { display: flex; flex-direction: column; gap: 12px; }
+:is(#startDetail, #bLibForm) .chead { display: flex; gap: 14px; align-items: center; }
+:is(#startDetail, #bLibForm) .chead h2 { margin: 0; }
+:is(#startDetail, #bLibForm) .cface { width: 72px; height: 72px; flex: none; background: #2e2b26; border-radius: 4px; overflow: hidden; display: block; }
+:is(#startDetail, #bLibForm) .cface svg { width: 100%; height: 100%; }
+:is(#startDetail, #bLibForm) .cf { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+:is(#startDetail, #bLibForm) .cf > span { color: #cfc4a8; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+:is(#startDetail, #bLibForm) .cf small { color: var(--muted); font-size: 11.5px; }
+:is(#startDetail, #bLibForm) .cf.inline { flex-direction: row; align-items: center; gap: 10px; }
+:is(#startDetail, #bLibForm) .cf.ro div { color: var(--muted); }
+:is(#startDetail, #bLibForm) .cf input:not([type]), :is(#startDetail, #bLibForm) .cf textarea, :is(#startDetail, #bLibForm) .cf select, :is(#startDetail, #bLibForm) .cask textarea {
   background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
-#startDetail .cf input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid #5a564c; background: none; }
-#startDetail .faceedit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
-#startDetail .faceedit label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
-#startDetail .faceedit label.check { flex-direction: row; align-items: center; gap: 5px; color: var(--text); }
-#startDetail .faceedit input:not([type="checkbox"]), #startDetail .faceedit select { background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 4px 5px; font-size: 12.5px; }
-#startDetail .rows .row { display: flex; gap: 6px; align-items: flex-start; }
-#startDetail .rows .row input { width: 110px; flex: none; }
-#startDetail .rows .row textarea { flex: 1; }
-#startDetail .rows .add { align-self: flex-start; }
-#startDetail .cask { flex-direction: column; align-items: stretch; gap: 8px; }
-#startDetail .askrow { display: flex; gap: 8px; align-items: center; }
-#startDetail .askrow textarea { flex: 1; }
-#startDetail .reply { font-size: 13px; background: #2c2a25; border-left: 3px solid var(--gold); padding: 6px 10px; }
-#startDetail .saved { color: var(--muted); font-size: 12px; }
-#startDetail button.danger { border-color: #e5484d; color: #ffb4b4; }
-#startDetail .askrow .grow { flex: 1; }
+:is(#startDetail, #bLibForm) .cf input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid #5a564c; background: none; }
+:is(#startDetail, #bLibForm) .faceedit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
+:is(#startDetail, #bLibForm) .faceedit label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
+:is(#startDetail, #bLibForm) .faceedit label.check { flex-direction: row; align-items: center; gap: 5px; color: var(--text); }
+:is(#startDetail, #bLibForm) .faceedit input:not([type="checkbox"]), :is(#startDetail, #bLibForm) .faceedit select { background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 4px 5px; font-size: 12.5px; }
+:is(#startDetail, #bLibForm) .rows .row { display: flex; gap: 6px; align-items: flex-start; }
+:is(#startDetail, #bLibForm) .rows .row input { width: 110px; flex: none; }
+:is(#startDetail, #bLibForm) .rows .row textarea { flex: 1; }
+:is(#startDetail, #bLibForm) .rows .add { align-self: flex-start; }
+:is(#startDetail, #bLibForm) .cask { flex-direction: column; align-items: stretch; gap: 8px; }
+:is(#startDetail, #bLibForm) .askrow { display: flex; gap: 8px; align-items: center; }
+:is(#startDetail, #bLibForm) .askrow textarea { flex: 1; }
+:is(#startDetail, #bLibForm) .reply { font-size: 13px; background: #2c2a25; border-left: 3px solid var(--gold); padding: 6px 10px; }
+:is(#startDetail, #bLibForm) .saved { color: var(--muted); font-size: 12px; }
+:is(#startDetail, #bLibForm) button.danger { border-color: #e5484d; color: #ffb4b4; }
+:is(#startDetail, #bLibForm) .askrow .grow { flex: 1; }
 #startList .grid.chars { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
-#startDetail .rows .row select { width: 130px; flex: none; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c;
+:is(#startDetail, #bLibForm) .rows .row select { width: 130px; flex: none; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c;
   border-radius: 2px; padding: 6px 6px; font: inherit; font-size: 13px; }
 
 /* end and remember */
@@ -446,6 +446,46 @@ body:not(.building) #bPeople { display: none; }
 #log .fixbox .row { display: flex; gap: 6px; align-items: center; }
 #log .fixbox .grow { flex: 1; }
 #log .fixbox .reply { color: var(--muted); }
-#startDetail .askrow .hint { color: var(--muted); font-size: 12px; flex: 1; }
+:is(#startDetail, #bLibForm) .askrow .hint { color: var(--muted); font-size: 12px; flex: 1; }
 #log .fixbox .reply:empty { display: none; }
 #log .fixbox button { white-space: nowrap; }
+#bPick .menuPreview { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; }
+#bPick .menuPreview span:not(.hint) { background: #1f1e1b; border: 1px solid #5a564c; border-radius: 4px; padding: 1px 6px; color: #d8d2c4; }
+
+/* the builder: what the next message is about, picked on the map */
+#bContext { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 6px; font-size: 12px; }
+#bContext[hidden] { display: none; }
+#bContext .hint { color: var(--muted); }
+#bContext .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--gold-dim); border: 1px solid rgba(217,176,79,0.5); border-radius: 3px; padding: 1px 2px 1px 7px; }
+#bContext .chip button { background: none; border: none; padding: 0 4px; color: var(--muted); font-size: 13px; line-height: 1; }
+#bContext .chip button:hover { color: var(--text); }
+
+/* the builder: a person's fields in their card */
+#bPeople .pform { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+#bPeople .pform .pf { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: #cfc4a8; }
+#bPeople .pform .pf .hint { color: var(--muted); font-weight: normal; }
+#bPeople .pform input, #bPeople .pform textarea { background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 4px 6px; font: inherit; font-size: 12.5px; resize: vertical; }
+#bPeople .pform input[type="number"] { width: 70px; }
+#bPeople .pform [data-more] { align-self: flex-start; margin-top: 2px; }
+
+/* the builder: one character's library form, beside the chat */
+#bLib { position: fixed; top: 12px; bottom: 12px; right: 464px; width: 440px; z-index: 60; display: flex; flex-direction: column; overflow: hidden; }
+#bLib[hidden] { display: none; }
+#bLib .b-lib-head { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 13px; }
+#bLib .b-lib-head .hint { color: var(--muted); font-size: 12px; }
+#bLib .b-lib-head .grow { flex: 1; }
+#bLibForm { flex: 1; min-height: 0; border: none; border-radius: 0; }
+
+/* what someone holds, under their name on the portrait cards */
+#people .person .hands { font-size: 10.5px; color: #e6c062; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
+
+/* a line said during a step of a Do, editable before it happens */
+#preview li .says { display: flex; align-items: flex-start; gap: 6px; margin: 3px 0 4px; color: #e6c062; font-size: 12px; }
+#preview li .says textarea { flex: 1; resize: none; overflow: hidden; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 3px 6px; font: inherit; font-size: 13px; }
+#preview li .addsay { padding: 0 6px; font-size: 11px; opacity: 0.75; white-space: nowrap; }
+#preview li .srow { display: flex; align-items: center; gap: 6px; }
+#preview li .stext { flex: 1; min-width: 0; background: transparent; color: var(--text); border: 1px solid transparent; border-radius: 2px; padding: 2px 5px; font: inherit; font-size: 13px; }
+#preview li .stext:hover { border-color: #5a564c; }
+#preview li .stext:focus { border-color: #8f6528; background: #1f1e1b; outline: none; }
+#preview li .where { white-space: nowrap; font-size: 12px; }
+#preview li .srow .x { margin-left: 0; }

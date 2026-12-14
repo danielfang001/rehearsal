@@ -1,15 +1,14 @@
-"""A picture of a map as a PNG, so the builder agent can look at what it made (the text map from `look` is
-exact, but a picture shows shape and balance at a glance). Plain zlib, no image library."""
+"""Pictures for the builder agent: the whole map (see_map) and one object (see_object). The text map from `look`
+is exact; a picture shows shape, balance and how things look at a glance. Objects are drawn from their catalog
+looks, as in the game."""
 
 import io
-import struct
-import zlib
 
 from rehearsal.catalog import KINDS, TILES
 from rehearsal.state import World
 
-PX = 12  # pixels per tile
-GRASS, WALL, DOOR = (107, 127, 69), (74, 69, 61), (107, 74, 46)
+PX = 24  # pixels per tile on the map picture (the game uses 48: objects are drawn at half size)
+GRASS, WALL = (107, 127, 69), (74, 69, 61)
 
 
 def _hex(c: str, default=(192, 169, 131)) -> tuple[int, int, int]:
@@ -17,54 +16,64 @@ def _hex(c: str, default=(192, 169, 131)) -> tuple[int, int, int]:
     return tuple(int(c[i:i + 2], 16) for i in (0, 2, 4)) if len(c) == 6 else default
 
 
-def _furn(kind: str) -> tuple[int, int, int]:
-    """One colour per kind, from the catalog (which can grow while the server runs)."""
-    return _hex(KINDS[kind].color) if kind in KINDS else (138, 106, 74)
-
-
-def _floor(f: str) -> tuple[int, int, int]:
-    """A floor's colour: a tile kind's name ("cut grass") or a colour."""
-    return _hex(TILES[f].color) if f in TILES else _hex(f)
+def _floor(f: str, row: int = 0) -> tuple[int, int, int]:
+    """A floor's colour: a tile kind's name ("cut grass", striped on every other row) or a colour."""
+    if f in TILES:
+        t = TILES[f]
+        return _hex(t.stripe if t.stripe and row % 2 else t.color)
+    return _hex(f)
 
 
 def png(w: World) -> bytes:
+    """The map: floors, walls, every object drawn from its look in its current state, people as dots (you with a
+    white ring)."""
+    from PIL import Image, ImageDraw
     r = w.room
-    W, H = r.width * PX, r.height * PX
-    img = [[GRASS] * W for _ in range(H)]
+    S = 2  # drawn at twice the size, then shrunk: smooth edges
+    P = PX * S
+    img = Image.new("RGB", (r.width * P, r.height * P), GRASS)
+    d = ImageDraw.Draw(img, "RGBA")
 
-    def fill(x0, y0, x1, y1, col):
-        for y in range(max(0, y0), min(H, y1)):
-            row = img[y]
-            for x in range(max(0, x0), min(W, x1)):
-                row[x] = col
+    def floor_at(tx, ty):
+        c = r.cell((tx, ty))
+        if c.wall:
+            return WALL
+        if c.floor:
+            return _floor(c.floor, ty)
+        a = r.area(c.area) if c.area else None
+        return _floor(a.floor, ty) if a and a.floor else (192, 169, 131) if c.area else GRASS
 
     for ty in range(r.height):
         for tx in range(r.width):
+            col = floor_at(tx, ty)
+            d.rectangle([tx * P, ty * P, (tx + 1) * P - 1, (ty + 1) * P - 1], fill=col)
             c = r.cell((tx, ty))
-            col = WALL if c.wall else _floor(c.floor) if c.floor else (_floor(r.area(c.area).floor) if c.area and r.area(c.area) and r.area(c.area).floor else (192, 169, 131) if c.area else GRASS)
-            fill(tx * PX, ty * PX, tx * PX + PX, ty * PX + PX, col)
             if not c.wall and c.area:  # faint tile lines on floors
-                fill(tx * PX, ty * PX, tx * PX + PX, ty * PX + 1, tuple(max(0, v - 12) for v in col))
-    for f in r.furniture:
-        col = DOOR if KINDS.get(f.kind) and KINDS[f.kind].in_wall else _furn(f.kind)
-        pad = 0 if col == DOOR else 2
-        fill(f.x * PX + pad, f.y * PX + pad, (f.x + f.w) * PX - pad, (f.y + f.h) * PX - pad, col)
+                d.line([tx * P, ty * P, (tx + 1) * P - 1, ty * P], fill=tuple(max(0, v - 12) for v in col), width=S)
+
+    def solid(tx, ty):
+        return r.cell((tx, ty)).wall or any(o.kind in ("wall", "glass", "window") and o.x <= tx < o.x + o.w and o.y <= ty < o.y + o.h
+                                            for o in r.furniture)
+    for f in sorted(r.furniture, key=lambda f: bool(f.kind in KINDS and KINDS[f.kind].on_top)):  # on top last
+        if f.kind not in KINDS:
+            continue
+        k = KINDS[f.kind]
+        state = f.state or k.default_state
+        wall, under = "flat", FLOOR_BG
+        if k.in_wall:  # as the map does it: which way the wall runs, and the floor on the inner side
+            upright = False if f.w > f.h else True if f.h > f.w else not (solid(f.x - 1, f.y) or solid(f.x + 1, f.y))
+            wall = "upright" if upright else "flat"
+            under = floor_at(f.x - 1, f.y) if upright else floor_at(f.x, f.y - 1)
+        draw_kind(d, f.kind, state, f.x * P, f.y * P, P / OBJ_TILE, f.label, wall=wall, floor=under, size=(f.w, f.h))
     for c in w.characters:
         x, y = c.pos
-        col = _hex(c.color, (230, 230, 230))
-        for dy in range(PX):
-            for dx in range(PX):
-                if (dx - PX / 2 + 0.5) ** 2 + (dy - PX / 2 + 0.5) ** 2 <= (PX / 2 - 1) ** 2:
-                    yy, xx = y * PX + dy, x * PX + dx
-                    if 0 <= yy < H and 0 <= xx < W:
-                        img[yy][xx] = (255, 255, 255) if c.is_player and (dx - PX / 2 + 0.5) ** 2 + (dy - PX / 2 + 0.5) ** 2 > (PX / 2 - 3) ** 2 else col
-    raw = b"".join(b"\x00" + bytes(v for px in row for v in px) for row in img)
-
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0))
-            + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+        box = [x * P + 2 * S, y * P + 2 * S, (x + 1) * P - 2 * S, (y + 1) * P - 2 * S]
+        d.ellipse(box, fill=_hex(c.color, (230, 230, 230)), outline=(255, 255, 255) if c.is_player else None,
+                  width=3 * S if c.is_player else 0)
+    img = img.resize((r.width * PX, r.height * PX), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
 
 
 # ---------------------------------------------------------------- objects drawn from their looks
@@ -82,25 +91,29 @@ def looks_of(kind: str) -> dict[str, list]:
     return k.look if isinstance(k.look, dict) else {"": k.look}
 
 
-def draw_kind(d, kind: str, state: str, ox: float, oy: float, S: int = 1, label: str = "") -> None:
+def draw_kind(d, kind: str, state: str, ox: float, oy: float, S: float = 1, label: str = "",
+              wall: str = "flat", floor: tuple[int, int, int] = FLOOR_BG, size: tuple[int, int] | None = None) -> None:
     """Draw one state of a kind with its top-left tile corner at (ox, oy), scale S. Same rules as drawObject:
-    shapes in order, `when` checked (a wall runs left-right), `repeat` with i, `colors` by i."""
+    shapes in order, `when` checked, `repeat` with i, `colors` by i. `wall`: which way the wall runs, for things
+    in a wall; `floor`: what fill "floor" means; `size`: this one's size in tiles, if not the kind's."""
     from rehearsal.catalog import eval_formula
-    fw, fh = KINDS[kind].size
+    fw, fh = size or KINDS[kind].size
     T = OBJ_TILE
     base = {"w": fw * T, "h": fh * T, "fw": fw, "fh": fh, "T": T, "i": 0}
-    for s in looks_of(kind).get(state, []):
+    look = KINDS[kind].look  # as drawObject picks it: the one look, or this state's, or the default's, or the first
+    shapes = look if isinstance(look, list) else look.get(state or KINDS[kind].default_state) or next(iter(look.values()), [])
+    for s in shapes:
         w_ = s.when
         if w_ and (w_.label is not None and label != w_.label or w_.label_ends is not None and not label.endswith(w_.label_ends)
                    or w_.label_not is not None and label == w_.label_not or w_.wide is not None and (fw >= fh) != w_.wide
-                   or w_.wall is not None and w_.wall != "flat"):
+                   or w_.wall is not None and w_.wall != wall):
             continue
         times = 1 if s.repeat is None else max(0, int(eval_formula(s.repeat, base)))
         for i in range(min(times, 200)):
             v = {**base, "i": i}
             fill = s.colors[i % len(s.colors)] if s.colors else s.fill
             a = int(round(255 * s.alpha))
-            fc = (*(FLOOR_BG if fill == "floor" else _hex(fill)), a) if fill else None
+            fc = (*(floor if fill == "floor" else _hex(fill)), a) if fill else None
             sc = (*_hex(s.stroke), a) if s.stroke else None
             nums = [eval_formula(x, v) * S for x in (s.rect or s.rrect or s.ellipse or s.circle or s.line)]
             lw = s.width * S

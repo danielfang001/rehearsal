@@ -160,12 +160,18 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             set_door(w, step.door)
         if used:
             uses.apply(w, p, used, step.use, clock=True)
+        if step.give:
+            uses.hand_over(w, p, step.give)
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
+        at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
+        if step.say.strip():  # a line said as part of the step: heard like any Say, from where you are now
+            log(w, "speech", step.say.strip(), p.id)
+            w.clock += max(3, int(len(step.say.split()) * SECONDS_PER_WORD))
         if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
         # the beat keeps the exact tile you ended on, so a break-in can replay it
-        clip.beats.append(Beat(at=w.clock - clip.start, character=p.id, says="", action=step.text,
-                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, causes=[]))
+        clip.beats.append(Beat(at=at, character=p.id, says=step.say.strip(), action=step.text,
+                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, give=step.give, causes=[]))
         clip.moments.append(Moment(at=w.clock - clip.start, text=step.text))
         w.clock += int(clamp(step.minutes, 0, 30) * 60)
         clip.duration = w.clock - clip.start
@@ -340,6 +346,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                     nxt = uses.find(w, r)
                     if nxt:
                         track(lambda: uses.apply(w, c, nxt, r))
+            if b.give:
+                uses.hand_over(w, c, b.give)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action
@@ -554,7 +562,8 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
 
 
 def tick(w: World, seconds: float) -> None:
-    """Thoughts and memories fade with game time."""
+    """Thoughts and memories fade with game time, and states that end by themselves end (the dishwasher's run)."""
+    timers(w)
     mins = seconds / 60
     for c in w.characters:
         for t in c.thoughts:
@@ -579,3 +588,28 @@ def expand(director: Director, before_round: World, clip: Clip) -> list[Beat]:
     """Write a folded clip line by line, from the world as it was when the clip started."""
     npcs = {m for m in clip.members if not before_round.char(m).is_player}
     return clean_beats(director.expand(before_round, clip), npcs, clip.duration, {e.id for e in clip.effects})
+
+
+def timers(w: World) -> None:
+    """States with an `after` rule move on once their minutes are up: a running dishwasher becomes clean. A state
+    set without a time (by the builder, or at the start) counts from the first time this sees it. People who see
+    the object, or are near enough to hear it, notice the `say` line."""
+    from rehearsal import catalog
+    from rehearsal.world_map import _opaque, carries, sees
+    for f in w.room.furniture:
+        for _ in range(10):  # a few states in a row can end in one jump of the clock
+            r = catalog.KINDS[f.kind].state_rules.get(catalog.state(f)) if f.kind in catalog.KINDS else None
+            if not r or not r.after:
+                break
+            if not f.since or f.since[0] != catalog.state(f):
+                f.since = [catalog.state(f), w.clock]
+            due = f.since[1] + r.after.minutes * 60
+            if due > w.clock:
+                break
+            f.state, f.since = r.after.to, [r.after.to, due]
+            if r.after.say:
+                opaque, at = _opaque(w.room), (f.x, f.y)
+                seen = {c.id: "saw" for c in w.characters if c.status == "present" and sees(w.room, tuple(c.pos), at, opaque)}
+                heard = {c.id: "clear" for c in w.characters if c.status == "present" and carries(w, at, tuple(c.pos), 6)}
+                w.log.append(LogLine(turn=w.turn, time=int(due), kind="event", speaker=None, text=r.after.say,
+                                     witnesses={**seen, **heard}))

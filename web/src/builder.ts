@@ -6,6 +6,10 @@ import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from 
 import { api, type BuildState, type Furniture, type Payload } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
+import { CharactersTab } from "./characters";
+
+/** Something picked on the map that the next chat message is about. */
+interface Ctx { key: string; label: string }
 
 // the palette comes from the catalog; a piece is placed by its name ("table" is a 2x2 desk), which the backend
 // turns into a kind
@@ -60,6 +64,9 @@ export class Builder {
   private timer = 0;
 
   private scene: RoomScene;
+  private ctx: Ctx[] = []; // what the next message is about: click picks one, shift-click adds or removes
+  private shift = false; // shift held on the last click on the map
+  private lib = new CharactersTab(document.createElement("div"), $("bLibForm"));
   private hooks: { onSaved: (p: Payload) => void; onClose: () => void };
 
   constructor(scene: RoomScene, hooks: { onSaved: (p: Payload) => void; onClose: () => void }) {
@@ -71,7 +78,9 @@ export class Builder {
     $("bUndo").onclick = () => this.run(api.build.undo());
     $("bSave").onclick = () => this.save();
     $("bClose").onclick = () => this.close();
-    scene.onEditPick = (what) => this.showPick(what);
+    scene.onEditPick = (what) => { this.showPick(what); this.pickContext(what); };
+    window.addEventListener("pointerdown", (e) => (this.shift = e.shiftKey), true);
+    $("bLibClose").onclick = () => this.hideLib();
     scene.onEditPlace = (kind, tile) => this.place(kind, tile);
     scene.onEditNewRoom = (r) => this.newRoom(r);
     scene.onEditDrop = (what, [x, y]) => {
@@ -121,6 +130,8 @@ export class Builder {
   close() {
     this.scene.editing = false;
     this.scene.pick({});
+    this.setContext([]);
+    this.hideLib();
     window.clearInterval(this.timer);
     $("builder").hidden = true;
     $("bBar").hidden = true;
@@ -134,9 +145,11 @@ export class Builder {
     const text = box.value.trim();
     if (!this.st || (!text && !this.st.question)) return;
     // the screen may be up to a second behind: the backend treats a message sent while it's asking as the answer
+    const about = this.ctx.length && text ? `(About what I picked on the map: ${this.ctx.map((c) => this.describe(c)).join("; ")}.)\n\n` : "";
     try {
-      this.show(await (this.st.question ? api.build.answer(text) : api.build.say(text)));
+      this.show(await (this.st.question ? api.build.answer(about + text) : api.build.say(about + text)));
       box.value = ""; // only once it went through
+      if (about) this.setContext([]);
     } catch (e) {
       $("bStatus").textContent = String(e).replace(/^Error: \d+: /, "");
     }
@@ -148,6 +161,8 @@ export class Builder {
       window.clearInterval(this.timer);
       this.scene.editing = false;
       this.scene.pick({});
+      this.setContext([]);
+      this.hideLib();
       $("builder").hidden = true;
       $("bBar").hidden = true;
       document.body.classList.remove("building");
@@ -232,6 +247,99 @@ export class Builder {
       .then(() => this.scene.pick({ room: name }));
   }
 
+  /** Close the library form and take it out of the page (its ids are the Characters tab's). */
+  private hideLib() {
+    $("bLib").hidden = true;
+    $("bLibForm").innerHTML = "";
+  }
+
+  /** A person's fields in this scenario, editable in their card. Each saves when you leave it. */
+  private personForm(c: BuildState["draft"]["characters"][number], running: boolean): string {
+    const off = running ? "disabled" : "";
+    const line = (k: string, label: string, v: string, hint = "") =>
+      `<label class="pf">${label}${hint ? ` <span class="hint">${hint}</span>` : ""}<input data-pf="${k}" value="${esc(v)}" ${off}></label>`;
+    const box = (k: string, label: string, v: string, hint = "", lines = false) =>
+      `<label class="pf">${label}${hint ? ` <span class="hint">${hint}</span>` : ""}<textarea data-pf="${k}" ${lines ? "data-lines" : ""} rows="3" ${off}>${esc(v)}</textarea></label>`;
+    return `<div class="pform" data-id="${c.id}">
+      ${line("name", "Name", c.name)}${line("role", "Role", c.role, "in this scenario")}
+      ${c.is_player ? "" : `${line("activity", "Doing at the start", c.activity ?? "")}
+        ${box("traits", "Traits", (c.traits ?? []).join("\n"), "one per line", true)}
+        ${box("private", "What they know and want here", c.private ?? "", "never your plan")}
+        <label class="pf">Mood at the start <span class="hint">1 low, 100 high</span><input type="number" min="1" max="100" data-pf="base_mood" value="${c.base_mood ?? 50}" ${off}></label>
+        <button class="small" data-more="${c.id}" ${off}>More: who they are, how they talk, memories…</button>`}
+    </div>`;
+  }
+
+  private wirePersonForms() {
+    for (const form of $("bPeople").querySelectorAll<HTMLElement>(".pform")) {
+      const id = form.dataset.id!;
+      for (const el of form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-pf]")) {
+        el.onchange = () => {
+          const k = el.dataset.pf!;
+          const v = el.value.trim();
+          if (k === "base_mood") return this.edit("change_person", { id, base_mood: Math.max(1, Math.min(100, Number(v) || 50)) });
+          if (!v) return k === "name" ? this.run(api.build.state()) : this.edit("change_person", { id, clear: [k] });
+          this.edit("change_person", { id, [k]: el.hasAttribute("data-lines") ? v.split("\n").map((s) => s.trim()).filter(Boolean) : v });
+        };
+      }
+      const more = form.querySelector<HTMLButtonElement>("[data-more]");
+      if (more) more.onclick = async () => {
+        try {
+          const { profile } = await api.build.toLibrary(id);
+          await this.lib.openOne(profile);
+          $("bLib").hidden = false;
+          form.closest("details")!.open = false; // the form takes its place
+          this.run(api.build.state()); // the card now says they're in the library
+        } catch (e) {
+          this.note = String(e).replace(/^Error: \d+: /, "");
+          this.run(api.build.state());
+        }
+      };
+    }
+  }
+
+  /** A click on the map sets what the chat is about; a shift-click adds it, or takes it off if it's there. */
+  private pickContext(what: EditPick) {
+    const w = this.st?.world;
+    const f = what.furniture;
+    const c = what.person ? w?.characters.find((x) => x.id === what.person) : undefined;
+    const item: Ctx | null = f ? { key: `f:${f.id}`, label: f.label || f.kind }
+      : c ? { key: `p:${c.id}`, label: c.is_player ? "You" : c.name }
+      : what.room ? { key: `r:${what.room}`, label: what.room } : null;
+    if (!this.shift) return this.setContext(item ? [item] : []);
+    if (!item) return this.setContext(this.ctx); // shift-click on nothing: keep what's there
+    const has = this.ctx.some((x) => x.key === item.key);
+    this.setContext(has ? this.ctx.filter((x) => x.key !== item.key) : [...this.ctx, item]);
+  }
+
+  private setContext(ctx: Ctx[]) {
+    this.ctx = ctx;
+    this.scene.marked = ctx.map((c) => c.key);
+    this.scene.drawPicked();
+    const box = $("bContext");
+    box.hidden = !ctx.length;
+    box.innerHTML = `<span class="hint">About:</span>` + ctx.map((c, i) =>
+      `<span class="chip">${esc(c.label)}<button data-i="${i}" title="Leave out">×</button></span>`).join("")
+      + `<span class="hint">· shift-click the map to add more</span>`;
+    box.querySelectorAll<HTMLButtonElement>("button[data-i]").forEach((b) =>
+      (b.onclick = () => this.setContext(this.ctx.filter((_, i) => i !== Number(b.dataset.i)))));
+  }
+
+  /** One picked thing, for the builder agent: what it is, its id and where. */
+  private describe(c: Ctx): string {
+    const [kind, id] = [c.key.slice(0, 1), c.key.slice(2)];
+    const w = this.st?.world;
+    if (kind === "f") {
+      const f = w?.room.furniture.find((x) => x.id === id);
+      return f ? `${f.label || f.kind} (furniture id ${f.id}, a ${f.kind} at [${f.x}, ${f.y}], ${f.w}x${f.h} tiles${f.state ? `, ${f.state}` : ""})` : c.label;
+    }
+    if (kind === "p") {
+      const p = w?.characters.find((x) => x.id === id);
+      return p ? `${p.is_player ? "me, the player" : p.name} (person id ${p.id}, standing at [${p.pos[0]}, ${p.pos[1]}])` : c.label;
+    }
+    return `the area ${id}`;
+  }
+
   private showPick(what: EditPick) {
     const box = $("bPick");
     this.pickedF = what.furniture ?? null;
@@ -258,6 +366,18 @@ export class Builder {
       <button class="small" id="pTurn" title="R">Turn</button><button class="small" id="pDel" title="Delete">Remove</button>`;
     $("pTurn").onclick = () => this.turnPicked();
     $("pDel").onclick = () => this.removePicked();
+    this.showMenu(box, f!.id);
+  }
+
+  /** The right-click menu the player would get on this object, as things stand: a preview, nothing to click. */
+  private async showMenu(box: HTMLElement, id: string) {
+    const items = await api.build.menu(id).catch(() => [] as string[]);
+    const own = items.filter((l) => !/^Walk over to |^Do something with /.test(l));
+    if (this.pickedF?.id !== id || !own.length) return; // picked something else meanwhile, or nothing to show
+    const div = document.createElement("div");
+    div.className = "menuPreview";
+    div.innerHTML = `<span class="hint">Right-click menu in play:</span> ` + own.map((l) => `<span>${esc(l)}</span>`).join("");
+    box.appendChild(div);
   }
 
   private showRoom(name: string) {
@@ -404,7 +524,9 @@ export class Builder {
     // person cards, you first; each has a face editor (the same looks the builder agent sets)
     const open = new Set([...$("bPeople").querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.id));
     const people = [...st.draft.characters].sort((a, b) => Number(!!b.is_player) - Number(!!a.is_player));
-    $("bPeople").innerHTML = people.map((c) => {
+    // not while you're typing in a card: drawing it again would throw away what you typed
+    const typing = $("bPeople").contains(document.activeElement) && document.activeElement?.matches("input:not([type=checkbox]), textarea");
+    const html = people.map((c) => {
       const lk = st.world?.characters.find((x) => x.id === c.id)?.looks;
       const sel = (part: string, options: string[], cur: string) =>
         `<label>${part.replace("_", " ")}<select data-part="${part}">${options.map((o) => `<option value="${o}" ${o === cur ? "selected" : ""}>${o || "none"}</option>`).join("")}</select></label>`;
@@ -420,12 +542,14 @@ export class Builder {
             <label class="check"><input type="checkbox" data-part="glasses" ${lk.glasses ? "checked" : ""}> glasses</label>
             <button class="small" data-roll>New face</button></div></div>` : "";
       return `<details data-id="${c.id}" ${open.has(c.id) ? "open" : ""}><summary title="${esc(c.role)}"><span class="bface">${faceOf(c.id, c.color)}</span><b>${esc(c.name)}</b></summary>
-        <div class="pop panel"><p><b>${esc(c.name)}</b> · ${esc(c.role)}</p>
+        <div class="pop panel">
         ${c.is_player ? "" : `<p class="lib">${c.profile ? `In the character library as <b>${esc(c.profile)}</b>`
           : "Not in the character library yet (Save and play adds them)"}</p>`}
         ${editor}
-        ${c.is_player ? "" : `<p><i>${esc(c.activity ?? "")}</i></p><p>${esc((c.traits ?? []).join(", "))}</p><p>${esc(c.private ?? "")}</p>`}</div></details>`;
+        ${this.personForm(c, !!st.running)}</div></details>`;
     }).join("");
+    if (!typing) $("bPeople").innerHTML = html;
+    this.wirePersonForms();
     // one card open at a time
     for (const d of $("bPeople").querySelectorAll<HTMLDetailsElement>("details"))
       d.ontoggle = () => { if (d.open) for (const o of $("bPeople").querySelectorAll<HTMLDetailsElement>("details")) if (o !== d) o.open = false; };

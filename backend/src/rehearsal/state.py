@@ -112,6 +112,7 @@ class Furniture(BaseModel):
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
+    since: list = []  # [state, game second] when it got into this state, for states that end by themselves
 
 
 class Area(BaseModel):
@@ -364,6 +365,7 @@ class Beat(BaseModel):
     move_to: str
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
+    give: str = ""  # if they hand over something they hold: "<thing>@<person id>", else ""
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 

@@ -120,6 +120,11 @@ class Draft:
         if not self.data.get("room"):
             return None, ["no place yet"]
         d, problems = resolve_scenario({**self.data, "scenario_id": self.data.get("scenario_id") or "draft"})
+        from rehearsal import catalog
+        for f in (d.get("room") or {}).get("furniture", []):
+            if f.get("kind") not in catalog.KINDS:
+                problems.append(f"{f.get('id')} is a {f.get('kind')!r}, which isn't in the catalog (shown as ?): "
+                                "make it with make_object, or change or remove it")
         if not any(c.get("is_player") for c in d["characters"]):
             problems.append("there's no player yet (set_story adds them)")
         try:
@@ -276,7 +281,17 @@ def _furn(room: Room, fid: str):
     return f
 
 
-def _fits_at(room: Room, f, ignore: str = "") -> str:
+def _on(room: Room, f) -> list:
+    """The things standing on f (on_top kinds on its tiles), if f is a surface."""
+    from rehearsal import catalog
+    if not (catalog.KINDS.get(f.kind) and catalog.KINDS[f.kind].surface):
+        return []
+    tiles = {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
+    return [g for g in room.furniture if g.id != f.id and catalog.KINDS.get(g.kind) and catalog.KINDS[g.kind].on_top
+            and (g.x, g.y) in tiles]
+
+
+def _fits_at(room: Room, f, ignore: str | set = "") -> str:
     """Why a piece can't stand where it is ('' if it can)."""
     from rehearsal.world_map import BLOCKING
     tiles = [(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)]
@@ -285,10 +300,21 @@ def _fits_at(room: Room, f, ignore: str = "") -> str:
     walls = room.wall_tiles()
     if any(t in walls for t in tiles):
         return "it would be inside a wall"
-    taken = {(g.x + dx, g.y + dy) for g in room.furniture if g.id not in (f.id, ignore) and not in_wall(g)
-             for dx in range(g.w) for dy in range(g.h)}
-    if any(t in taken for t in tiles):
-        return "something else is already there"
+    from rehearsal import catalog
+    kind = catalog.KINDS.get(f.kind)
+    skip = {f.id} | ({ignore} if isinstance(ignore, str) else set(ignore))
+    others = [g for g in room.furniture if g.id not in skip and not in_wall(g)]
+    taken = {(g.x + dx, g.y + dy): g for g in others for dx in range(g.w) for dy in range(g.h)}
+    under = [taken[t] for t in tiles if t in taken]
+    if under:
+        if not (kind and kind.on_top):
+            return "something else is already there" + ("" if kind is None else
+                   " (only things with on_top can share a tile, standing on a surface like a table)")
+        top = [g for g in under if catalog.KINDS.get(g.kind) and catalog.KINDS[g.kind].on_top]
+        if top:
+            return f"{top[0].label or top[0].kind} is already standing there"
+        if len(under) < len(tiles) or not all(catalog.KINDS.get(g.kind) and catalog.KINDS[g.kind].surface for g in under):
+            return "it can only stand on the floor or wholly on a surface (a table, desk, counter or shelf)"
     doors = list(doorways(room))
     if f.kind in BLOCKING and any(abs(t[0] - d[0]) + abs(t[1] - d[1]) <= 1 for t in tiles for d in doors):
         return "it would block a doorway"
@@ -537,11 +563,17 @@ class PlaceFurniture(BaseModel):
     state: str = ""
 
 
-@tool(PlaceFurniture, "Put furniture on the map: at an exact `tile`, or roughly with `room` + `place` (and `count`).")
+@tool(PlaceFurniture, "Put furniture on the map: at an exact `tile`, or roughly with `room` + `place` (and `count`). "
+                      "Kinds with on_top (a mug, a bowl) can go on a tile of a desk, counter, shelf or bench; moving "
+                      "or removing that surface takes them with it.")
 def place_furniture(d: Draft, a: PlaceFurniture) -> str:
     from rehearsal.state import Furniture, Rect
     room = d.room()
     kind = KIND_ALIASES.get(a.kind.lower().strip(), a.kind.lower().strip())
+    from rehearsal import catalog
+    if kind not in catalog.KINDS:
+        raise ValueError(f"there's no kind of object called {a.kind}: make it first with make_object, or use one of "
+                         + ", ".join(sorted(catalog.KINDS)))
     size = tuple(a.size[:2]) if len(a.size) >= 2 else DEFAULT_SIZE.get(kind, (1, 1))
     if a.tile:
         f = Furniture(id=_unique_id(room, a.id or a.label.removeprefix("the ") or kind), kind=kind, x=a.tile[0], y=a.tile[1],
@@ -588,12 +620,16 @@ class FurnChange(BaseModel):
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
+    riders = _on(room, f)  # things standing on it go where it goes
     if a.remove:
-        room.furniture.remove(f)
-        room.spots.pop(f.landmark, None) if f.landmark else None
+        for g in [f, *riders]:
+            room.furniture.remove(g)
+            room.spots.pop(g.landmark, None) if g.landmark else None
         d.save_room(room)
-        return f"Removed {a.id}. " + _summary(d)
+        return f"Removed {a.id}" + (f" and what stood on it ({', '.join(g.id for g in riders)})" if riders else "") + ". " + _summary(d)
     if a.tile:
+        for g in riders:
+            g.x, g.y = g.x + a.tile[0] - f.x, g.y + a.tile[1] - f.y
         f.x, f.y = a.tile[0], a.tile[1]
     if a.turn:
         f.w, f.h = f.h, f.w
@@ -605,9 +641,12 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         room.spots.pop(f.landmark, None) if f.landmark else None
         f.landmark = a.landmark
     if not in_wall(f):
-        why = _fits_at(room, f)
+        why = _fits_at(room, f, {g.id for g in riders})
         if why:
             raise ValueError(f"{a.id} can't go there: {why}")
+        off = [g.id for g in riders if _fits_at(room, g)]  # turned or made smaller: some no longer fit on it
+        if off:
+            raise ValueError(f"{', '.join(off)} would no longer fit on {a.id}; move or remove them first")
     d.save_room(room)
     return f"Changed {a.id}. " + _summary(d)
 
@@ -665,6 +704,7 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
+    clear: list[Literal["role", "private", "activity", "traits"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -684,6 +724,8 @@ def change_person(d: Draft, a: PersonChange) -> str:
             c[k] = getattr(a, k)
     if a.traits:
         c["traits"] = a.traits
+    for k in a.clear:
+        c[k] = [] if k == "traits" else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:
@@ -807,7 +849,8 @@ class Gap(BaseModel):
 
 
 @tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
-           "that falls short, something awkward), then carry on with what you can do. A proposed `fix` must be "
+           "that falls short, something awkward), then carry on with what you can do. `severity` is exactly "
+           "\"blocked\" (you couldn't do it) or \"worked around\" (you got it done another way). A proposed `fix` must be "
            "general, a building block or tool change that serves many requests, with at least two `other_uses` "
            "besides this one. Bad: 'add a mow_lawn effect'. Good: 'a cover effect that walks every tile of an area "
            "and runs effects on each' (other uses: vacuuming a room, raking leaves). No general fix? Leave fix empty.")
@@ -828,12 +871,17 @@ class MakeObject(BaseModel):
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
-                  "pixels); `uses` are what people can do with it, each a list of effects, the game's building "
+                  "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
+                  "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
+                  "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
                   "blocks: go (here / seat / person), wait (minutes), door, state, hold, drop, give, add, remove, "
                   "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
                   "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
                   "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
-                  "only while they don't, as for 'Push'). Only these: if what "
+                  "only while they don't, as for 'Push'). A state can end by itself: state_rules {\"running\": {\"after\": "
+                  "{\"minutes\": 60, \"to\": \"clean\", \"say\": \"The dishwasher beeps: it's done.\"}}}. Something "
+                  "small that stands on a table, desk, counter or shelf (a mug, a fruit bowl, a laptop) gets on_top: true "
+                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Only these: if what "
                   "the user wants needs something else, call report_gap and tell them. Then look at it with "
                   "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
                   "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
@@ -885,5 +933,5 @@ def show_entry(d: Draft, a: ShowEntry) -> str:
         return json.dumps(catalog.KINDS[n].model_dump(exclude_none=True, exclude_defaults=True))
     if a.name.lower().strip() in catalog.TILES:
         return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
-    raise ValueError(f"no object or floor called {a.name}; " + "yours: "
+    return (f"There's no object or floor called {a.name} yet (so make it with make_object). " + "Yours: "
                      + (", ".join(sorted((set(catalog.KINDS) | set(catalog.TILES)) - catalog.BASE)) or "none yet"))

@@ -1084,7 +1084,8 @@ def test_the_workshop_makes_new_objects_and_floors():
     d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
     # mistakes come back as plain messages, and nothing is saved
     assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
-    assert d.run("show_entry", {"name": "toaster"})[0].endswith("yours: none yet")
+    out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
+    assert ok and out.endswith("Yours: none yet")
     bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
     msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
@@ -1164,3 +1165,149 @@ def test_a_use_can_depend_on_whether_you_push_the_thing():
     assert [u.label for u in uses.uses_of(f, sam)] == ["Push {the}"]  # Sam isn't pushing it
     uses.run(w, me, "cart:Let go of {the}")
     assert not f.carried_by
+
+
+def test_the_map_picture_draws_every_object():
+    """see_map draws objects from their looks, in their state. A kind with states but one look (the TV) still
+    shows: on the picture, the TV's tiles aren't plain floor."""
+    import io
+    from PIL import Image
+    from rehearsal.picture import PX, png
+    w = server.load_scenario("roommates")
+    img = Image.open(io.BytesIO(png(w))).convert("RGB")
+    for f in w.room.furniture:
+        if f.kind in ("tv", "sofa", "desk"):
+            px = [img.getpixel((x, y)) for x in range(f.x * PX, (f.x + f.w) * PX) for y in range(f.y * PX, (f.y + f.h) * PX)]
+            assert len(set(px)) > 4, f.kind  # something drawn there, not one flat floor colour
+
+
+def test_the_builder_cant_place_an_object_the_catalog_doesnt_have():
+    """place_furniture refuses an unknown kind; one already on the map (an old save) is listed in look's problems."""
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    out, ok = d.run("place_furniture", {"kind": "toilet", "tile": [5, 5]})
+    assert not ok and "no kind of object called toilet" in out
+    d.data["room"]["furniture"].append({"id": "toilet", "kind": "toilet", "x": 5, "y": 5})
+    assert "isn't in the catalog" in d.run("look", {})[0]
+
+
+def test_the_builder_shows_an_objects_menu(monkeypatch):
+    """GET /api/build/menu: what right-clicking the object would offer in play, for the panel in the builder."""
+    from fastapi.testclient import TestClient
+    from rehearsal.draft import Draft
+    b = server.get_builder()
+    monkeypatch.setattr(b, "draft", Draft())
+    b.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    tv = next(f for f in b.draft.room().furniture if f.kind == "tv")
+    labels = TestClient(server.app).get(f"/api/build/menu?id={tv.id}").json()
+    assert "Turn the TV on" in labels, labels
+    assert TestClient(server.app).get("/api/build/menu?id=nothing").json() == []
+
+
+def test_the_builder_can_put_a_person_in_the_library_early(monkeypatch):
+    """POST /api/build/to_library: a draft person gets a library file now, linked by `profile`; asking again
+    changes nothing."""
+    from fastapi.testclient import TestClient
+    from rehearsal import library
+    from rehearsal.draft import Draft
+    b = server.get_builder()
+    monkeypatch.setattr(b, "draft", Draft())
+    b.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in b.draft.data["characters"]:
+        c.pop("profile", None)
+    c = TestClient(server.app)
+    pid = c.post("/api/build/to_library", json={"id": "sam"}).json()["profile"]
+    assert library.get(pid) and next(x for x in b.draft.data["characters"] if x["id"] == "sam")["profile"] == pid
+    assert c.post("/api/build/to_library", json={"id": "sam"}).json()["profile"] == pid
+    assert c.post("/api/build/to_library", json={"id": "you"}).status_code == 404
+
+
+def test_a_state_can_end_by_itself():
+    """after: a running dishwasher is clean 60 game minutes later, by itself; whoever can see it notices."""
+    from rehearsal import catalog, engine, uses
+    from rehearsal.state import Furniture
+    catalog.add_entries({"dishwasher": {"size": [1, 1], "solid": True, "states": ["dirty", "running", "clean"],
+        "state_rules": {"running": {"after": {"minutes": 60, "to": "clean", "say": "The dishwasher beeps: it's done."}}},
+        "uses": [{"label": "Run {the}", "if_state": "dirty", "effects": [{"go": "here"}, {"state": "running"}]}]}})
+    w = server.load_scenario("roommates")
+    me = w.player()
+    f = Furniture(id="dw", kind="dishwasher", x=me.pos[0] + 2, y=me.pos[1], state="dirty")
+    w.room.furniture.append(f)
+    uses.run(w, me, "dw:Run {the}")
+    assert f.state == "running"
+    started = w.clock
+    w.clock += 30 * 60; engine.tick(w, 30 * 60)
+    assert f.state == "running"
+    w.clock += 45 * 60; engine.tick(w, 45 * 60)  # it ends inside this jump: logged at the minute it ended
+    assert f.state == "clean"
+    line = w.log[-1]
+    assert line.text.startswith("The dishwasher beeps") and line.time == started + 3600 and me.id in line.witnesses
+    with pytest.raises(ValueError):  # a state it moves to must be one of its states
+        catalog.Kind.model_validate({"states": ["a"], "state_rules": {"a": {"after": {"minutes": 5, "to": "b"}}}})
+
+
+def test_small_things_can_stand_on_a_table():
+    """on_top kinds share a surface's tile (a bowl on a desk); they move and go with it, are drawn and picked
+    on top, and can't stand on a sofa, half off a desk, or on another bowl."""
+    from rehearsal import actions, catalog, draft
+    from rehearsal.layout import ascii_map
+    catalog.add_entries({"fruit bowl": {"size": [1, 1], "on_top": True, "letter": "@",
+        "look": [{"ellipse": ["T/2", "T/2", 30, 20], "fill": "#ffffff"}],
+        "uses": [{"label": "Take a piece of fruit from {the}", "effects": [{"go": "here"}, {"hold": "an apple"}]}]}})
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    desk = next(f for f in d.room().furniture if f.kind == "desk")
+    sofa = next(f for f in d.room().furniture if f.kind == "sofa")
+    assert d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y], "id": "bowl"})[1]
+    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y]})[1]  # one bowl there already
+    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [sofa.x, sofa.y]})[1]  # a sofa isn't a surface
+    assert not d.run("place_furniture", {"kind": "desk", "tile": [desk.x, desk.y]})[1]  # nor does a desk go on a desk
+    with pytest.raises(ValueError):
+        catalog.Kind.model_validate({"on_top": True, "solid": True})
+    w, _ = d.world()
+    assert ascii_map(w.room).splitlines()[desk.y][desk.x] == "@"
+    assert actions.menu(w, desk.x, desk.y)[0].label == "Take a piece of fruit from the fruit bowl"
+    # move the desk somewhere free: the bowl goes with it; remove it: the bowl goes too
+    room = d.room()
+    for x in range(1, room.width - 3):
+        for y in range(1, room.height - 1):
+            if d.run("change_furniture", {"id": desk.id, "tile": [x, y]})[1]:
+                break
+        else:
+            continue
+        break
+    bowl = next(f for f in d.room().furniture if f.id == "bowl")
+    moved = next(f for f in d.room().furniture if f.id == desk.id)
+    assert (bowl.x, bowl.y) == (moved.x, moved.y) != (desk.x, desk.y)
+    d.run("change_furniture", {"id": desk.id, "remove": True})
+    assert not any(f.id == "bowl" for f in d.room().furniture)
+
+
+def test_you_can_hand_over_what_you_hold():
+    """A step with give "<thing>@<person>" walks you over and moves the thing from your hands to theirs, matched
+    loosely; not if you don't hold it or they're too far. The planner is told what everyone holds."""
+    from rehearsal import actions, engine, uses
+    from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
+    w = server.load_scenario("roommates")
+    me, sam = w.player(), w.char("sam")
+    me.holding = ["an apple"]
+    assert "holding an apple" in actions.place_description(w)
+    me.holding = ["an apple", "a mug"]
+    assert uses.hand_over(w, me, "a banana@sam") == ""  # not holding one (and two things in hand: no guessing)
+    me.holding = ["an apple"]
+    far = max(abs(me.pos[0] - sam.pos[0]), abs(me.pos[1] - sam.pos[1])) > 2
+    assert not far or uses.hand_over(w, me, "the apple@sam") == ""  # too far to reach
+    step = PlanStep(text="give Sam the fruit", move_to="near:sam", door="", minutes=0.1, give="the fruit@sam")  # the one thing held
+    engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="give Sam the apple", steps=[step], feasible=True, why_not="")))
+    assert me.holding == [] and sam.holding == ["an apple"]
+
+    # a step can carry a line: logged as your speech, heard like a Say
+    step = PlanStep(text="wave at Sam", move_to="", door="", minutes=0.05, say="Thanks for dinner!")
+    n = len(w.log)
+    engine.apply_player(w, PlayerAction(plan=ActionPlan(summary="wave", steps=[step], feasible=True, why_not="")))
+    said = [l for l in w.log[n:] if l.kind == "speech"]
+    assert [l.text for l in said] == ["Thanks for dinner!"] and said[0].speaker == me.id and "sam" in said[0].witnesses
+    beat = next(b for c in w.clips for b in c.beats if b.says == "Thanks for dinner!")
+    clip = next(c for c in w.clips if beat in c.beats)
+    assert clip.start + beat.at == said[0].time  # the beat and its log line agree on when it was said

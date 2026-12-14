@@ -103,6 +103,47 @@ try {
       "placing a sofa adds it to the draft");
   }
   await wait(800);
+  if (spot) { // pick the sofa: its panel previews the menu a player would get by right-clicking it
+    await page.click('#bPalette button[data-b=""]'); // the Select tool
+    await page.mouse.click(spot[0], spot[1]);
+    check(await until(() => /Sit/.test(document.querySelector("#bPick .menuPreview")?.textContent ?? ""), 5000),
+      "picking the sofa shows its right-click menu");
+    // shift-click someone: the chat is now about the sofa and them
+    const who = await page.evaluate(() => fetch("/api/build").then((r) => r.json()).then((s) => {
+      const c = s.world.characters.find((c) => !c.is_player);
+      return { id: c.id, at: window.scene.tileToScreen(c.pos) };
+    }));
+    await page.keyboard.down("Shift");
+    await page.mouse.click(who.at[0], who.at[1]);
+    await page.keyboard.up("Shift");
+    check(await until(() => document.querySelectorAll("#bContext .chip").length === 2, 3000),
+      "shift-click adds a person to what the chat is about (2 chips)");
+    await page.type("#bInput", "Move them closer together.");
+    await page.click("#bSend");
+    check(await until(() => fetch("/api/build").then((r) => r.json()).then((s) =>
+      s.chat.some((m) => m.who === "you" && /About what I picked on the map: sofa \(furniture id .+\); Sam \(person id/.test(m.text)))
+      && document.getElementById("bContext").hidden, 15000),
+      "sending tells the builder what's picked (ids and places), then clears the chips");
+  }
+  // a person's card (fields are locked while the builder works): edit their role, then open their library form with More
+  await until(() => fetch("/api/build").then((r) => r.json()).then((s) => !s.running), 30000);
+  await wait(1200);
+  await page.evaluate(() => document.querySelector("#bPeople details:not(:first-child) summary")?.click());
+  const role = await page.$("#bPeople details[open] [data-pf=role]");
+  check(!!role, "a person's card has editable fields");
+  if (role) {
+    await role.evaluate((e) => { e.value = ""; e.focus(); });
+    await role.type("the neighbour");
+    await page.keyboard.press("Tab");
+    check(await until(() => fetch("/api/build").then((r) => r.json()).then((s) => s.draft.characters.some((c) => c.role === "the neighbour")), 5000),
+      "changing a role in the card changes the draft");
+    await page.click("#bPeople details[open] [data-more]"); // the role is saved by now; More closes the card
+    check(await until(() => !document.getElementById("bLib").hidden && !!document.querySelector("#bLibForm [data-f=voice]"), 5000),
+      "More opens their character library form");
+    await wait(500);
+    await shot("builder-person");
+    await page.click("#bLibClose");
+  }
   await shot("builder-edit");
 
   // 7. save and play the draft (its people go into the character library), then end and keep a memory

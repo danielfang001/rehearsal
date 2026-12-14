@@ -4,7 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject, hasStates, inWall, TILES, type Where } from "./catalog";
+import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -426,20 +426,26 @@ export class RoomScene extends Phaser.Scene {
     this.drawPicked();
   }
 
-  private drawPicked() {
+  /** Things the builder chat is about besides the pick ("f:sofa", "p:sam", "r:kitchen"): outlined thinner. */
+  marked: string[] = [];
+
+  drawPicked() {
     const g = this.pickedBox;
     if (!g) return;
     g.clear();
-    if (!this.editing || !this.world || !this.picked) return;
-    const [kind, a] = this.picked.split(":");
-    let r: { x: number; y: number; w: number; h: number } | undefined;
-    if (kind === "f") r = this.world.room.furniture.find((f) => f.id === a);
-    else if (kind === "r") r = this.editRooms.find((x) => x.name === this.picked.slice(2));
-    else {
-      const c = this.world.characters.find((c) => c.id === a);
-      if (c) r = { x: c.pos[0], y: c.pos[1], w: 1, h: 1 };
+    if (!this.editing || !this.world) return;
+    const box = (key: string) => {
+      const [kind, a] = key.split(":");
+      if (kind === "f") return this.world!.room.furniture.find((f) => f.id === a);
+      if (kind === "r") return this.editRooms.find((x) => x.name === key.slice(2));
+      const c = this.world!.characters.find((c) => c.id === a);
+      return c ? { x: c.pos[0], y: c.pos[1], w: 1, h: 1 } : undefined;
+    };
+    for (const key of [...this.marked.filter((k) => k !== this.picked), this.picked]) {
+      const r = key ? box(key) : undefined;
+      const width = key === this.picked ? 3 : 2;
+      if (r) g.lineStyle(width, 0xd9b04f, key === this.picked ? 1 : 0.75).strokeRoundedRect(r.x * TILE - 2, r.y * TILE - 2, r.w * TILE + 4, r.h * TILE + 4, 8);
     }
-    if (r) g.lineStyle(3, 0xd9b04f, 1).strokeRoundedRect(r.x * TILE - 2, r.y * TILE - 2, r.w * TILE + 4, r.h * TILE + 4, 8);
   }
 
   private inLot([x, y]: Tile) {
@@ -452,8 +458,10 @@ export class RoomScene extends Phaser.Scene {
     return !this.world.room.furniture.some((f) => inWall(f.kind) && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
+  /** The object on a tile; a mug on a table, not the table. */
   private thingAt([x, y]: Tile) {
-    return this.world?.room.furniture.find((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    const here = (this.world?.room.furniture ?? []).filter((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+    return here.find((f) => KINDS[f.kind]?.on_top) ?? here[0];
   }
 
   private drawHover(tile: Tile) {
@@ -578,7 +586,7 @@ export class RoomScene extends Phaser.Scene {
 
   private drawFurniture(f: Furniture) {
     // how each kind looks is data: backend/catalog/base.json
-    const g = this.add.graphics().setDepth(1);
+    const g = this.add.graphics().setDepth(KINDS[f.kind]?.on_top ? 1.1 : 1); // a mug above its table
     drawObject(g, f.kind, f.label, f.x * TILE, f.y * TILE, f.w, f.h, TILE);
     this.things.set(f.id, { g, x: f.x, y: f.y, x0: f.x, y0: f.y, look: lookKey(f) });
   }

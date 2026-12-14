@@ -84,6 +84,9 @@
       <div id="bPick" class="panel" hidden></div>
       <div id="bPalette" class="panel" hidden></div>
     </div>
+    <div id="bLib" class="panel" hidden><div class="b-lib-head"><b>In the character library</b>
+      <span class="hint">· used in every scenario they're in</span><span class="grow"></span><button class="small" id="bLibClose">Close</button></div>
+      <div id="bLibForm"></div></div>
     <div id="builder" class="panel" hidden>
       <div class="b-head">
         <div class="b-titles"><b id="bTitle">New scenario</b><span class="b-status" id="bStatus"></span></div>
@@ -95,6 +98,7 @@
         <div id="bProblems"></div>
       </div>
       <div class="b-foot">
+        <div id="bContext" hidden></div>
         <textarea id="bInput" rows="3"></textarea>
         <div class="b-buttons">
           <button id="bUndo" title="Undo the last change to the draft">Undo</button>

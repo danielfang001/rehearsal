@@ -171,8 +171,8 @@ person stays where they are, whatever the text says. If a line's action sounds l
   there and that scene gets a call. If they speak to you, or you notice an event, the turn ends, and the steps
   left are saved in `World.pending_plan`. A green button then offers to continue: "Continue: … (2 steps left)".
   Otherwise your action carries on. If nobody new notices you, the whole plan runs with no extra calls.
-- **Edit** (next to Continue) shows the steps left. Remove steps with ×, or use **Rewrite…** to put them in the
-  Do box as text, change them ("…and bring Theo"), and plan again.
+- **Edit** (next to Continue) shows the steps left in the same preview as a new Do: remove steps with ×, change
+  a step's words (then "Update the plan" plans them again, e.g. "…and bring Theo"), or change its line.
 - Your action is a clip on your own timeline row, with id `<turn>.you`. Each beat stores the exact tile you
   ended on, so a break-in can replay it.
 - **Stay silent** takes 15 seconds. **Wait** takes the minutes you choose.
@@ -384,8 +384,29 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   walls). An object in a noisy state (the TV on) is heard by people within reach, and talk near it carries
   less far: someone 3 tiles away is only half heard.
 - Your own entries: the builder's make_object and make_tile save to `backend/catalog/mine/`, loaded after
-  base.json. A scenario keeps a copy of the ones it uses. An edited built-in scenario is saved as
+  base.json. A scenario keeps a copy of the ones it uses.
+- In the builder, a click on the map picks one thing and shift-click adds more; the next chat message starts
+  with what's picked (ids and places), so "move these closer" is clear. A person's card edits their fields
+  in this scenario; "More" puts them in the character library (if they aren't yet) and opens that form.
+- The builder's map picture (see_map, `picture.png`) draws every object from its look in its current state, at
+  24 pixels a tile, the same drawing as see_object and the drawing check. An edited built-in scenario is saved as
   `<name>_mine`, next to the original.
+- A state can end by itself: `state_rules.<state>.after` {minutes, to, say}. Checked whenever game time
+  passes (engine.timers), so it ends at the end of the jump it falls in, logged at the minute it was due;
+  people who can see the object or are within 6 tiles notice the `say` line.
+- Things on surfaces: a kind with `on_top` (small, never solid) can share a tile with one whose kind has
+  `surface` (desk, counter, shelf, bench). It's drawn and picked above the surface; moving or removing the
+  surface takes it along.
+- In the Do preview every step's words can be changed and any step removed. Once you change words, "Do it"
+  becomes "Update the plan": the steps go back to the planner as words (your lines in quotes, so they stay
+  word for word), since where a step goes and what it uses come from its words.
+- A Do step can carry a line (`say`): the planner writes its best guess (quoted words copied exactly), the
+  preview shows it in a box you can change or empty, and "+ say something" adds one to any step. It's logged
+  as your speech after the step, heard like a Say from where you stand then.
+- Handing over: an action step or a scene beat can have `give` "<thing>@<person id>": the thing moves from
+  the doer's hands to that person's, if they stand within 2 tiles (`uses.hand_over`). The thing is matched
+  loosely; someone holding one thing hands that one. The planner sees what everyone holds and is told to use
+  what's in hand before taking another.
 - Use conditions: `if_state`, `if_holding`, and `if_carried` (only while you push or carry it, or only while
   you don't).
 

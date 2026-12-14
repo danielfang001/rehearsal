@@ -21,7 +21,7 @@ from pathlib import Path
 
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 FILE = Path(__file__).resolve().parents[2] / "catalog" / "base.json"
 
@@ -145,6 +145,13 @@ class Shape(BaseModel):
         return self
 
 
+class After(BaseModel):
+    """A state that ends by itself: a running dishwasher is clean an hour later."""
+    minutes: float = Field(gt=0)
+    to: str  # the state it moves to
+    say: str = ""  # what people near it notice then: "The dishwasher beeps: it's done."
+
+
 class StateRule(BaseModel):
     """How an object behaves in one state. Unset = as the kind says."""
     solid: bool | None = None
@@ -152,6 +159,7 @@ class StateRule(BaseModel):
     blocks_sound: bool | None = None
     noise: str = ""  # a sound it makes all the time in this state ("the TV playing"): heard nearby, covers quiet talk
     reach: int = 8  # how many tiles away the noise is heard
+    after: After | None = None  # it moves to another state by itself after some minutes
 
 
 class TileChange(BaseModel):
@@ -235,6 +243,8 @@ class Kind(BaseModel):
     states: list[str] = []  # the states it can be in
     state_rules: dict[str, StateRule] = {}  # how a state changes its behaviour: a closed door is solid
     blocks_sound: bool = False
+    surface: bool = False  # things with on_top can stand on it: tables, desks, counters, shelves
+    on_top: bool = False  # small: it can stand on a surface, sharing its tile (a mug, a fruit bowl); never solid
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
@@ -246,8 +256,11 @@ class Kind(BaseModel):
 
     @model_validator(mode="after")
     def _states_known(self):
+        if self.on_top and self.solid:
+            raise ValueError("something that stands on a table (on_top) can't be solid; the table under it is")
         named = set(self.state_rules) | (set(self.look) if isinstance(self.look, dict) else set())
         named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state}
+        named |= {r.after.to for r in self.state_rules.values() if r.after}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
         return self

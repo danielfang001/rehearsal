@@ -427,6 +427,16 @@ def catalog_sheet():
             "cells": [{"kind": k, "state": s, "x": x, "y": y, "w": w, "h": h} for k, s, x, y, w, h in sheet_cells()]}
 
 
+@app.get("/api/build/menu")
+def build_menu(id: str):
+    """The menu the player would get by right-clicking this object in the draft, as things stand now."""
+    w, _ = get_builder().draft.world()
+    f = next((f for f in w.room.furniture if f.id == id), None) if w else None
+    if f is None:
+        return []
+    return [i.label if hasattr(i, "label") else i["label"] for i in actions.menu(w, f.x, f.y)]
+
+
 @app.get("/api/build/object_picture")
 def build_object_picture(name: str):
     """One kind of object drawn from the catalog, every state, as a PNG (base64): the builder's see_object."""
@@ -437,6 +447,24 @@ def build_object_picture(name: str):
     if kind not in catalog.KINDS:
         raise HTTPException(404, f"no kind of object called {name}")
     return {"png": base64.b64encode(object_png(kind)).decode()}
+
+
+class ToLibraryIn(BaseModel):
+    id: str
+
+
+@app.post("/api/build/to_library")
+def build_to_library(body: ToLibraryIn):
+    """Put a person of the draft in the character library now (Save and play would), so their library fields can
+    be edited from the builder. Returns the library id; nothing changes if they're already there."""
+    b = get_builder()
+    c = next((c for c in b.draft.data.get("characters", []) if c["id"] == body.id), None)
+    if c is None or c.get("is_player"):
+        raise HTTPException(404, "no such person (you aren't in the library)")
+    if not (c.get("profile") and library.get(c["profile"])):
+        pid = library.save(library.from_person(c, library.free_id(c["id"]))).id
+        b.draft.run("change_person", {"id": c["id"], "profile": pid}, who="you")
+    return {"profile": c["profile"]}
 
 
 @app.post("/api/build/save")
