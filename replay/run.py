@@ -18,7 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import stages  # noqa: E402
-from stages import DATA, Extracted, read, say, write  # noqa: E402
+from stages import DATA, PASSES, Extracted, read, say, write  # noqa: E402
 
 CASES = Path(__file__).resolve().parent / "cases.json"
 CASE_STAGES = ["transcript", "extract", "photos", "describe"]
@@ -41,7 +41,7 @@ def done(stage: str, folder: Path, moment: str = "") -> bool:
             (m / "variants" / v["id"] / "scenario.json").exists() for v in read(m / "branches.json")["variants"]),
         "review": (m / "identity.json").exists(),
         "play": (m / "runs.json").exists(),
-        "judge": (m / "runs.json").exists() and all(r.get("judge") and "matches" in r["judge"] for r in read(m / "runs.json")),
+        "judge": (m / "runs.json").exists() and all(len(r.get("judges", [])) >= PASSES for r in read(m / "runs.json")),
     }[stage]
 
 

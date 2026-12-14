@@ -80,12 +80,21 @@ def test_play_checks_variants_report(tmp_path):
     assert steps[0] == 1 and max(steps) == 3  # the first line is the player's own (step 1); all 3 steps found, in order
     first_after = steps.index(1)  # the player's line itself
     leo = next(i for i, l in enumerate(runs[0]["lines"]) if i > first_after and not l["player"] and l["kind"] == "speech")
-    beats = {"fine": [{"id": "1", "what": "says it's fine", "words": "No worries", "after_step": 1, "lines": ""},
-                      {"id": "2", "what": "changes the subject", "words": "", "after_step": 3, "lines": ""}]}
+    beats = {"fine": [{"id": "1", "what": "says it's fine", "words": "No worries", "after_step": 1, "tone": "warm", "lines": ""},
+                      {"id": "2", "what": "changes the subject", "words": "", "after_step": 3, "tone": "neutral", "lines": ""}]}
     (tmp_path / "no-to-leo" / "beats.json").write_text(json.dumps(beats))
+    def matches(tone: str) -> list:
+        return [{"reaction": "fine", "beat": "1", "line": leo + 1, "strength": "same_move", "tone": tone, "note": ""},
+                {"reaction": "fine", "beat": "2", "line": leo + 1, "strength": "same_meaning", "tone": "neutral", "note": ""}]
     for r in runs:
-        r["judge"]["matches"] = [{"reaction": "fine", "beat": "1", "line": leo + 1, "strength": "same_move", "note": ""},
-                                 {"reaction": "fine", "beat": "2", "line": leo + 1, "strength": "same_meaning", "note": ""}]
+        r["judge"]["matches"] = matches("warm")
+        r["judges"] = [r["judge"]]
+    # the same move in the wrong tone doesn't count; nor does it when a second pass disagrees
+    hostile = {**runs[0], "judges": [{**runs[0]["judge"], "matches": matches("hostile")}]}
+    assert not stages.beat_hits(hostile, beats, m.script)["fine"]["crossed"]
+    split = {**runs[0], "judges": [runs[0]["judge"], {**runs[0]["judge"], "matches": matches("hostile")}]}
+    h = stages.beat_hits(split, beats, m.script)["fine"]["hits"][0]
+    assert not h["hit"] and not h["passes_agree"]
     hit = stages.beat_hits(runs[0], beats, m.script)["fine"]
     assert hit["hits"][0]["in_window"] and hit["crossed"]
     # beat 2 came after step 3 in the show; a line right after step 1 is 2 steps early, outside a window of 1

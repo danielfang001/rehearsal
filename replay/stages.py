@@ -527,6 +527,7 @@ class Beat(BaseModel):
     what: str  # the move, in a few words: "asks if it's true"
     words: str  # what they really said, word for word from the transcript ("Really?"), or "" if it's an action
     after_step: int  # how many of the player's script steps had happened when it came (0 = before the first); -1 if unknown
+    tone: Literal["warm", "neutral", "confused", "hostile"]  # how it was said
     lines: str
 
 
@@ -547,6 +548,8 @@ praises the player, walks out, talks over him. For each known reaction, list its
 3 to 8 of them, from the transcript lines given:
 - `what`: the move, in a few plain words
 - `words`: what they said, word for word from the transcript (short), or "" for an action
+- `tone`: how it was said: warm, neutral, confused or hostile. "Really?" said with wide eyes and a smile is warm;
+  "Really? Yes or no." is hostile.
 - `after_step`: how many of the player's script steps had happened when the beat came. The script is numbered;
   each step lists the transcript lines it comes from, so compare line numbers. 0 = before the player's first
   step. In a rehearsal take the player's lines may differ from the script: match them to the closest step by
@@ -799,6 +802,7 @@ class BeatMatch(BaseModel):
     beat: str
     line: int  # the number of the try's line that matches it best; 0 if none
     strength: Literal["same_words", "same_meaning", "same_move", "none"]
+    tone: Literal["warm", "neutral", "confused", "hostile", "none"]  # how the simulated line was said; "none" if no line
     note: str  # a few words on why, or ""
 
 
@@ -832,34 +836,67 @@ Judge:
   - same_move: different words, but the line does the same job in the conversation ("What?" / "A fraud? What
     does that even mean?": both stop at what he said and ask what he means)
   - none: no line does this (line 0)
+  Also give the `tone` of the simulated line (warm, neutral, confused, hostile). Judge the move and the tone
+  separately: "Do you have a master's or not? Yes or no." is the same move as a warm "Really?" (asks if it's
+  true) but a hostile tone.
   A beat can match even if the try as a whole went another way. Each simulated line is marked with how many of
   the player's steps had happened; the beat says when it came in the show. Pick the best line anywhere; timing
   is checked separately."""
 
 
 WINDOW = 1  # a beat matches only within this many of the player's steps of when it came in the show
+PASSES = 2  # each try is judged this many times, separately; a beat counts only if every pass finds it
+
+
+def passes(r: dict) -> list[dict]:
+    return r.get("judges") or ([r["judge"]] if r.get("judge") else [])
 
 
 def beat_hits(r: dict, known_beats: dict, script: list["Step"], window: int = WINDOW) -> dict:
-    """Which known beats a judged try hit, in the window, and how far it followed each reaction's beats in order."""
+    """Which known beats a judged try hit, and how far it followed each reaction's beats in order.
+
+    A beat is hit when a line makes the same move, in the same tone, within `window` of the player's steps of
+    when it came in the show, and every judging pass says so. The line shown is the first pass's."""
     steps = step_of_lines(r["lines"], script)
-    by = {(m["reaction"], m["beat"]): m for m in r["judge"].get("matches", [])}
+    ps = [{(m["reaction"], m["beat"]): m for m in p.get("matches", [])} for p in passes(r)]
     out = {}
     for rid, bs in known_beats.items():
         hits, followed, last, going = [], 0, 0, True
         for b in bs:
-            m = by.get((rid, b["id"]))
-            ok = bool(m) and m["strength"] != "none" and 1 <= m["line"] <= len(r["lines"])
-            step = steps[m["line"] - 1] if ok else None
-            in_win = ok and (b["after_step"] < 0 or abs(step - b["after_step"]) <= window)
-            hits.append({"beat": b["id"], "strength": m["strength"] if ok else "none", "line": m["line"] if ok else 0,
-                         "step": step, "in_window": in_win, "note": m.get("note", "") if m else ""})
-            if going and in_win and m["line"] >= last:
+            def look(by: dict) -> dict:
+                m = by.get((rid, b["id"]))
+                found = bool(m) and m["strength"] != "none" and 1 <= m["line"] <= len(r["lines"])
+                step = steps[m["line"] - 1] if found else None
+                timed = found and (b["after_step"] < 0 or abs(step - b["after_step"]) <= window)
+                toned = found and (not b.get("tone") or m.get("tone") == b["tone"])
+                return {"m": m, "found": found, "step": step, "timed": timed, "toned": toned}
+            seen = [look(by) for by in ps] or [look({})]
+            first = seen[0]
+            m = first["m"]
+            hit = all(x["timed"] and x["toned"] for x in seen)
+            hits.append({"beat": b["id"], "strength": m["strength"] if first["found"] else "none",
+                         "tone": m.get("tone", "") if first["found"] else "", "line": m["line"] if first["found"] else 0,
+                         "step": first["step"], "in_window": first["timed"], "tone_ok": first["toned"], "hit": hit,
+                         "passes_agree": len({x["timed"] and x["toned"] for x in seen}) == 1,
+                         "note": m.get("note", "") if m else ""})
+            if going and hit and m["line"] >= last:
                 followed, last = followed + 1, m["line"]
             else:
                 going = False
-        out[rid] = {"hits": hits, "followed": followed, "crossed": any(h["in_window"] for h in hits)}
+        out[rid] = {"hits": hits, "followed": followed, "crossed": any(h["hit"] for h in hits)}
     return out
+
+
+def agreement(results: list[dict]) -> dict:
+    """How much the judging passes agree, over tries judged more than once."""
+    multi = [r for r in results if len(passes(r)) > 1]
+    if not multi:
+        return {}
+    same = sum(1 for r in multi if len({p["closest"] for p in passes(r)}) == 1)
+    gap = [max(p["believable"] for p in passes(r)) - min(p["believable"] for p in passes(r)) for r in multi]
+    calls = [h["passes_agree"] for r in multi for v in r.get("beats", {}).values() for h in v["hits"]]
+    return {"tries": len(multi), "closest_same": same, "believable_gap": round(sum(gap) / len(gap), 2),
+            "beats_same": sum(calls), "beats": len(calls)}
 
 
 def judge(case: dict, folder: Path, moment: "Moment") -> None:
@@ -870,7 +907,7 @@ def judge(case: dict, folder: Path, moment: "Moment") -> None:
     by_id = {s["id"]: s for s in setups(folder, moment)}
     known = "\n".join(
         f"- {r.id} ({r.source}): {r.label}. {r.description}\n" + "\n".join(
-            f"    beat {b['id']}: {b['what']}{' — \"' + b['words'] + '\"' if b['words'] else ''} (in the show: after the player's step {b['after_step']})"
+            f"    beat {b['id']}: {b['what']}{' — \"' + b['words'] + '\"' if b['words'] else ''} ({b.get('tone', '?')}; in the show: after the player's step {b['after_step']})"
             for b in kb.get(r.id, []))
         for r in br.reactions)
     player = moment.player
@@ -887,11 +924,19 @@ def judge(case: dict, folder: Path, moment: "Moment") -> None:
                    f"THIS SETUP: {s.get('change') or 'as it really was'}\n\nKNOWN REACTIONS AND THEIR BEATS:\n{known}\n\n"
                    f"THE SIMULATED MOMENT (numbered lines):\n{numbered_try(r)}", Verdict, effort="medium").model_dump()
 
-    todo = [r for r in results if not r.get("judge") or (kb and "matches" not in r["judge"])]
-    say(f"judge: {moment.id}: {len(todo)} tries")
+    def stale(p: dict) -> bool:  # judged before beats, or before tones
+        return bool(kb) and ("matches" not in p or any("tone" not in m for m in p["matches"]))
+
+    for r in results:
+        r["judges"] = [p for p in passes(r) if not stale(p)]
+    todo = [r for r in results for _ in range(PASSES - len(r["judges"]))]
+    say(f"judge: {moment.id}: {len(todo)} passes for {len(results)} tries")
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(todo)))) as pool:
         for r, v in zip(todo, pool.map(one, todo)):
-            r["judge"] = v
+            r["judges"].append(v)
+    for r in results:
+        # the first pass gives the label and the scores; the other passes only show how much they'd differ
+        r["judge"] = r["judges"][0]
     for r in results:
         reaction = next((x for x in br.reactions if x.id == r["judge"]["closest"]), None)
         # the builder may name the player differently ("You" for Kor): checks name the real person
@@ -900,7 +945,10 @@ def judge(case: dict, folder: Path, moment: "Moment") -> None:
         r["fits"] = check(checks, r, sim_player)
         r["beats"] = beat_hits(r, kb, moment.script) if kb else {}
         crossed = [k for k, v in r["beats"].items() if v["crossed"]]
-        say(f"judge: {r['setup']} try {r['run'] + 1}: {r['judge']['closest']}, believable {r['judge']['believable']}/5"
+        others = [p["closest"] for p in r["judges"][1:] if p["closest"] != r["judge"]["closest"]]
+        say(f"judge: {r['setup']} try {r['run'] + 1}: {r['judge']['closest']}"
+            + (f" (other pass: {', '.join(others)})" if others else "")
+            + f", believable {'/'.join(str(p['believable']) for p in r['judges'])} of 5"
             + (f", crossed: {', '.join(crossed)}" if kb else ""))
     write(path, results)
 
@@ -967,10 +1015,13 @@ def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3
                 h = r["beats"][x.id]["hits"][i]
                 if h["strength"] != "none":
                     found.append({"setup": r["setup"], "run": r["run"], "strength": h["strength"], "in_window": h["in_window"],
+                                  "tone": h.get("tone", ""), "tone_ok": h.get("tone_ok", True), "hit": h.get("hit", h["in_window"]),
+                                  "passes_agree": h.get("passes_agree", True),
                                   "step": h["step"], "line": r["lines"][h["line"] - 1], "note": h["note"]})
-            row["beats"].append({**b, "hits": sum(1 for f in found if f["in_window"]), "found": found})
+            row["beats"].append({**b, "hits": sum(1 for f in found if f["hit"]), "found": found})
         beats_rows.append(row)
     summary["crossed"] = [b["reaction"] for b in beats_rows if b["crossed"]]
+    summary["agreement"] = agreement(runs)
     summary["real_crossed"] = any(b["crossed"] for b in beats_rows if b["source"] == "real")
     out = {"moment": moment.id, "ok": ok, "summary": summary, "setups": rows, "failures": failures, "beats": beats_rows,
            "window": WINDOW,

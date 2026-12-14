@@ -171,10 +171,20 @@ So each try is also compared move by move:
   and in the show, so they work as a clock: each beat is marked with how many of the player's lines came before
   it, and each line of a try too. A match counts if it's within one player line of the show's (`WINDOW` in
   `stages.py`). "What?" right after "kind of a fraud" counts; the same "What?" ten lines later doesn't.
-- **A try crosses a reaction** if it hits any of its beats in that window, wherever the try ends up.
+- **The tone has to match too.** Each beat has a tone: warm, neutral, confused or hostile. "Do you have a master's
+  or not? Yes or no." is the same move as the real Tricia's "Really?" (asks if it's true), but hostile where hers
+  was warm, so it doesn't count.
+- **Both judging passes have to agree.** Each try is judged twice, separately (`PASSES` in `stages.py`). A beat
+  counts only if both passes find it, at the right time and in the right tone. The first pass gives the try's
+  label and scores; the page shows how often the two passes agreed.
+- **A try crosses a reaction** if it hits any of its beats this way, wherever the try ends up.
 - **How far it followed** a reaction: how many of its beats the try hit in order, from the first, before it
   missed one. "Followed the real path for 2 beats" means it asked "Really?" and played it down, then went
   elsewhere.
+
+On the page, each beat lists our matching lines next to the show's line, with where they came and how close
+they are. Lines that matched but didn't count (wrong time, wrong tone, or the passes disagree) are folded
+underneath, with the reason. Inside each try's conversation, a line that matches a show line is marked with ↔.
 
 This is a sliding window over the conversation, anchored on the player's lines rather than on clock time or line
 numbers. Line numbers would drift: one try has three lines of small talk where another has none.
@@ -248,8 +258,8 @@ The page uses plain words. Some of them have a different name in the code and da
   - **REAL** is what really happened.
   - The others (source *rehearsal*) are how the actors played it in Nathan's rehearsals.
   - **NEW** is a reaction the game came up with that the show never filmed. That's fine if it's believable.
-- **Beat by beat**: each reaction split into its moves. A number under a beat is how many tries made that move at
-  about the same point as in the show. **Crossed** means a try made at least one of a reaction's moves.
+- **Beat by beat**: each reaction split into its moves. A number under a beat is how many tries made that move, in
+  the same tone, at about the same point as in the show, with both judging passes agreeing. **Crossed** means a try made at least one of a reaction's moves.
 - **Dots**: one per try, under the reaction it looked most like (the judge's *closest*). A boxed cell is the
   reaction that row was aiming for.
 - **Believable**: could a real person in that situation have reacted this way? Claude scores it 1 to 5, and 3 or

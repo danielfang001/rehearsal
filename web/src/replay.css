@@ -173,3 +173,9 @@ td.sname { white-space: normal !important; min-width: 220px; max-width: 320px; }
 .bt.hit { background: #e0a96d; border-color: #e0a96d; color: #1d1b16; font-weight: 600; }
 .beat { margin: 8px 0 10px; }
 .beat ul { margin: 4px 0 0 18px; }
+table.pairs { width: 100%; border-collapse: collapse; margin: 6px 0; font-size: 13px; }
+table.pairs th { text-align: left; color: #9a917c; font-weight: 500; padding: 3px 8px; border-bottom: 1px solid #3a3428; }
+table.pairs td { padding: 4px 8px; vertical-align: top; border-bottom: 1px solid #2c2820; }
+table.pairs td.show { width: 26%; color: #efe6cf; border-right: 2px solid #e0a96d; }
+.mt { margin: 0 0 6px 18px; font-size: 12px; padding: 2px 8px; border-left: 2px solid #e0a96d; }
+.mt.miss { border-left-color: #4a4334; opacity: .75; }
