@@ -19,6 +19,13 @@ export interface Looks {
   hair_hex: string;
 }
 
+// the choices for each part, for face editors (match backend/src/rehearsal/looks.py)
+export const HAIRS = ["short", "buzz", "side part", "curly", "long", "ponytail", "bun", "bob", "afro", "bald"];
+export const HAIR_COLORS = ["black", "dark brown", "brown", "auburn", "red", "blonde", "light blonde", "grey", "white"];
+export const SKINS = ["pale", "light", "medium", "olive", "tan", "brown", "dark"];
+export const BEARDS = ["", "stubble", "full", "moustache", "goatee"];
+export const AGES = ["", "young", "adult", "older"];
+
 const OUT = "#2a2420"; // outline, like RimWorld's dark line around everything
 
 function shade(hex: string, f: number) {

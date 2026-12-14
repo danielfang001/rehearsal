@@ -445,7 +445,49 @@ def characters_list():
                     used.setdefault(c["profile"], []).append(path.stem)
         except ValueError:
             pass
-    return [{**p.model_dump(), "scenarios": used.get(p.id, [])} for p in library.all_profiles()]
+    return [{**_with_face(p), "scenarios": used.get(p.id, [])} for p in library.all_profiles()]
+
+
+@app.get("/api/characters/fields")
+def character_fields():
+    """The character fields and how to show each, for the Characters tab's form."""
+    return library.fields()
+
+
+class NewCharacter(BaseModel):
+    name: str
+
+
+@app.post("/api/characters")
+def character_new(body: NewCharacter):
+    """A new, empty character with a free id made from the name."""
+    p = library.Profile(id=library.free_id(body.name), name=body.name.strip() or "New character")
+    return _with_face(library.save(p))
+
+
+class AskCharacter(BaseModel):
+    text: str
+
+
+@app.post("/api/characters/{cid}/ask")
+def character_ask(cid: str, body: AskCharacter):
+    """Change a character by asking Claude ("make Grandma hard of hearing")."""
+    p = library.get(cid)
+    if p is None:
+        raise HTTPException(404, f"no character {cid}")
+    try:
+        new, reply = library.ask(backend, p, body.text)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except Exception as e:  # the model call failed
+        raise HTTPException(502, f"Claude couldn't do that: {e}")
+    return {"character": _with_face(library.save(new)), "reply": reply}
+
+
+def _with_face(p: library.Profile) -> dict:
+    """The character, plus `face`: their looks with every part filled in, for drawing."""
+    from rehearsal.looks import Looks, fill
+    return {**p.model_dump(), "face": fill(Looks.model_validate(p.looks) if p.looks else None, p.id).model_dump()}
 
 
 @app.get("/api/characters/{cid}")
@@ -453,15 +495,16 @@ def character_get(cid: str):
     p = library.get(cid)
     if p is None:
         raise HTTPException(404, f"no character {cid}")
-    return p.model_dump()
+    return _with_face(p)
 
 
 @app.put("/api/characters/{cid}")
 def character_put(cid: str, body: dict):
     """Create or replace a character file."""
     try:
+        body = {k: v for k, v in body.items() if k not in ("face", "scenarios")}
         p = library.Profile.model_validate({**body, "id": cid})
-        return library.save(p).model_dump()
+        return _with_face(library.save(p))
     except ValueError as e:
         raise HTTPException(400, str(e))
 

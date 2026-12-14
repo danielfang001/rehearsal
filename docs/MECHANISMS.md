@@ -307,8 +307,13 @@ you watch the map.
 - The builder sees the library in `look`, links people with `set_person profile=<id>`, and saves lasting facts
   with `save_to_library`. Changing a linked person's name or looks changes the file too. Save and play adds
   everyone not yet in the library.
-- API: `GET /api/characters` (each with the scenarios that use it), `GET`, `PUT` and `DELETE
-  /api/characters/{id}`.
+- The Characters tab on the start screen lists every character and opens one as a form. The form is built from
+  the field list (`GET /api/characters/fields`): each field in `library.Profile` says how to show it ("short",
+  "long", "lines", "rows", "face", "color", "readonly", "hidden"), so a new field shows up with no page code.
+  Every change saves at once; saves go one at a time, in order. "Ask" sends a request to Claude
+  (`POST /api/characters/{id}/ask`), which returns the changed fields and a short reply. Delete needs two clicks.
+- API: `GET /api/characters` (each with the scenarios that use it), `POST /api/characters` (new, from a name),
+  `GET`, `PUT` and `DELETE /api/characters/{id}`.
 
 ## 14. Faces
 

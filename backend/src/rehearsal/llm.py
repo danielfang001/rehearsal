@@ -31,8 +31,11 @@ def strict_schema(model: type[BaseModel]) -> dict:
             if node.get("type") == "object":
                 node["additionalProperties"] = False
                 node["required"] = list(node.get("properties", {}))
-            if isinstance(node.get("title"), str):
-                node.pop("title")
+            # names and display hints (library.py's ui/label/hint) aren't allowed in strict mode. Only drop them
+            # when they're strings: a field that is itself called "label" has a schema (a dict) as its value.
+            for k in ("title", "ui", "label", "hint"):
+                if isinstance(node.get(k), str):
+                    node.pop(k)
             node.pop("default", None)
             for v in node.values():
                 fix(v)

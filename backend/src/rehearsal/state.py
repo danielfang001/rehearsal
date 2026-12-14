@@ -64,7 +64,7 @@ class Character(BaseModel):
     about: str = ""  # who they are
     voice: str = ""  # how they talk
     relationships: list[str] = []  # "you: her son; close, but she worries he works too much"
-    past: list[str] = []  # what they remember from past rehearsals: "2026-12-13: You told me you're moving out."
+    past: list[str] = []  # what they remember from the past: "2026-12-13: You told me you're moving out."
 
     @model_validator(mode="after")
     def _fill_looks(self):

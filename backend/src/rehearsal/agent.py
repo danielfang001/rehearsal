@@ -83,7 +83,7 @@ a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as
 THE CHARACTER LIBRARY
 People the user has used before are saved in a character library (LIBRARY in look). A library character holds
 who someone is: name, looks, personality (`about`), how they talk (`voice`), lasting traits, relationships and
-memories from past rehearsals. A scenario holds only their part in this scene: role, private, start, mood,
+memories from the past. A scenario holds only their part in this scene: role, private, start, mood,
 opinions, activity.
 - Before making a person, check LIBRARY. If the user means someone already there (the same real person, like
   "my mom"), use set_person with `profile` set to their id. Don't make a second copy. If you're not sure it's

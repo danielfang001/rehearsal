@@ -1,7 +1,7 @@
 """The character library: one file per character, reused across scenarios.
 
 A character file holds who someone is: name, looks, personality, how they talk, their relationships and what
-they remember from past rehearsals. A scenario holds their part in one scene: role, what they want or hide
+they remember from the past. A scenario holds their part in one scene: role, what they want or hide
 there, where they start, starting mood and opinions.
 
 A scenario links a person to a character file with "profile": "<id>". When the scenario loads, the file fills
@@ -20,35 +20,44 @@ import re
 from datetime import date
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 DIR = Path(os.environ.get("REHEARSAL_CHARACTERS") or Path(__file__).resolve().parents[2] / "characters")
 
 
+# Each field says how the Characters tab shows it (json_schema_extra "ui"), and the tab builds its form from
+# this list (GET /api/characters/fields). A new field here shows up in the editor with no page code:
+#   "short" one line · "long" a text box · "lines" a list, one per line · "rows" a list of small records
+#   "face" the face editor · "color" a colour picker · "character" pick you or another character
+#   "hidden" not shown · "readonly" shown, not editable
+def _ui(kind: str, label: str, hint: str = "") -> dict:
+    return {"json_schema_extra": {"ui": kind, "label": label, "hint": hint}}
+
+
 class Relationship(BaseModel):
-    who: str  # another character's id, or "you" (the player)
-    text: str  # "her son; close, but she worries he works too much"
+    who: str = Field("", **_ui("character", "Who", "you, or another character"))
+    text: str = Field("", **_ui("long", "How they get on", "her son; close, but she worries he works too much"))
 
 
 class PastMemory(BaseModel):
-    date: str  # "2026-12-13"
-    text: str  # in their own words: "You told me you're moving out. I took it badly at first."
+    date: str = Field("", **_ui("short", "Date", "2026-12-13"))
+    text: str = Field("", **_ui("long", "What they remember", "in their own words"))
 
 
 class Profile(BaseModel):
     # unknown fields are kept, so a file written by a newer version (with more fields) survives an older one
     model_config = ConfigDict(extra="allow")
 
-    id: str
-    name: str
-    color: str = ""  # hex, for drawing; empty = the scenario picks one
-    looks: dict | None = None  # same parts as looks.Looks; anything left out is made up from the id
-    about: str = ""  # who they are: personality, background, what matters to them
-    voice: str = ""  # how they talk: "short sentences, dry jokes, calls everyone 'kid'"
-    traits: list[str] = []
-    relationships: list[Relationship] = []
-    memories: list[PastMemory] = []  # what they remember from past rehearsals, oldest first
-    updated: str = ""  # date of the last change
+    id: str = Field(**_ui("hidden", "Id"))
+    name: str = Field(**_ui("short", "Name"))
+    looks: dict | None = Field(None, **_ui("face", "Looks", "anything left out is made up"))
+    color: str = Field("", **_ui("color", "Colour", "their colour on the map and timeline"))
+    about: str = Field("", **_ui("long", "Who they are", "personality, background, what matters to them"))
+    voice: str = Field("", **_ui("long", "How they talk", "short sentences, dry jokes, calls everyone 'kid'"))
+    traits: list[str] = Field([], **_ui("lines", "Traits", "lasting ones; one per line"))
+    relationships: list[Relationship] = Field([], **_ui("rows", "Relationships"))
+    memories: list[PastMemory] = Field([], **_ui("rows", "Memories", "what they remember from the past, oldest first"))
+    updated: str = Field("", **_ui("readonly", "Last changed"))
 
 
 def _path(cid: str) -> Path:
@@ -136,3 +145,54 @@ def apply(d: dict) -> dict:
         c["past"] = [f"{m.date}: {m.text}" for m in p.memories]
         out.append(c)
     return {**d, "characters": out}
+
+
+def fields() -> list[dict]:
+    """The character fields in order, with how to show each: what the Characters tab builds its form from."""
+    schema = Profile.model_json_schema()
+    defs = schema.get("$defs", {})
+
+    def one(name: str, f: dict) -> dict:
+        out = {"name": name, "ui": f.get("ui", "short"), "label": f.get("label", name), "hint": f.get("hint", "")}
+        ref = (f.get("items") or {}).get("$ref")
+        if ref:  # a list of records: its own fields
+            sub = defs[ref.split("/")[-1]]["properties"]
+            out["fields"] = [one(k, v) for k, v in sub.items()]
+        return out
+
+    return [one(k, v) for k, v in schema["properties"].items()]
+
+
+class Edit(BaseModel):
+    """What Claude sends back when asked to change a character: the whole new text fields, plus a reply."""
+    name: str
+    about: str
+    voice: str
+    traits: list[str]
+    relationships: list[Relationship]
+    memories: list[PastMemory]
+    reply: str  # one or two plain sentences to the user: what changed, or a question if the request is unclear
+
+
+ASK_SYSTEM = """You edit one character in a rehearsal simulator. The character is a real person from the user's
+life, and other people in their scenarios will be played from this description.
+You get the character as JSON and the user's request. Return the character's fields with the change made, and
+keep everything the request doesn't touch exactly as it was.
+- `about`: who they are (personality, background, what matters to them). `voice`: how they talk. `traits`:
+  short lasting traits. `relationships`: who they are to others ("you" is the user). `memories`: things they
+  remember from the past, in their own words, oldest first.
+- Write plainly, with concrete details from the user. Don't invent facts the user didn't give; if you need one,
+  ask in `reply` and leave the fields as they were.
+- Never guess pronouns or gender from a name.
+- `reply`: one or two short sentences saying what you changed, or your question."""
+
+
+def ask(backend: str, p: Profile, text: str) -> tuple[Profile, str]:
+    """Change a character the way the user asks, with Claude. Returns the new character and Claude's reply."""
+    from rehearsal import llm
+    if backend == "mock":
+        raise ValueError("offline mode can't edit characters by chat; edit the fields instead")
+    cur = p.model_dump(include={"name", "about", "voice", "traits", "relationships", "memories"})
+    e = llm.ask_json(backend, ASK_SYSTEM, f"CHARACTER:\n{json.dumps(cur, indent=1)}\n\nREQUEST: {text}", Edit, effort="low")
+    new = Profile.model_validate({**p.model_dump(), **e.model_dump(exclude={"reply"})})
+    return new, e.reply

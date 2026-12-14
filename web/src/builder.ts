@@ -4,7 +4,7 @@
 
 import { api, type BuildState, type Furniture, type Payload } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
-import { faceSVG } from "./face";
+import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
 
 // what you can add from the palette, with its size on the map (matches DEFAULT_SIZE in layout.py)
 const PALETTE: [string, string, number, number][] = [
@@ -19,10 +19,6 @@ const SWATCH: Record<string, string> = {
   bench: "#7a5232", tree: "#3d7a3a",
 };
 // face parts (match backend/src/rehearsal/looks.py)
-const HAIRS = ["short", "buzz", "side part", "curly", "long", "ponytail", "bun", "bob", "afro", "bald"];
-const HAIR_COLORS = ["black", "dark brown", "brown", "auburn", "red", "blonde", "light blonde", "grey", "white"];
-const SKINS = ["pale", "light", "medium", "olive", "tan", "brown", "dark"];
-const BEARDS = ["", "stubble", "full", "moustache", "goatee"];
 const FLOOR_NAMES = ["wood", "carpet", "tile", "concrete", "stone", "linoleum", "dark wood", "marble", "rug", "grass"];
 // creative mode: what a left-drag on the map does
 const BRUSHES: [NonNullable<Brush>["kind"] | "", string, string][] = [

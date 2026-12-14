@@ -699,3 +699,30 @@ def test_the_builder_saves_people_to_the_library_and_reuses_them(client, tmp_pat
     assert client.put(f"/api/characters/{linked}", json={**lib[-1], "about": "new"}).json()["about"] == "new"
     assert client.delete(f"/api/characters/{linked}").json()["ok"]
     assert client.get(f"/api/characters/{linked}").status_code == 404
+
+
+def test_the_characters_tab_api(client):
+    """The form's field list follows the character model, new ids are free, and the face comes filled in."""
+    fields = client.get("/api/characters/fields").json()
+    by = {f["name"]: f for f in fields}
+    assert by["about"]["ui"] == "long" and by["looks"]["ui"] == "face" and by["id"]["ui"] == "hidden"
+    assert [s["name"] for s in by["relationships"]["fields"]] == ["who", "text"]
+    a = client.post("/api/characters", json={"name": "Grandma"}).json()
+    b = client.post("/api/characters", json={"name": "Grandma"}).json()
+    assert (a["id"], b["id"]) == ("grandma", "grandma_2") and a["face"]["skin_hex"]
+    # unknown fields survive a save, and the face sent back isn't stored
+    r = client.put("/api/characters/grandma", json={**a, "hobbies": "bridge"}).json()
+    assert r["hobbies"] == "bridge"
+    from rehearsal import library
+    assert "face" not in json.loads((library.DIR / "grandma.json").read_text())
+    # offline mode can't edit by chat, and says so
+    assert client.post("/api/characters/grandma/ask", json={"text": "make her deaf"}).status_code == 400
+
+
+def test_schemas_sent_to_claude_drop_display_hints_but_keep_fields_named_label():
+    from rehearsal import library
+    from rehearsal.llm import strict_schema
+    text = json.dumps(strict_schema(library.Edit))
+    assert '"ui"' not in text and '"hint"' not in text
+    from rehearsal.builder import StartThought
+    assert "label" in strict_schema(StartThought)["properties"]

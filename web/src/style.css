@@ -372,3 +372,49 @@ body:not(.building) #bPeople { display: none; }
 #pauseMenu .set { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; padding: 3px 0; cursor: pointer; }
 #pauseMenu .set input[type="range"] { width: 130px; }
 #bPeople .pop .lib { color: var(--muted); font-size: 11.5px; }
+
+/* start screen tabs */
+.st-tabs { display: flex; gap: 4px; margin-left: auto; margin-right: 28px; align-self: flex-end; }
+.st-tabs button { background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted);
+  font-size: 14px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; padding: 6px 12px; }
+.st-tabs button:hover { color: var(--text); background: transparent; }
+.st-tabs button.on { color: #efe6cf; border-bottom-color: var(--gold); }
+#start.chars .st-keys { visibility: hidden; }
+#start.chars .st-main { grid-template-columns: 1fr 520px; }
+
+/* the Characters tab */
+.grid.chars .lvl .portrait { aspect-ratio: 16 / 10; display: flex; justify-content: center; align-items: flex-end; background: #2e2b26; border-bottom: 1px solid #000; overflow: hidden; }
+.grid.chars .lvl .portrait svg { height: 92%; width: auto; }
+.grid.chars .meta.about { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+#startList .empty { color: var(--muted); font-size: 13px; margin-top: 16px; }
+#startDetail .cform { display: flex; flex-direction: column; gap: 12px; }
+#startDetail .chead { display: flex; gap: 14px; align-items: center; }
+#startDetail .chead h2 { margin: 0; }
+#startDetail .cface { width: 72px; height: 72px; flex: none; background: #2e2b26; border-radius: 4px; overflow: hidden; display: block; }
+#startDetail .cface svg { width: 100%; height: 100%; }
+#startDetail .cf { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+#startDetail .cf > span { color: #cfc4a8; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+#startDetail .cf small { color: var(--muted); font-size: 11.5px; }
+#startDetail .cf.inline { flex-direction: row; align-items: center; gap: 10px; }
+#startDetail .cf.ro div { color: var(--muted); }
+#startDetail .cf input:not([type]), #startDetail .cf textarea, #startDetail .cf select, #startDetail .cask textarea {
+  background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 6px 8px; font: inherit; font-size: 13px; resize: vertical; }
+#startDetail .cf input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid #5a564c; background: none; }
+#startDetail .faceedit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 10px; }
+#startDetail .faceedit label { display: flex; flex-direction: column; gap: 2px; font-size: 11.5px; color: var(--muted); }
+#startDetail .faceedit label.check { flex-direction: row; align-items: center; gap: 5px; color: var(--text); }
+#startDetail .faceedit input:not([type="checkbox"]), #startDetail .faceedit select { background: #1f1e1b; color: var(--text); border: 1px solid #5a564c; border-radius: 2px; padding: 4px 5px; font-size: 12.5px; }
+#startDetail .rows .row { display: flex; gap: 6px; align-items: flex-start; }
+#startDetail .rows .row input { width: 110px; flex: none; }
+#startDetail .rows .row textarea { flex: 1; }
+#startDetail .rows .add { align-self: flex-start; }
+#startDetail .cask { flex-direction: column; align-items: stretch; gap: 8px; }
+#startDetail .askrow { display: flex; gap: 8px; align-items: center; }
+#startDetail .askrow textarea { flex: 1; }
+#startDetail .reply { font-size: 13px; background: #2c2a25; border-left: 3px solid var(--gold); padding: 6px 10px; }
+#startDetail .saved { color: var(--muted); font-size: 12px; }
+#startDetail button.danger { border-color: #e5484d; color: #ffb4b4; }
+#startDetail .askrow .grow { flex: 1; }
+#startList .grid.chars { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+#startDetail .rows .row select { width: 130px; flex: none; background: #1f1e1b; color: var(--text); border: 1px solid #5a564c;
+  border-radius: 2px; padding: 6px 6px; font: inherit; font-size: 13px; }

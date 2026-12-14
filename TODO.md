@@ -40,10 +40,6 @@ The order of items says nothing about priority.
 
 ## From Claude
 
-- Characters tab on the main page, next to Scenarios: a card per character, a form for the simple fields, a list
-  of memories to edit or delete, and a chat box using the same agent as the builder. Build the form from the
-  character's field list, so a new field shows up without editor work.
-
 - Long-term memories: when a rehearsal ends, Claude writes a few lines from each person's point of view
   ("Dec 13: you told me you're moving out. I took it badly at first."). I keep, edit or drop each one; the kept
   ones go into the character file and the next scenario reads them.

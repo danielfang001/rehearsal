@@ -1,4 +1,5 @@
 import * as music from "./music";
+import { CharactersTab } from "./characters";
 import Phaser from "phaser";
 import "./style.css";
 import { Builder } from "./builder";
@@ -523,7 +524,20 @@ const hhmm = (t: string) => {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
 
+// the start screen has two tabs: scenarios to play, and the character library
+let startTab: "scenarios" | "characters" = "scenarios";
+const charactersTab = new CharactersTab($("startList"), $("startDetail"));
+function showTab(t: typeof startTab) {
+  startTab = t;
+  for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.classList.toggle("on", b.dataset.tab === t);
+  $("start").classList.toggle("chars", t === "characters");
+  if (t === "characters") charactersTab.open().catch((e) => ($("startDetail").textContent = `Can't load the characters: ${e}`));
+  else renderStart();
+}
+for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.onclick = () => showTab(b.dataset.tab as typeof startTab);
+
 function renderStart() {
+  if (startTab === "characters") return;
   const w = state.world;
   const card = (s: ScenarioInfo) => `<div class="lvl ${picked === s.id ? "sel" : ""}" data-id="${s.id}">
       <canvas class="thumb" data-map="${s.id}"></canvas>
@@ -607,7 +621,7 @@ function startPicked() {
 
 // arrow keys move to the nearest card in that direction; Enter starts it
 window.addEventListener("keydown", (e) => {
-  if ($("start").hidden) return;
+  if ($("start").hidden || startTab === "characters") return;
   if (e.key === "Enter") { e.preventDefault(); return startPicked(); }
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!dir) return;

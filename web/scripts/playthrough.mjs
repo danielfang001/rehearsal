@@ -104,6 +104,41 @@ try {
   }
   await wait(800);
   await shot("builder-edit");
+
+  // 7. the Characters tab: make a character, fill in the form, change the face, add a relationship
+  await page.click("#bClose");
+  check(await until(() => !document.getElementById("start").hidden, 5000), "Close goes back to the start screen");
+  await page.click('.st-tabs button[data-tab="characters"]');
+  check(await until(() => !!document.querySelector('#startList .lvl[data-id="new"]'), 5000), "the Characters tab shows");
+  await page.evaluate(() => fetch("/api/characters", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Mom" }) })); // someone else to pick in Grandma's relationships
+  await page.click('.st-tabs button[data-tab="characters"]');
+  await wait(500); // the tab loads its list, then draws it
+  await page.click('#startList .lvl[data-id="new"]');
+  await page.type("#cNewName", "Grandma");
+  await page.click("#cCreate");
+  check(await until(() => !!document.querySelector('#startDetail textarea[data-f="about"]'), 5000), "a new character opens as a form");
+  await page.type('#startDetail textarea[data-f="about"]', "Retired teacher. Hard of hearing, hates being fussed over.");
+  await page.click("#startDetail .chead"); // leaving the field saves it
+  await page.select('#startDetail select[data-look="hair"]', "bun");
+  await wait(500);
+  await page.click('#startDetail [data-add="relationships"]');
+  await page.select('#startDetail [data-rows="relationships"] .row select[data-k="who"]', "you");
+  await page.type('#startDetail [data-rows="relationships"] .row textarea[data-k="text"]', "her grandchild; calls every Sunday");
+  await page.click("#startDetail .chead");
+  await wait(600);
+  const saved = await page.evaluate(() => fetch("/api/characters/grandma").then((r) => r.json()));
+  check(saved.about?.startsWith("Retired teacher") && saved.looks?.hair === "bun" && saved.relationships?.[0]?.who === "you",
+    "the form saves to the character file (about, face, relationship)");
+  check((await text('#startList .lvl[data-id="grandma"] .about')).startsWith("Retired teacher"), "the card shows the new description");
+  await shot("characters");
+  const who = await page.$$eval('#startDetail [data-rows="relationships"] select[data-k="who"] option', (o) => o.map((x) => x.textContent));
+  check(who.includes("You") && who.includes("Mom"), `Who lists you and the other characters (${who.join(", ")})`);
+  await page.$eval('#startDetail [data-rows="relationships"]', (e) => e.scrollIntoView({ block: "center" }));
+  await shot("characters-relationships");
+  await page.click("#cDelete");
+  await page.click("#cDelete");
+  check(await until(() => !document.querySelector('#startList .lvl[data-id="grandma"]'), 5000), "Delete (clicked twice) removes the character");
 } catch (e) {
   check(false, `the playthrough crashed: ${e.message}`);
   await shot("crash").catch(() => {});
