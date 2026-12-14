@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Rehearsal</title>
+  </head>
+  <body>
+    <div id="game"></div>
+
+    <!-- top left: what this rehearsal is about -->
+    <div id="scene" class="panel">
+      <h1 id="title">Rehearsal</h1>
+      <p id="goal"></p>
+      <div class="row-tools">
+        <span id="mode" class="badge"></span>
+        <label><input type="checkbox" id="spoilers" /> Private</label>
+        <label title="Scenes you're in are written line by line as they happen. Off: folded into summaries you can expand later."><input type="checkbox" id="detail" checked /> Live lines</label>
+        <button id="restart" class="small">Restart</button>
+        <button id="menuBtn" class="small" title="Choose another rehearsal">Menu</button>
+      </div>
+    </div>
+
+    <!-- top center: everyone in the scene, like RimWorld's colonist bar -->
+    <div id="people"></div>
+
+    <!-- right column: clock and timeline, the open clip, storyteller events -->
+    <div id="right">
+      <div id="time" class="panel">
+        <div class="time-head"><b id="clock">2:00 PM</b><span id="turn" class="hint">turn 0</span></div>
+        <div id="timeline"></div>
+      </div>
+      <div id="clipcard" class="panel" hidden></div>
+      <div id="letters"></div>
+    </div>
+
+    <!-- bottom left: the selected person -->
+    <div id="inspector" class="panel"></div>
+
+    <!-- bottom center: conversation -->
+    <div id="convo" class="panel">
+      <div id="log"></div>
+      <div id="pause" hidden></div>
+      <div id="preview" hidden></div>
+      <div class="suggest-row">
+        <button id="editPlan" class="small" hidden title="Remove or change the steps left">Edit</button>
+        <button id="suggest" hidden title="Following counts as your next action. Press Enter with an empty box, or ignore it."></button>
+      </div>
+      <div class="input-row">
+        <button id="modeBtn" class="mode say" title="Switch between saying and doing (Tab)">Say</button>
+        <input id="input" placeholder="Say something… (Enter)" autocomplete="off" />
+        <button id="interrupt" hidden title="Stop the scene here and take over">Interrupt</button>
+        <button id="say">Send</button>
+        <button id="silent" title="Say nothing and see what happens">Stay silent</button>
+        <button id="expand" class="small" title="Show the whole conversation">Log</button>
+      </div>
+      <div class="status-row"><span id="status"></span><span id="notice"></span></div>
+    </div>
+
+    <div id="menu" hidden></div>
+
+    <!-- start screen: pick a rehearsal -->
+    <div id="start" hidden>
+      <div class="start-box">
+        <div class="start-head"><h1>Rehearsal</h1><p class="muted">Practice a hard moment before it happens. Rewind, try again, see how it lands.</p></div>
+        <div class="start-body">
+          <div id="startList"></div>
+          <div id="startDetail"></div>
+        </div>
+      </div>
+    </div>
+    <div id="help">Right-click floor to walk · right-click people and things for actions · click a person to inspect · Tab switches Say/Do · drag or WASD to look · scroll to zoom</div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

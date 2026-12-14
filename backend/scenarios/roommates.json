@@ -1,0 +1,625 @@
+{
+ "scenario_id": "roommates",
+ "title": "Telling your roommates you're moving out",
+ "premise": "Tuesday evening in a three-bedroom apartment. The player is moving in with their partner at the end of next month. The lease renews in three weeks; if the player leaves, Sam and Jordan have to find a third roommate or pay more. Sam is cooking dinner. Jordan is in their room with the door closed.",
+ "setting": "Tuesday evening in a three-bedroom apartment shared by three roommates. Sam is cooking dinner. Jordan is in their room with the door closed.",
+ "player_goal": "Tell Sam and Jordan you're moving out. Be fair about the lease and the timing. Keep the friendship.",
+ "start_time": "19:30",
+ "seed": 1,
+ "room": {
+  "width": 32,
+  "height": 24,
+  "building": {
+   "x": 3,
+   "y": 4,
+   "w": 24,
+   "h": 16
+  },
+  "areas": [
+   {
+    "name": "living room",
+    "x": 4,
+    "y": 5,
+    "w": 12,
+    "h": 8,
+    "desc": "sofa, TV and a coffee table; open to the kitchen",
+    "floor": "#c9a27a",
+    "door": ""
+   },
+   {
+    "name": "kitchen",
+    "x": 16,
+    "y": 5,
+    "w": 10,
+    "h": 8,
+    "desc": "small kitchen with a dining table; open to the living room",
+    "floor": "#dfe3e6",
+    "door": ""
+   },
+   {
+    "name": "your room",
+    "x": 4,
+    "y": 14,
+    "w": 7,
+    "h": 5,
+    "desc": "your bedroom; door to the living room",
+    "floor": "#b8c4d6",
+    "door": "door_you"
+   },
+   {
+    "name": "Sam's room",
+    "x": 12,
+    "y": 14,
+    "w": 6,
+    "h": 5,
+    "desc": "Sam's bedroom; door to the living room",
+    "floor": "#c7b8d6",
+    "door": "door_sam"
+   },
+   {
+    "name": "Jordan's room",
+    "x": 19,
+    "y": 14,
+    "w": 7,
+    "h": 5,
+    "desc": "Jordan's bedroom; door to the kitchen",
+    "floor": "#b9d6c0",
+    "door": "door_jordan"
+   },
+   {
+    "name": "patio",
+    "x": 4,
+    "y": 1,
+    "w": 11,
+    "h": 3,
+    "desc": "small back patio, two chairs and a plant; neighbours can't hear from here",
+    "floor": "#b5b0a4",
+    "door": ""
+   },
+   {
+    "name": "stairwell",
+    "x": 27,
+    "y": 5,
+    "w": 4,
+    "h": 8,
+    "desc": "shared building stairwell; neighbours walk past",
+    "floor": "#9a9a9a",
+    "door": ""
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 32,
+    "h": 24,
+    "desc": "grass around the building",
+    "floor": "",
+    "door": ""
+   }
+  ],
+  "furniture": [
+   {
+    "id": "wall1",
+    "kind": "wall",
+    "x": 4,
+    "y": 13,
+    "w": 4,
+    "h": 1
+   },
+   {
+    "id": "wall2",
+    "kind": "wall",
+    "x": 9,
+    "y": 13,
+    "w": 5,
+    "h": 1
+   },
+   {
+    "id": "wall3",
+    "kind": "wall",
+    "x": 15,
+    "y": 13,
+    "w": 6,
+    "h": 1
+   },
+   {
+    "id": "wall4",
+    "kind": "wall",
+    "x": 22,
+    "y": 13,
+    "w": 4,
+    "h": 1
+   },
+   {
+    "id": "wall5",
+    "kind": "wall",
+    "x": 11,
+    "y": 14,
+    "w": 1,
+    "h": 5
+   },
+   {
+    "id": "wall6",
+    "kind": "wall",
+    "x": 18,
+    "y": 14,
+    "w": 1,
+    "h": 5
+   },
+   {
+    "id": "door_you",
+    "kind": "door",
+    "x": 8,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "label": "your bedroom door",
+    "state": "open"
+   },
+   {
+    "id": "door_sam",
+    "kind": "door",
+    "x": 14,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "label": "Sam's door",
+    "state": "open"
+   },
+   {
+    "id": "door_jordan",
+    "kind": "door",
+    "x": 21,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "label": "Jordan's door",
+    "state": "closed"
+   },
+   {
+    "id": "door_patio",
+    "kind": "door",
+    "x": 8,
+    "y": 4,
+    "w": 1,
+    "h": 1,
+    "label": "the patio door",
+    "state": "open"
+   },
+   {
+    "id": "door_front",
+    "kind": "door",
+    "x": 26,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "label": "the front door",
+    "state": "closed"
+   },
+   {
+    "id": "tv12",
+    "kind": "tv",
+    "x": 5,
+    "y": 5,
+    "w": 3,
+    "h": 1,
+    "label": "the TV"
+   },
+   {
+    "id": "sofa13",
+    "kind": "sofa",
+    "x": 6,
+    "y": 8,
+    "w": 4,
+    "h": 1,
+    "label": "the sofa"
+   },
+   {
+    "id": "desk14",
+    "kind": "desk",
+    "x": 7,
+    "y": 10,
+    "w": 2,
+    "h": 1,
+    "label": "the coffee table"
+   },
+   {
+    "id": "plant15",
+    "kind": "plant",
+    "x": 4,
+    "y": 5,
+    "w": 1,
+    "h": 1,
+    "label": "a plant"
+   },
+   {
+    "id": "counter16",
+    "kind": "counter",
+    "x": 17,
+    "y": 5,
+    "w": 6,
+    "h": 1,
+    "label": "the kitchen counter"
+   },
+   {
+    "id": "counter17",
+    "kind": "counter",
+    "x": 24,
+    "y": 5,
+    "w": 1,
+    "h": 2,
+    "label": "Fridge"
+   },
+   {
+    "id": "desk18",
+    "kind": "desk",
+    "x": 19,
+    "y": 9,
+    "w": 3,
+    "h": 1,
+    "label": "the dining table"
+   },
+   {
+    "id": "chair19",
+    "kind": "chair",
+    "x": 19,
+    "y": 10,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair20",
+    "kind": "chair",
+    "x": 19,
+    "y": 8,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair21",
+    "kind": "chair",
+    "x": 21,
+    "y": 10,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair22",
+    "kind": "chair",
+    "x": 21,
+    "y": 8,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "bed23",
+    "kind": "bed",
+    "x": 4,
+    "y": 16,
+    "w": 2,
+    "h": 2,
+    "label": "your bed"
+   },
+   {
+    "id": "desk24",
+    "kind": "desk",
+    "x": 9,
+    "y": 17,
+    "w": 2,
+    "h": 1,
+    "label": "your desk"
+   },
+   {
+    "id": "bed25",
+    "kind": "bed",
+    "x": 16,
+    "y": 16,
+    "w": 2,
+    "h": 2,
+    "label": "Sam's bed"
+   },
+   {
+    "id": "shelf26",
+    "kind": "shelf",
+    "x": 12,
+    "y": 18,
+    "w": 2,
+    "h": 1,
+    "label": "Sam's bookshelf"
+   },
+   {
+    "id": "bed27",
+    "kind": "bed",
+    "x": 24,
+    "y": 16,
+    "w": 2,
+    "h": 2,
+    "label": "Jordan's bed"
+   },
+   {
+    "id": "desk28",
+    "kind": "desk",
+    "x": 19,
+    "y": 17,
+    "w": 2,
+    "h": 1,
+    "label": "Jordan's gaming desk"
+   },
+   {
+    "id": "chair29",
+    "kind": "chair",
+    "x": 6,
+    "y": 2,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair30",
+    "kind": "chair",
+    "x": 8,
+    "y": 2,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "plant31",
+    "kind": "plant",
+    "x": 12,
+    "y": 1,
+    "w": 1,
+    "h": 1,
+    "label": "a potted tomato plant"
+   },
+   {
+    "id": "tree0",
+    "kind": "tree",
+    "x": 1,
+    "y": 2,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree1",
+    "kind": "tree",
+    "x": 17,
+    "y": 1,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree2",
+    "kind": "tree",
+    "x": 24,
+    "y": 1,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree3",
+    "kind": "tree",
+    "x": 29,
+    "y": 2,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree4",
+    "kind": "tree",
+    "x": 1,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree5",
+    "kind": "tree",
+    "x": 1,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree6",
+    "kind": "tree",
+    "x": 29,
+    "y": 16,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree7",
+    "kind": "tree",
+    "x": 5,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree8",
+    "kind": "tree",
+    "x": 14,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree9",
+    "kind": "tree",
+    "x": 24,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   }
+  ],
+  "spots": {
+   "sofa": [
+    7,
+    9
+   ],
+   "kitchen_counter": [
+    19,
+    6
+   ],
+   "dining_table": [
+    20,
+    11
+   ],
+   "fridge": [
+    23,
+    6
+   ],
+   "your_room": [
+    6,
+    15
+   ],
+   "sams_room": [
+    14,
+    15
+   ],
+   "jordans_room": [
+    21,
+    15
+   ],
+   "patio": [
+    8,
+    2
+   ],
+   "stairwell": [
+    28,
+    8
+   ],
+   "front_door": [
+    25,
+    8
+   ],
+   "exit": [
+    28,
+    10
+   ]
+  }
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "roommate",
+   "color": "#4f8cff",
+   "is_player": true,
+   "pos": [
+    10,
+    11
+   ]
+  },
+  {
+   "id": "sam",
+   "name": "Sam",
+   "role": "roommate and your oldest friend here",
+   "color": "#e0884f",
+   "traits": [
+    "proud",
+    "warm",
+    "anxious about money"
+   ],
+   "private": "The lease renews in three weeks. You lost a third of your hours at work last month and haven't told anyone. You're barely making rent as it is. You'd feel betrayed if the player told Jordan first.",
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 45,
+    "jordan": 20
+   },
+   "thoughts": [
+    {
+     "label": "Dinner is coming together",
+     "mood": 4,
+     "minutes_left": 30
+    },
+    {
+     "label": "Worried about money",
+     "mood": -6,
+     "minutes_left": 600
+    }
+   ],
+   "pos": [
+    20,
+    6
+   ],
+   "activity": "cooking pasta at the counter"
+  },
+  {
+   "id": "jordan",
+   "name": "Jordan",
+   "role": "roommate",
+   "color": "#58b368",
+   "traits": [
+    "easygoing",
+    "avoids conflict",
+    "says yes then forgets"
+   ],
+   "private": "The lease renews in three weeks. You were about to ask the player to take over your room so your girlfriend could move in. Actually you were planning to move out yourself in the spring.",
+   "base_mood": 58,
+   "opinion_base": {
+    "you": 25,
+    "sam": 15
+   },
+   "thoughts": [
+    {
+     "label": "Won a ranked match",
+     "mood": 5,
+     "minutes_left": 40
+    }
+   ],
+   "pos": [
+    21,
+    16
+   ],
+   "activity": "playing a game with headphones on"
+  }
+ ],
+ "events": [
+  {
+   "id": "pot",
+   "earliest_minute": 2,
+   "text": "The pasta pot boils over and hisses on the stove.",
+   "thoughts": {
+    "sam": {
+     "label": "Pot boiled over",
+     "mood": -3,
+     "minutes_left": 10
+    }
+   }
+  },
+  {
+   "id": "jordan_snack",
+   "earliest_minute": 5,
+   "needs": [
+    "jordan"
+   ],
+   "text": "Jordan's door opens. Jordan wanders out toward the fridge, headphones around their neck.",
+   "moves": {
+    "jordan": "fridge"
+   }
+  },
+  {
+   "id": "landlord",
+   "earliest_minute": 9,
+   "everyone": true,
+   "text": "All three phones buzz: a text from the landlord. \"Renewal paperwork due Friday. Same three names?\"",
+   "thoughts": {
+    "sam": {
+     "label": "Lease deadline",
+     "mood": -4,
+     "minutes_left": 60
+    }
+   }
+  }
+ ]
+}

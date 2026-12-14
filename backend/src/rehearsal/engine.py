@@ -1,0 +1,492 @@
+"""The turn loop.
+
+One turn: you act (walk, do something, speak, wait, or follow a suggestion). Then the others play
+out in rounds. Each round, every scene where someone perceived something new gets one model call
+(all scenes in parallel) and returns a clip. The engine keeps running rounds until a pause rule
+hands control back to you:
+- someone in your scene speaks to you or waits on you
+- someone comes into or leaves your view
+- you notice an event (a ping, a notification)
+- a minute of game time has passed
+- or nothing new is happening anywhere
+
+The model only proposes. This file applies clips and limits every number and place, so a model
+can't set someone's mood to -500, teleport someone, or invent a character.
+"""
+
+import logging
+import random
+import re
+from concurrent.futures import ThreadPoolExecutor
+
+from rehearsal import storyteller
+from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
+from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
+from rehearsal.scenes import Director, SceneOut
+from rehearsal.state import (BREAK_MOOD, Beat, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
+                             Moment, Suggestion, Thought, World)
+from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
+
+MAX_DELTA = 20
+MAX_MINUTES = 240
+MEMORY_MINUTES = 240
+SECONDS_PER_TILE = 1.0
+SECONDS_PER_WORD = 0.4
+MAX_ROUNDS = 3
+TURN_CAP = 60  # seconds of other people's time before you get control back
+MAX_BELIEFS = 6
+
+
+def clamp(v, lo, hi):
+    return max(lo, min(hi, v))
+
+
+def log(w: World, kind: str, text: str, speaker: str | None = None, *, about: list[str] | None = None,
+        everyone: bool = False, time: float | None = None, clip: str = "") -> LogLine:
+    line = LogLine(turn=w.turn, time=int(w.clock if time is None else time), kind=kind, speaker=speaker, text=text,
+                   witnesses=witnesses(w, kind, speaker, about, everyone), clip=clip)
+    w.log.append(line)
+    return line
+
+
+def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
+    """Move a character to a named place along a real path. Returns seconds spent walking.
+    keep_path: add to this turn's path (several walks in one turn animate one after another)."""
+    goal = resolve(w, where, c.id)
+    if goal is None or goal == tuple(c.pos):
+        return 0
+    route = path(w.room, tuple(c.pos), goal)
+    if not route:
+        return 0
+    c.path = c.path + route[1:] if keep_path and c.path else route
+    c.pos = goal
+    return int((len(route) - 1) * SECONDS_PER_TILE)
+
+
+# ---------------------------------------------------------------- your action
+
+def set_door(w: World, spec: str) -> bool:
+    door_id, _, state = spec.partition(":")
+    door = next((f for f in w.room.furniture if f.id == door_id and f.kind == "door"), None)
+    if door and state in ("open", "closed"):
+        door.state = state
+        return True
+    return False
+
+
+def step_through(w: World, c: Character) -> None:
+    """Someone closed a door while standing in it: move them one tile on, the way they were going."""
+    x, y = c.pos
+    back = c.path[-2] if len(c.path) >= 2 else None
+    options = [(x + dx, y + dy) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+    if back:
+        ahead = (2 * x - back[0], 2 * y - back[1])
+        options.sort(key=lambda t: t != ahead)
+    for t in options:
+        if t != back and walkable(w.room, t) and not any(tuple(o.pos) == t for o in w.characters if o is not c):
+            c.path = (c.path or [(x, y)]) + [t]
+            c.pos = t
+            return
+
+
+def watchers(w: World) -> set[str]:
+    """People who can see the player right now."""
+    return visible_people(w, w.player()) & {c.id for c in w.npcs()}
+
+
+def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
+    """Do the player's steps one by one, moving the clock. Each step is logged with who saw it from
+    where the player was at that moment. With checkpoints, stop right after a step that brings the
+    player into a new person's view, so they can react. Returns the steps not done yet."""
+    p = w.player()
+    for i, step in enumerate(steps):
+        door = next((f for f in w.room.furniture if f.kind == "door" and f.id == step.door.partition(":")[0]), None)
+        if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
+            if dist((door.x, door.y), tuple(p.pos)) > 1.5:
+                route = path(w.room, tuple(p.pos), (door.x, door.y))
+                if len(route) >= 2:
+                    w.clock += walk(w, p, f"tile:{route[-2][0]},{route[-2][1]}", keep_path=True)
+            if step.through:  # walk onto the door tile; closing it below moves you out the far side
+                w.clock += walk(w, p, f"tile:{door.x},{door.y}", keep_path=True)
+        elif step.move_to:
+            w.clock += walk(w, p, step.move_to, keep_path=True)
+        if door:
+            set_door(w, step.door)
+        log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
+        if door and tuple(p.pos) == (door.x, door.y):
+            step_through(w, p)
+        # the beat keeps the exact tile you ended on, so a break-in can replay it
+        clip.beats.append(Beat(at=w.clock - clip.start, character=p.id, says="", action=step.text,
+                               move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door, causes=[]))
+        clip.moments.append(Moment(at=w.clock - clip.start, text=step.text))
+        w.clock += int(clamp(step.minutes, 0, 30) * 60)
+        clip.duration = w.clock - clip.start
+        new = watchers(w) - known
+        known |= new
+        if checkpoints and new and i < len(steps) - 1:
+            return steps[i + 1 :]
+    return []
+
+
+def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
+    """Do the player's action, moving the clock. Returns plan steps still to do (see run_steps)."""
+    p = w.player()
+    pending = ActionPlan.model_validate(w.pending_plan) if w.pending_plan else None
+    w.pending_plan = None
+    if act.follow_suggestion and w.suggestion:
+        s = w.suggestion
+        w.clock += walk(w, p, s.move_to)
+        for cid in s.companions:
+            c = w.char(cid)
+            if c.status == "present":
+                walk(w, c, f"near:{p.id}")
+                c.plan, c.activity = None, ""
+        log(w, "action", s.label[0].lower() + s.label[1:].rstrip(".") + ".", p.id)
+    w.suggestion = None
+    plan = pending if act.continue_plan and pending else act.plan
+    if act.walk_to and not plan:
+        plan = ActionPlan(summary=f"walk over to the {area_of(w.room, tuple(act.walk_to))}", feasible=True, why_not="",
+                          steps=[PlanStep(text=f"walk over to the {area_of(w.room, tuple(act.walk_to))}",
+                                          move_to=f"tile:{act.walk_to[0]},{act.walk_to[1]}", door="", minutes=0)])
+    left: list[PlanStep] = []
+    if plan and plan.feasible and plan.steps:
+        clip = Clip(id=f"{w.turn}.you", turn=w.turn, round=-1, start=w.clock, duration=0, members=[p.id],
+                    summary=plan.summary, moments=[], effects=[], ends=[])
+        w.clips.append(clip)
+        left = run_steps(w, clip, plan.steps, watchers(w))
+        if left:
+            w.pending_plan = ActionPlan(summary=plan.summary, steps=left, feasible=True, why_not="").model_dump()
+    if act.wait_minutes:
+        log(w, "action", f"wait for {act.wait_minutes:g} minute{'s' if act.wait_minutes != 1 else ''}.", p.id)
+        w.clock += int(clamp(act.wait_minutes, 0, 60) * 60)
+    if act.say:
+        log(w, "speech", act.say, p.id)
+        w.clock += max(3, int(len(act.say.split()) * SECONDS_PER_WORD))
+    if not (act.say or plan or act.wait_minutes or act.walk_to or act.follow_suggestion):
+        log(w, "action", "stays silent.", p.id)
+        w.clock += 15
+    for c in w.npcs():
+        c.hears = hearing(w, tuple(p.pos), tuple(c.pos)) if c.status == "present" else "none"
+    return left
+
+
+# ---------------------------------------------------------------- clips
+
+def make_clip(w: World, members: list[str], out: SceneOut, rnd: int, index: int) -> Clip:
+    """Check what the model returned: only real characters in this scene, numbers in range."""
+    npcs = {m for m in members if not w.char(m).is_player}
+    ids = {c.id for c in w.characters}
+    duration = clamp(out.duration_seconds, 3, 180)
+    effects, seen = [], set()
+    for e in out.effects:
+        if e.character not in npcs or e.id in seen:
+            continue
+        if e.kind == "opinion" and (e.about not in ids or e.about == e.character):
+            continue
+        seen.add(e.id)
+        effects.append(e.model_copy(update={"delta": clamp(e.delta, -MAX_DELTA, MAX_DELTA), "minutes": clamp(e.minutes, 1, MAX_MINUTES)}))
+    return Clip(
+        id=f"{w.turn}.{rnd}.{index}", turn=w.turn, round=rnd, start=w.clock, duration=duration, members=members,
+        summary=out.summary, moments=[m.model_copy(update={"at": clamp(m.at, 0, duration)}) for m in out.moments[:5]],
+        effects=effects, ends=[e for e in out.ends if e.character in npcs],
+        beats=clean_beats(out.beats, npcs, duration, {e.id for e in effects}),
+    )
+
+
+def clean_beats(beats: list[Beat], npcs: set[str], duration: float, effect_ids: set[str]) -> list[Beat]:
+    out, used = [], set()
+    for b in sorted(beats, key=lambda b: b.at):
+        if b.character not in npcs:
+            continue
+        causes = [c for c in b.causes if c in effect_ids and c not in used]
+        used |= set(causes)
+        out.append(b.model_copy(update={"at": clamp(b.at, 0, duration), "causes": causes}))
+    return out
+
+
+STACK_LIMIT = 3  # at most this many thoughts of one kind at once (RimWorld's stack limit)
+STACK_FACTOR = 0.75  # each earlier thought of the same kind makes a new one count this much less
+
+
+def add_thought(c: Character, label: str, mood: int, minutes: float, repeats: str = "") -> None:
+    """Add a mood thought. If it repeats an existing one ("another excuse"), it joins that one's kind:
+    it counts 0.75x for each earlier one of the kind still active, and only the newest 3 stay."""
+    kind = label
+    if repeats:
+        old = next((t for t in c.thoughts if t.label.strip().lower() == repeats.strip().lower()), None)
+        if old:
+            kind = old.kind or old.label
+            old.kind = kind
+    same = [t for t in c.thoughts if (t.kind or t.label) == kind]
+    if same and repeats:
+        scaled = mood * STACK_FACTOR ** len(same)
+        mood = int(round(scaled)) or (1 if mood > 0 else -1)
+    while len(same) >= STACK_LIMIT:
+        c.thoughts.remove(same.pop(0))
+    c.thoughts.append(Thought(label=label, mood=mood, minutes_left=minutes, kind=kind))
+
+
+MOVE_WORDS = re.compile(r"\b(walks?|steps? (?:out|into|back|away|over|inside|outside)|heads?|leaves?|goes|sits? down|sits? on|"
+                        r"moves? (?:to|over|away)|crosses (?:to|the room)|wanders|follows)\b", re.I)
+log_ = logging.getLogger("rehearsal")
+
+
+def _apply_effect(w: World, e: ClipEffect) -> None:
+    c = w.char(e.character)
+    if c.status != "present":
+        return
+    if e.kind == "thought":
+        add_thought(c, e.label, e.delta, e.minutes, e.repeats)
+    else:
+        c.memories.append(Memory(about=e.about, delta=e.delta, reason=e.label, minutes_left=MEMORY_MINUTES))
+
+
+def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
+    """Make a clip happen. With beats, line by line; with only a summary, as one summary line.
+    `upto`: the player broke in at this many seconds; beats after it never happened."""
+    full = upto is None or upto >= clip.duration
+    done: set[str] = set()
+    effects = {e.id: e for e in clip.effects}
+    if clip.beats:
+        for b in clip.beats:
+            if upto is not None and b.at > upto:
+                break
+            c = w.char(b.character)
+            if c.status != "present":
+                continue
+            t = clip.start + b.at
+            if b.move_to:
+                walk(w, c, b.move_to)
+            elif b.action and MOVE_WORDS.search(b.action):
+                log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
+            if b.door:
+                set_door(w, b.door)
+            if b.action:
+                c.action = b.action
+                log(w, "action", b.action, c.id, time=t, clip=clip.id)
+            if b.says:
+                log(w, "speech", b.says, c.id, time=t, clip=clip.id)
+            for eid in b.causes:
+                if eid in effects and eid not in done:
+                    _apply_effect(w, effects[eid])
+                    done.add(eid)
+    elif full:
+        log(w, "clip", clip.summary, about=[m for m in clip.members if not w.char(m).is_player], time=clip.start, clip=clip.id)
+    if not full:
+        return
+    for e in clip.effects:
+        if e.id not in done:
+            _apply_effect(w, e)
+    for end in clip.ends:
+        c = w.char(end.character)
+        if c.status != "present":
+            continue
+        if end.move_to:
+            walk(w, c, end.move_to)
+        c.activity = end.activity
+        c.beliefs = (c.beliefs + end.new_beliefs[:2])[-MAX_BELIEFS:]
+
+
+# ---------------------------------------------------------------- a turn
+
+def take_turn(world: World, director: Director, act: PlayerAction, detail: bool = True,
+              snaps: dict[int, World] | None = None) -> World:
+    """`detail`: write scenes the player is in line by line now (otherwise only as summaries).
+    `snaps`: filled with the world before each round, so the player can break in later."""
+    w = world.model_copy(deep=True)
+    w.turn += 1
+    w.pause_reason = ""
+    rng = random.Random(f"{w.seed}-{w.turn}")
+    for c in w.characters:
+        c.action, c.path, c.hears = "", [], ""
+    start = w.clock
+    left = apply_player(w, act)
+    tick(w, w.clock - start)
+    storyteller.maybe_fire(w, rng)
+    update_last_seen(w)
+    # an action with steps left stopped at a checkpoint: let the people who just noticed react;
+    # carry on unless someone speaks to you or you notice something
+    for _ in range(4):
+        if not left:
+            break
+        why = run_rounds(w, director, detail, rng, snaps, moving=True)
+        if why in ("respond", "event"):
+            return finish(w)
+        w.pending_plan = None
+        mine = next(c for c in w.clips if c.id == f"{w.turn}.you")
+        t0 = w.clock
+        left = run_steps(w, mine, left, watchers(w))
+        tick(w, w.clock - t0)
+        if left:
+            w.pending_plan = ActionPlan(summary=mine.summary, steps=left, feasible=True, why_not="").model_dump()
+    run_rounds(w, director, detail, rng, snaps)
+    return finish(w)
+
+
+def finish(w: World) -> World:
+    check_breaks(w)
+    if w.pending_plan:
+        n = len(w.pending_plan["steps"])
+        w.pause_reason = (w.pause_reason + " " if w.pause_reason else "") + f"Your action stopped with {n} step{'s' if n > 1 else ''} left."
+    return w
+
+
+def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, snaps: dict[int, World] | None,
+               moving: bool = False) -> str:
+    """Scene rounds until a pause rule fires. Returns why it stopped: respond / view / event / cap / quiet.
+    moving: the player is in the middle of an action, so people coming into view doesn't stop it."""
+    p = w.player()
+    start = w.clock
+    in_view = visible_people(w, p)
+    for _ in range(MAX_ROUNDS):
+        groups = [g for g in scenes(w) if any(not w.char(m).is_player and has_news(w, w.char(m)) for m in g)]
+        if not groups:
+            w.pause_reason = w.pause_reason or "Nothing else is happening."
+            return "quiet"
+        rnd = 1 + max((c.round for c in w.clips if c.turn == w.turn), default=-1)
+        if snaps is not None:
+            snaps[rnd] = w.model_copy(deep=True)
+        with ThreadPoolExecutor(max_workers=len(groups)) as pool:
+            outs = list(pool.map(lambda g: director.scene(w, g, detail and p.id in g, rng), groups))
+        log_before = len(w.log)
+        longest = 0.0
+        respond = []
+        for i, (g, out) in enumerate(zip(groups, outs)):
+            clip = make_clip(w, g, out, rnd, i)
+            w.clips.append(clip)
+            apply_clip(w, clip)
+            for m in g:
+                w.char(m).seen_upto = len(w.log)
+            if p.id in g:
+                suggest(w, g, out)
+                if out.player_should_respond:
+                    respond.append(clip)
+            for cid in out.drops_plan:
+                if cid in g and not w.char(cid).is_player:
+                    w.char(cid).plan = None
+            longest = max(longest, clip.duration)
+        w.clock += int(longest)
+        tick(w, longest)
+        storyteller.maybe_fire(w, rng)
+        update_last_seen(w)
+
+        # pause rules
+        now_view = visible_people(w, p)
+        noticed = [l for l in w.log[log_before:] if l.kind == "event" and p.id in l.witnesses]
+        if respond:
+            w.pause_reason = "Your turn: " + respond[0].summary
+            return "respond"
+        if noticed:
+            w.pause_reason = noticed[0].text
+            return "event"
+        if moving:
+            return "view"
+        if now_view != in_view:
+            came = [w.char(c).name for c in now_view - in_view]
+            went = [w.char(c).name for c in in_view - now_view]
+            w.pause_reason = (f"{', '.join(came)} came into view. " if came else "") + (f"{', '.join(went)} went out of view." if went else "")
+            return "view"
+        if w.clock - start >= TURN_CAP:
+            w.pause_reason = "A minute has passed."
+            return "cap"
+    w.pause_reason = "Paused."
+    return "cap"
+
+
+def suggest(w: World, members: list[str], out: SceneOut) -> None:
+    """A move the conversation points to becomes a button; following it is your next action."""
+    p = w.player()
+    if not out.suggest_move_to:
+        return
+    goal = resolve(w, out.suggest_move_to, p.id)
+    if not goal or (area_of(w.room, goal) == area_of(w.room, tuple(p.pos)) and dist(goal, tuple(p.pos)) <= 4):
+        return
+    companions = [c for c in out.companions if c in members and not w.char(c).is_player]
+    label = out.suggest_label.strip() or f"Go to the {area_of(w.room, goal)}"
+    for cid in companions:
+        w.char(cid).plan = Commitment(label=label.lower() + " (with the player)", place=out.suggest_move_to, since=w.clock)
+    w.suggestion = Suggestion(label=label, move_to=out.suggest_move_to, companions=companions)
+
+
+# ---------------------------------------------------------------- breaking in
+
+def break_in(before_round: World, finished: World, clip_id: str, at: float, beats: list[Beat]) -> World:
+    """The player breaks into a clip at `at` seconds. Start from the world before that round,
+    replay the target clip's beats up to `at`, keep other clips of the round that ended by then,
+    and drop the rest. The result replaces the finished turn: a new branch."""
+    w = before_round.model_copy(deep=True)
+    target = next(c for c in finished.clips if c.id == clip_id)
+    for clip in [c for c in finished.clips if c.turn == target.turn and c.round == target.round]:
+        clip = clip.model_copy(deep=True)
+        if clip.id == clip_id:
+            clip.beats, clip.cut_at = beats, at
+            w.clips.append(clip)
+            apply_clip(w, clip, upto=at)
+        elif clip.duration <= at:
+            w.clips.append(clip)
+            apply_clip(w, clip)
+        else:
+            continue
+        for m in clip.members:
+            w.char(m).seen_upto = len(w.log)
+    w.clock = before_round.clock + int(at)
+    tick(w, at)
+    update_last_seen(w)
+    w.suggestion = None
+    w.pause_reason = "You broke in."
+    return w
+
+
+def break_in_action(prev: World, finished: World, at: float) -> World:
+    """Break into your own action at `at` seconds: from the turn before, redo your steps up to that
+    moment, and stop. Reactions that happened in between are dropped with the rest."""
+    target = next(c for c in finished.clips if c.id == f"{finished.turn}.you")
+    w = prev.model_copy(deep=True)
+    w.turn = finished.turn
+    for c in w.characters:
+        c.action, c.path, c.hears = "", [], ""
+    w.suggestion, w.pending_plan = None, None
+    clip = Clip(id=target.id, turn=w.turn, round=-1, start=w.clock, duration=0, members=target.members,
+                summary=target.summary, moments=[], effects=[], ends=[])
+    w.clips.append(clip)
+    for b in target.beats:
+        if b.at > at:
+            break
+        run_steps(w, clip, [PlanStep(text=b.action, move_to=b.move_to, door="", minutes=0)], set(), checkpoints=False)
+        if b.door:
+            set_door(w, b.door)
+        clip.beats[-1].door = b.door
+    w.clock = max(w.clock, clip.start + int(at))
+    clip.duration, clip.cut_at = target.duration, at
+    tick(w, w.clock - clip.start)
+    update_last_seen(w)
+    w.pause_reason = "You broke in."
+    return w
+
+
+def tick(w: World, seconds: float) -> None:
+    """Thoughts and memories fade with game time."""
+    mins = seconds / 60
+    for c in w.characters:
+        for t in c.thoughts:
+            t.minutes_left -= mins
+        for m in c.memories:
+            m.minutes_left -= mins
+        c.thoughts = [t for t in c.thoughts if t.minutes_left > 0]
+        c.memories = [m for m in c.memories if m.minutes_left > 0]
+
+
+def check_breaks(w: World) -> None:
+    """RimWorld's mental break, office version: mood too low and they walk out."""
+    for c in w.npcs():
+        if c.status == "present" and c.mood() < BREAK_MOOD:
+            walk(w, c, "exit")
+            log(w, "event", f"{c.name} has had enough and walks out.", about=[c.id])
+            c.status = "left"
+            c.action = "walks out"
+
+
+def expand(director: Director, before_round: World, clip: Clip) -> list[Beat]:
+    """Write a folded clip line by line, from the world as it was when the clip started."""
+    npcs = {m for m in clip.members if not before_round.char(m).is_player}
+    return clean_beats(director.expand(before_round, clip), npcs, clip.duration, {e.id for e in clip.effects})

@@ -1,0 +1,652 @@
+{
+ "scenario_id": "resignation",
+ "title": "Telling your manager you're leaving",
+ "premise": "Thursday afternoon in an open-plan office. The player has accepted an offer at another company and plans to tell their manager, Priya, today. Marcus, the player's closest teammate, sits at the next desk. The glass meeting room is free for now.",
+ "player_goal": "Tell Priya you're leaving. Keep a good relationship with her and with Marcus. Don't let Marcus find out the wrong way.",
+ "start_time": "14:00",
+ "seed": 7,
+ "room": {
+  "width": 34,
+  "height": 28,
+  "areas": [
+   {
+    "name": "meeting room",
+    "x": 19,
+    "y": 13,
+    "w": 10,
+    "h": 6,
+    "door": "meeting_door",
+    "desc": "glass-walled room with a door; people outside can see in but can't hear if the door is closed"
+   },
+   {
+    "name": "kitchen",
+    "x": 18,
+    "y": 4,
+    "w": 11,
+    "h": 6,
+    "desc": "coffee machine, fridge, a small table; people come and go"
+   },
+   {
+    "name": "hallway",
+    "x": 18,
+    "y": 10,
+    "w": 11,
+    "h": 2,
+    "desc": "between the kitchen and the meeting room"
+   },
+   {
+    "name": "open office",
+    "x": 5,
+    "y": 4,
+    "w": 13,
+    "h": 15,
+    "desc": "rows of desks; everyone can see everyone"
+   },
+   {
+    "name": "front sidewalk",
+    "x": 0,
+    "y": 20,
+    "w": 34,
+    "h": 2,
+    "desc": "in front of the building's entrance; a bench and an ashtray bin; where people take smoke breaks"
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 22,
+    "w": 34,
+    "h": 3,
+    "desc": "two-lane road; a car passes every minute or so; people cross it, nobody stands in it"
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 34,
+    "h": 28,
+    "desc": "grass and trees around the building"
+   }
+  ],
+  "furniture": [
+   {
+    "id": "window",
+    "kind": "window",
+    "x": 6,
+    "y": 3,
+    "w": 10,
+    "h": 1
+   },
+   {
+    "id": "your_desk",
+    "label": "your desk",
+    "kind": "desk",
+    "x": 6,
+    "y": 6,
+    "w": 2
+   },
+   {
+    "id": "c_you",
+    "kind": "chair",
+    "x": 6,
+    "y": 7
+   },
+   {
+    "id": "marcus_desk",
+    "label": "Marcus's desk",
+    "kind": "desk",
+    "x": 9,
+    "y": 6,
+    "w": 2
+   },
+   {
+    "id": "c_marcus",
+    "kind": "chair",
+    "x": 9,
+    "y": 7
+   },
+   {
+    "id": "priya_desk",
+    "label": "Priya's desk",
+    "kind": "desk",
+    "x": 14,
+    "y": 6,
+    "w": 2
+   },
+   {
+    "id": "c_priya",
+    "kind": "chair",
+    "x": 14,
+    "y": 7
+   },
+   {
+    "id": "desk_a",
+    "label": "an empty desk",
+    "kind": "desk",
+    "x": 6,
+    "y": 10,
+    "w": 2
+   },
+   {
+    "id": "c_a",
+    "kind": "chair",
+    "x": 6,
+    "y": 11
+   },
+   {
+    "id": "desk_b",
+    "label": "an empty desk",
+    "kind": "desk",
+    "x": 9,
+    "y": 10,
+    "w": 2
+   },
+   {
+    "id": "c_b",
+    "kind": "chair",
+    "x": 9,
+    "y": 11
+   },
+   {
+    "id": "desk_c",
+    "label": "an empty desk",
+    "kind": "desk",
+    "x": 6,
+    "y": 14,
+    "w": 2
+   },
+   {
+    "id": "c_c",
+    "kind": "chair",
+    "x": 6,
+    "y": 15
+   },
+   {
+    "id": "desk_d",
+    "label": "an empty desk",
+    "kind": "desk",
+    "x": 9,
+    "y": 14,
+    "w": 2
+   },
+   {
+    "id": "c_d",
+    "kind": "chair",
+    "x": 9,
+    "y": 15
+   },
+   {
+    "id": "plant1",
+    "kind": "plant",
+    "x": 5,
+    "y": 18
+   },
+   {
+    "id": "plant2",
+    "kind": "plant",
+    "x": 16,
+    "y": 17
+   },
+   {
+    "id": "plant3",
+    "kind": "plant",
+    "x": 17,
+    "y": 4
+   },
+   {
+    "id": "exit",
+    "label": "office entrance",
+    "kind": "door",
+    "x": 10,
+    "y": 19,
+    "state": "open"
+   },
+   {
+    "id": "coffee",
+    "label": "Coffee",
+    "kind": "counter",
+    "x": 20,
+    "y": 4,
+    "w": 6
+   },
+   {
+    "id": "fridge",
+    "label": "Fridge",
+    "kind": "counter",
+    "x": 27,
+    "y": 4,
+    "h": 2
+   },
+   {
+    "id": "kitchen_table",
+    "label": "the kitchen table",
+    "kind": "desk",
+    "x": 22,
+    "y": 7,
+    "w": 3
+   },
+   {
+    "id": "c_k1",
+    "kind": "chair",
+    "x": 22,
+    "y": 8
+   },
+   {
+    "id": "c_k2",
+    "kind": "chair",
+    "x": 24,
+    "y": 8
+   },
+   {
+    "id": "glass_top",
+    "kind": "glass",
+    "x": 18,
+    "y": 12,
+    "w": 11
+   },
+   {
+    "id": "glass_left1",
+    "kind": "glass",
+    "x": 18,
+    "y": 13,
+    "h": 2
+   },
+   {
+    "id": "meeting_door",
+    "label": "meeting room door",
+    "kind": "door",
+    "x": 18,
+    "y": 15,
+    "state": "open"
+   },
+   {
+    "id": "glass_left2",
+    "kind": "glass",
+    "x": 18,
+    "y": 16,
+    "h": 3
+   },
+   {
+    "id": "meeting_table",
+    "label": "the meeting table",
+    "kind": "desk",
+    "x": 22,
+    "y": 14,
+    "w": 4,
+    "h": 2
+   },
+   {
+    "id": "c_m1",
+    "kind": "chair",
+    "x": 22,
+    "y": 13
+   },
+   {
+    "id": "c_m2",
+    "kind": "chair",
+    "x": 24,
+    "y": 13
+   },
+   {
+    "id": "c_m3",
+    "kind": "chair",
+    "x": 22,
+    "y": 16
+   },
+   {
+    "id": "c_m4",
+    "kind": "chair",
+    "x": 24,
+    "y": 16
+   },
+   {
+    "id": "board",
+    "label": "whiteboard",
+    "kind": "board",
+    "x": 28,
+    "y": 14,
+    "h": 3
+   },
+   {
+    "id": "tree0",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 1,
+    "y": 1
+   },
+   {
+    "id": "tree1",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 8,
+    "y": 0
+   },
+   {
+    "id": "tree2",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 15,
+    "y": 1
+   },
+   {
+    "id": "tree3",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 22,
+    "y": 0
+   },
+   {
+    "id": "tree4",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 29,
+    "y": 1
+   },
+   {
+    "id": "tree5",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 32,
+    "y": 4
+   },
+   {
+    "id": "tree6",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 1,
+    "y": 6
+   },
+   {
+    "id": "tree7",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 31,
+    "y": 9
+   },
+   {
+    "id": "tree8",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 2,
+    "y": 12
+   },
+   {
+    "id": "tree9",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 32,
+    "y": 14
+   },
+   {
+    "id": "tree10",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 1,
+    "y": 17
+   },
+   {
+    "id": "tree11",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 30,
+    "y": 18
+   },
+   {
+    "id": "tree12",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 3,
+    "y": 26
+   },
+   {
+    "id": "tree13",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 11,
+    "y": 26
+   },
+   {
+    "id": "tree14",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 19,
+    "y": 27
+   },
+   {
+    "id": "tree15",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 27,
+    "y": 26
+   },
+   {
+    "id": "tree16",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 32,
+    "y": 26
+   },
+   {
+    "id": "bench",
+    "label": "the bench",
+    "kind": "bench",
+    "x": 14,
+    "y": 20,
+    "w": 2
+   },
+   {
+    "id": "ashtray",
+    "label": "the ashtray bin",
+    "kind": "bin",
+    "x": 13,
+    "y": 20
+   },
+   {
+    "id": "car",
+    "label": "a parked car",
+    "kind": "car",
+    "x": 20,
+    "y": 22,
+    "w": 3
+   }
+  ],
+  "spots": {
+   "your_desk": [
+    6,
+    7
+   ],
+   "marcus_desk": [
+    9,
+    7
+   ],
+   "priya_desk": [
+    14,
+    7
+   ],
+   "window": [
+    11,
+    4
+   ],
+   "coffee_machine": [
+    22,
+    5
+   ],
+   "fridge": [
+    26,
+    5
+   ],
+   "kitchen_table": [
+    23,
+    8
+   ],
+   "hallway": [
+    23,
+    11
+   ],
+   "meeting_room_seat": [
+    22,
+    16
+   ],
+   "meeting_room_seat_across": [
+    24,
+    13
+   ],
+   "whiteboard": [
+    27,
+    15
+   ],
+   "exit": [
+    10,
+    18
+   ],
+   "bench": [
+    14,
+    21
+   ],
+   "front_sidewalk": [
+    10,
+    21
+   ],
+   "street_corner": [
+    31,
+    21
+   ]
+  },
+  "building": {
+   "x": 4,
+   "y": 3,
+   "w": 26,
+   "h": 17
+  }
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "software engineer",
+   "color": "#4f8cff",
+   "is_player": true,
+   "pos": [
+    6,
+    7
+   ]
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "role": "engineering manager",
+   "color": "#e0884f",
+   "traits": [
+    "conflict-avoidant",
+    "ambitious",
+    "takes things personally"
+   ],
+   "private": "Your team is already two people short and you promised leadership a Q1 launch. You like the player and have quietly gotten their promotion nearly approved, but haven't told them. You'd consider a counteroffer.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 30,
+    "marcus": 10
+   },
+   "thoughts": [
+    {
+     "label": "Q1 launch pressure",
+     "mood": -8,
+     "minutes_left": 600
+    },
+    {
+     "label": "Good coffee this morning",
+     "mood": 4,
+     "minutes_left": 30
+    }
+   ],
+   "pos": [
+    14,
+    7
+   ]
+  },
+  {
+   "id": "marcus",
+   "name": "Marcus",
+   "role": "senior engineer, your closest teammate",
+   "color": "#58b368",
+   "traits": [
+    "blunt",
+    "loyal",
+    "nosy"
+   ],
+   "private": "You suspect the player has been interviewing (long lunches, nicer shirts). If they leave you'd inherit their project, which you don't want. You'd be hurt to hear it secondhand.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 40,
+    "priya": -5
+   },
+   "thoughts": [
+    {
+     "label": "Long week",
+     "mood": -5,
+     "minutes_left": 300
+    }
+   ],
+   "pos": [
+    9,
+    7
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": "slack_ping",
+   "earliest_minute": 2,
+   "needs": [
+    "priya"
+   ],
+   "text": "Priya's laptop pings. A message from her boss: \"Need the Q1 staffing plan by end of day.\"",
+   "thoughts": {
+    "priya": {
+     "label": "Boss wants staffing plan",
+     "mood": -8,
+     "minutes_left": 60
+    }
+   }
+  },
+  {
+   "id": "priya_coffee",
+   "earliest_minute": 6,
+   "needs": [
+    "priya"
+   ],
+   "text": "Priya stands up and stretches. \"Coffee time.\" She heads to the kitchen.",
+   "moves": {
+    "priya": "coffee_machine"
+   }
+  },
+  {
+   "id": "linkedin",
+   "earliest_minute": 10,
+   "needs": [
+    "marcus"
+   ],
+   "text": "Marcus's phone buzzes. He reads it, then looks up for you. \"LinkedIn says you updated your profile?\"",
+   "thoughts": {
+    "marcus": {
+     "label": "Suspects you're leaving",
+     "mood": -6,
+     "minutes_left": 90
+    }
+   }
+  },
+  {
+   "id": "room_booked",
+   "earliest_minute": 16,
+   "text": "A calendar notification pops up on every screen: the meeting room is booked by Design from 2:30.",
+   "thoughts": {
+    "priya": {
+     "label": "Packed afternoon",
+     "mood": -3,
+     "minutes_left": 45
+    }
+   },
+   "everyone": true
+  }
+ ],
+ "setting": "Thursday afternoon in an open-plan office. Work as usual. The glass meeting room is free for now."
+}

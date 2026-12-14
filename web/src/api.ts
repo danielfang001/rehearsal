@@ -1,0 +1,125 @@
+// Types mirror backend/src/rehearsal/state.py (World.view()) and actions.py.
+
+export type Tile = [number, number];
+
+export interface Thought { label: string; mood: number; minutes_left: number }
+export interface Memory { about: string; delta: number; reason: string; minutes_left: number }
+
+export interface Character {
+  id: string;
+  name: string;
+  role: string;
+  color: string;
+  is_player: boolean;
+  traits: string[];
+  private: string;
+  base_mood: number;
+  thoughts: Thought[];
+  memories: Memory[];
+  pos: Tile;
+  path: Tile[];
+  status: "present" | "left";
+  action: string;
+  hears: string;
+  activity: string;
+  beliefs: string[];
+  plan: { label: string; place: string; since: number } | null;
+  mood_now: number;
+  opinions: Record<string, number>;
+  area: string;
+}
+
+export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string }
+export interface Rect { x: number; y: number; w: number; h: number }
+export interface Area { name: string; x: number; y: number; w: number; h: number; door: string; desc: string; floor: string }
+
+export interface LogLine {
+  turn: number;
+  time: number;
+  kind: "speech" | "action" | "event" | "system" | "clip";
+  speaker: string | null;
+  text: string;
+  witnesses: Record<string, string>; // character id -> clear | partial | saw
+  clip: string;
+}
+
+export interface Moment { at: number; text: string }
+export interface Beat { at: number; character: string; says: string; action: string; move_to: string; door?: string; causes: string[] }
+export interface ClipEffect { id: string; character: string; kind: "thought" | "opinion"; label: string; delta: number; minutes: number; about: string }
+export interface Clip {
+  id: string;
+  turn: number;
+  round: number;
+  start: number;
+  duration: number;
+  members: string[];
+  summary: string;
+  moments: Moment[];
+  effects: ClipEffect[];
+  ends: { character: string; move_to: string; activity: string; new_beliefs: string[] }[];
+  beats: Beat[];
+  cut_at: number | null;
+}
+
+export interface World {
+  scenario_id: string;
+  title: string;
+  premise: string;
+  player_goal: string;
+  turn: number;
+  clock: number;
+  time: string;
+  start_time: string;
+  room: { width: number; height: number; building: Rect | null; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
+  suggestion: { label: string; move_to: string; companions: string[] } | null;
+  clips: Clip[];
+  pause_reason: string;
+  pending_plan: ActionPlan | null; // steps left of your action after someone stopped you
+  characters: Character[];
+  log: LogLine[];
+}
+
+export interface ScenarioInfo { id: string; title: string; premise: string; goal: string; people: string[]; places: string[] }
+
+export interface Payload { world: World; turns: number; reactor: string; notice: string }
+
+export interface PlanStep { text: string; move_to: string; door: string; minutes: number }
+
+export interface ActionPlan {
+  summary: string;
+  steps: PlanStep[];
+  feasible: boolean;
+  why_not: string;
+}
+
+export interface PlayerAction {
+  say?: string | null;
+  walk_to?: Tile | null;
+  plan?: ActionPlan | null;
+  wait_minutes?: number;
+  follow_suggestion?: boolean;
+  continue_plan?: boolean;
+  detail?: boolean; // play scenes you're in line by line
+}
+
+export interface MenuItem { label: string; plan: ActionPlan | null; prefill: string | null; mode: "say" | "do" }
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const res = await fetch(`/api/${path}`, body === undefined
+    ? {}
+    : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error(`${res.status}: ${(await res.json().catch(() => ({}))).detail ?? res.statusText}`);
+  return res.json();
+}
+
+export const api = {
+  state: () => call<Payload>("state"),
+  act: (a: PlayerAction) => call<Payload>("act", a),
+  plan: (text: string) => call<ActionPlan>("plan", { text }),
+  menu: (x: number, y: number) => call<MenuItem[]>(`menu?x=${x}&y=${y}`),
+  rewind: (turn: number) => call<Payload>("rewind", { turn }),
+  expand: (clip: string) => call<Payload>("expand", { clip }),
+  breakIn: (clip: string, at: number) => call<Payload>("breakin", { clip, at }),
+  reset: (scenario?: string) => call<Payload>("reset", scenario ? { scenario } : {}),
+  scenarios: () => call<ScenarioInfo[]>("scenarios"),
+};

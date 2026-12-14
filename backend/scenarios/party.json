@@ -1,0 +1,713 @@
+{
+ "scenario_id": "party",
+ "title": "Apologizing at a party",
+ "premise": "Saturday night, Dani's birthday party. Three weeks ago the player promised to be at Alex's father's funeral and didn't show; they texted the next day. Alex and the player haven't spoken since. Alex is here. The player just arrived at the front door.",
+ "setting": "Saturday night, Dani's birthday party at Dani's house. Music in the living room, drinks in the kitchen, a fire pit out back.",
+ "player_goal": "Apologize to Alex properly, in private, without making a scene at Dani's party.",
+ "start_time": "22:10",
+ "seed": 3,
+ "room": {
+  "width": 40,
+  "height": 34,
+  "building": {
+   "x": 4,
+   "y": 5,
+   "w": 31,
+   "h": 18
+  },
+  "areas": [
+   {
+    "name": "living room",
+    "x": 5,
+    "y": 6,
+    "w": 16,
+    "h": 9,
+    "desc": "loud music, people dancing; hard to hear anything quieter than a raised voice",
+    "floor": "#b88f6a",
+    "door": ""
+   },
+   {
+    "name": "kitchen",
+    "x": 22,
+    "y": 6,
+    "w": 12,
+    "h": 9,
+    "desc": "drinks on the island; people crowd in and out",
+    "floor": "#e2e5e8",
+    "door": ""
+   },
+   {
+    "name": "bathroom",
+    "x": 5,
+    "y": 16,
+    "w": 5,
+    "h": 6,
+    "desc": "small bathroom with a lock",
+    "floor": "#cfe0e8",
+    "door": "door_bath"
+   },
+   {
+    "name": "coat room",
+    "x": 11,
+    "y": 16,
+    "w": 10,
+    "h": 6,
+    "desc": "a bedroom with everyone's coats piled on the bed",
+    "floor": "#c4b6d6",
+    "door": "door_coats"
+   },
+   {
+    "name": "den",
+    "x": 22,
+    "y": 16,
+    "w": 12,
+    "h": 6,
+    "desc": "quiet room with records and a couch; the music is muffled here",
+    "floor": "#9fb39a",
+    "door": "door_den"
+   },
+   {
+    "name": "front yard",
+    "x": 0,
+    "y": 2,
+    "w": 40,
+    "h": 3,
+    "desc": "path to the front door; people arrive here",
+    "floor": "#7da35d",
+    "door": ""
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 2,
+    "desc": "quiet residential street with parked cars",
+    "floor": "#4a4d52",
+    "door": ""
+   },
+   {
+    "name": "backyard",
+    "x": 2,
+    "y": 24,
+    "w": 36,
+    "h": 9,
+    "desc": "string lights, a fire pit and a grill; people talk in small groups",
+    "floor": "#6f9b52",
+    "door": ""
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 34,
+    "desc": "",
+    "floor": "",
+    "door": ""
+   }
+  ],
+  "furniture": [
+   {
+    "id": "wall1",
+    "kind": "wall",
+    "x": 21,
+    "y": 6,
+    "w": 1,
+    "h": 3
+   },
+   {
+    "id": "wall2",
+    "kind": "wall",
+    "x": 21,
+    "y": 12,
+    "w": 1,
+    "h": 3
+   },
+   {
+    "id": "wall3",
+    "kind": "wall",
+    "x": 5,
+    "y": 15,
+    "w": 2,
+    "h": 1
+   },
+   {
+    "id": "wall4",
+    "kind": "wall",
+    "x": 8,
+    "y": 15,
+    "w": 8,
+    "h": 1
+   },
+   {
+    "id": "wall5",
+    "kind": "wall",
+    "x": 17,
+    "y": 15,
+    "w": 10,
+    "h": 1
+   },
+   {
+    "id": "wall6",
+    "kind": "wall",
+    "x": 28,
+    "y": 15,
+    "w": 6,
+    "h": 1
+   },
+   {
+    "id": "wall7",
+    "kind": "wall",
+    "x": 10,
+    "y": 16,
+    "w": 1,
+    "h": 6
+   },
+   {
+    "id": "wall8",
+    "kind": "wall",
+    "x": 21,
+    "y": 16,
+    "w": 1,
+    "h": 6
+   },
+   {
+    "id": "door_bath",
+    "kind": "door",
+    "x": 7,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the bathroom door",
+    "state": "closed"
+   },
+   {
+    "id": "door_coats",
+    "kind": "door",
+    "x": 16,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the coat room door",
+    "state": "open"
+   },
+   {
+    "id": "door_den",
+    "kind": "door",
+    "x": 27,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the den door",
+    "state": "open"
+   },
+   {
+    "id": "door_front",
+    "kind": "door",
+    "x": 12,
+    "y": 5,
+    "w": 1,
+    "h": 1,
+    "label": "the front door",
+    "state": "open"
+   },
+   {
+    "id": "door_back",
+    "kind": "door",
+    "x": 18,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "label": "the back door",
+    "state": "open"
+   },
+   {
+    "id": "sofa14",
+    "kind": "sofa",
+    "x": 6,
+    "y": 7,
+    "w": 5,
+    "h": 1,
+    "label": "the big sofa"
+   },
+   {
+    "id": "tv15",
+    "kind": "tv",
+    "x": 14,
+    "y": 6,
+    "w": 4,
+    "h": 1,
+    "label": "the speakers"
+   },
+   {
+    "id": "plant16",
+    "kind": "plant",
+    "x": 20,
+    "y": 6,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "counter17",
+    "kind": "counter",
+    "x": 25,
+    "y": 10,
+    "w": 5,
+    "h": 2,
+    "label": "the kitchen island"
+   },
+   {
+    "id": "counter18",
+    "kind": "counter",
+    "x": 23,
+    "y": 6,
+    "w": 7,
+    "h": 1,
+    "label": "the drinks counter"
+   },
+   {
+    "id": "counter19",
+    "kind": "counter",
+    "x": 32,
+    "y": 6,
+    "w": 2,
+    "h": 2,
+    "label": "Fridge"
+   },
+   {
+    "id": "bed20",
+    "kind": "bed",
+    "x": 14,
+    "y": 18,
+    "w": 3,
+    "h": 3,
+    "label": "the bed covered in coats"
+   },
+   {
+    "id": "sofa21",
+    "kind": "sofa",
+    "x": 24,
+    "y": 20,
+    "w": 5,
+    "h": 1,
+    "label": "the den couch"
+   },
+   {
+    "id": "shelf22",
+    "kind": "shelf",
+    "x": 31,
+    "y": 17,
+    "w": 2,
+    "h": 4,
+    "label": "the record shelf"
+   },
+   {
+    "id": "counter23",
+    "kind": "counter",
+    "x": 8,
+    "y": 26,
+    "w": 2,
+    "h": 1,
+    "label": "the grill"
+   },
+   {
+    "id": "bin24",
+    "kind": "bin",
+    "x": 20,
+    "y": 28,
+    "w": 1,
+    "h": 1,
+    "label": "the fire pit"
+   },
+   {
+    "id": "chair25",
+    "kind": "chair",
+    "x": 18,
+    "y": 27,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair26",
+    "kind": "chair",
+    "x": 22,
+    "y": 27,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair27",
+    "kind": "chair",
+    "x": 18,
+    "y": 29,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair28",
+    "kind": "chair",
+    "x": 22,
+    "y": 29,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "desk29",
+    "kind": "desk",
+    "x": 28,
+    "y": 27,
+    "w": 3,
+    "h": 1,
+    "label": "the patio table"
+   },
+   {
+    "id": "tree0",
+    "kind": "tree",
+    "x": 3,
+    "y": 26,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree1",
+    "kind": "tree",
+    "x": 35,
+    "y": 25,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree2",
+    "kind": "tree",
+    "x": 3,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree3",
+    "kind": "tree",
+    "x": 14,
+    "y": 32,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree4",
+    "kind": "tree",
+    "x": 33,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree5",
+    "kind": "tree",
+    "x": 1,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree6",
+    "kind": "tree",
+    "x": 37,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree7",
+    "kind": "tree",
+    "x": 1,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree8",
+    "kind": "tree",
+    "x": 37,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "car39",
+    "kind": "car",
+    "x": 4,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "label": "a parked car"
+   },
+   {
+    "id": "car40",
+    "kind": "car",
+    "x": 26,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "label": "a parked car"
+   }
+  ],
+  "spots": {
+   "front_door": [
+    12,
+    6
+   ],
+   "big_sofa": [
+    8,
+    8
+   ],
+   "dance_floor": [
+    15,
+    10
+   ],
+   "kitchen_island": [
+    27,
+    9
+   ],
+   "drinks": [
+    26,
+    7
+   ],
+   "den": [
+    27,
+    18
+   ],
+   "coat_room": [
+    15,
+    17
+   ],
+   "bathroom": [
+    7,
+    18
+   ],
+   "back_door": [
+    18,
+    23
+   ],
+   "fire_pit": [
+    20,
+    27
+   ],
+   "grill": [
+    9,
+    27
+   ],
+   "patio_table": [
+    29,
+    26
+   ],
+   "exit": [
+    12,
+    3
+   ]
+  }
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "guest",
+   "color": "#4f8cff",
+   "is_player": true,
+   "pos": [
+    12,
+    7
+   ]
+  },
+  {
+   "id": "alex",
+   "name": "Alex",
+   "role": "your close friend",
+   "color": "#e0884f",
+   "traits": [
+    "quiet",
+    "holds grudges",
+    "hates scenes"
+   ],
+   "private": "Three weeks ago the player promised to come to your dad's funeral and didn't show; the next day they texted 'so sorry, something came up'. You haven't spoken since, and nobody told you they'd be here tonight. You're still hurt and have told people you're done with the player. Honestly you miss them. You'll only really listen if it's private and the player doesn't make excuses.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": -20,
+    "rae": 60,
+    "dani": 40,
+    "theo": 10,
+    "mina": 0
+   },
+   "thoughts": [
+    {
+     "label": "Still grieving Dad",
+     "mood": -8,
+     "minutes_left": 900
+    }
+   ],
+   "pos": [
+    19,
+    28
+   ],
+   "activity": "sitting by the fire pit with Rae"
+  },
+  {
+   "id": "rae",
+   "name": "Rae",
+   "role": "Alex's partner",
+   "color": "#c0504d",
+   "traits": [
+    "protective",
+    "direct",
+    "suspicious"
+   ],
+   "private": "You're Alex's partner. The player skipped Alex's dad's funeral three weeks ago and Alex hasn't heard from them since. You think the player is careless with Alex. If they come near Alex you'll stay close and step in if Alex looks upset.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": -25,
+    "alex": 70,
+    "dani": 30,
+    "theo": 5,
+    "mina": 0
+   },
+   "pos": [
+    21,
+    28
+   ],
+   "activity": "by the fire pit, arm around Alex"
+  },
+  {
+   "id": "dani",
+   "name": "Dani",
+   "role": "host, friends with both of you",
+   "color": "#b36bd4",
+   "traits": [
+    "generous",
+    "meddling",
+    "busy"
+   ],
+   "private": "The player missed Alex's dad's funeral three weeks ago and they haven't spoken since. You invited the player hoping they'd make up with Alex. You didn't tell Alex the player was coming.",
+   "base_mood": 70,
+   "opinion_base": {
+    "you": 40,
+    "alex": 45,
+    "rae": 25,
+    "theo": 30,
+    "mina": 20
+   },
+   "pos": [
+    27,
+    8
+   ],
+   "activity": "mixing drinks at the island"
+  },
+  {
+   "id": "theo",
+   "name": "Theo",
+   "role": "mutual friend",
+   "color": "#d4a72c",
+   "traits": [
+    "gossip",
+    "means well",
+    "loud"
+   ],
+   "private": "You know the player missed Alex's dad's funeral three weeks ago. You've already told half the party the funeral story. You'd love to be there when they talk.",
+   "base_mood": 65,
+   "opinion_base": {
+    "you": 20,
+    "alex": 30,
+    "rae": 10,
+    "dani": 30,
+    "mina": 15
+   },
+   "pos": [
+    9,
+    9
+   ],
+   "activity": "talking loudly on the sofa"
+  },
+  {
+   "id": "mina",
+   "name": "Mina",
+   "role": "Dani's coworker, knows nobody",
+   "color": "#58b368",
+   "traits": [
+    "chatty",
+    "lonely tonight",
+    "oblivious"
+   ],
+   "private": "You don't know anyone. You'll latch onto the first person who's nice to you.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 0,
+    "alex": 0,
+    "rae": 0,
+    "dani": 25,
+    "theo": 5
+   },
+   "pos": [
+    15,
+    10
+   ],
+   "activity": "dancing alone, looking around"
+  }
+ ],
+ "events": [
+  {
+   "id": "music",
+   "earliest_minute": 2,
+   "text": "Someone turns the music up in the living room. The bass shakes the windows.",
+   "thoughts": {
+    "theo": {
+     "label": "Love this song",
+     "mood": 3,
+     "minutes_left": 10
+    }
+   }
+  },
+  {
+   "id": "cake",
+   "earliest_minute": 7,
+   "everyone": true,
+   "text": "Dani taps a glass: \"Cake in ten minutes! Everybody out back!\"",
+   "thoughts": {
+    "dani": {
+     "label": "Party going well",
+     "mood": 4,
+     "minutes_left": 30
+    }
+   }
+  },
+  {
+   "id": "rae_drinks",
+   "earliest_minute": 11,
+   "needs": [
+    "rae"
+   ],
+   "text": "Rae gets up from the fire pit: \"I'll get us drinks.\" Rae heads inside to the kitchen.",
+   "moves": {
+    "rae": "drinks"
+   }
+  },
+  {
+   "id": "alex_call",
+   "earliest_minute": 15,
+   "needs": [
+    "alex"
+   ],
+   "text": "Alex's phone rings. Alex steps into the den to take the call.",
+   "moves": {
+    "alex": "den"
+   }
+  }
+ ]
+}

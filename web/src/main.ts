@@ -1,0 +1,536 @@
+import Phaser from "phaser";
+import "./style.css";
+import { api, type ActionPlan, type PlanStep, type Character, type Clip, type LogLine, type MenuItem, type Payload, type PlayerAction, type ScenarioInfo, type Tile, type World } from "./api";
+import { DPR, RoomScene } from "./room";
+import { renderTimeline } from "./timeline";
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+let state: Payload;
+let selected = "";
+let busy = false;
+let mode: "say" | "do" = "say";
+let pending: ActionPlan | null = null; // a planned "Do" action waiting for you to confirm
+const dismissed = new Set<string>(); // event cards closed by the user
+let openClip = ""; // the clip shown in the clip card
+// playback: this turn's lines appear one by one; until then the log hides them
+let revealed = Infinity; // how many log lines are visible
+let lastShown: LogLine | null = null; // the newest line played so far
+let playing = false;
+
+const scene = new RoomScene();
+scene.onSelect = (id) => select(id, false);
+scene.onWalk = (tile: Tile) => act({ walk_to: tile }, "Walking…");
+scene.onMenu = (tile, x, y) => openMenu(tile, x, y);
+scene.onLineShown = (line) => {
+  revealed = Math.max(revealed, state.world.log.indexOf(line) + 1);
+  if (line.clip) lastShown = line;
+  renderLog(state.world);
+};
+scene.onPlaybackDone = () => {
+  playing = false;
+  revealed = Infinity;
+  $("interrupt").hidden = true;
+  renderLog(state.world);
+};
+if (import.meta.env.DEV) (window as unknown as { scene: RoomScene }).scene = scene; // for test scripts
+
+function select(id: string, focus: boolean) {
+  selected = id;
+  scene.select(id);
+  if (focus) scene.focus(id);
+  renderPeople();
+  renderInspector();
+}
+
+async function boot() {
+  state = await api.state();
+  // Draw at the screen's real pixel density, then shrink with CSS, so it's sharp on Retina.
+  const game = new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: "game",
+    width: window.innerWidth * DPR,
+    height: window.innerHeight * DPR,
+    backgroundColor: "#1d2026",
+    scale: { mode: Phaser.Scale.NONE, zoom: 1 / DPR },
+    scene,
+  });
+  window.addEventListener("resize", () => {
+    game.scale.resize(window.innerWidth * DPR, window.innerHeight * DPR);
+    game.scale.setZoom(1 / DPR);
+  });
+  scene.onReady = () => {
+    selected = state.world.characters.find((c) => !c.is_player)?.id ?? "";
+    scene.select(selected);
+    apply(state, -1);
+  };
+}
+
+// Draw a new state. Lines from the current turn play as speech bubbles if the turn is new.
+function apply(p: Payload, prevTurn: number) {
+  state = p;
+  const w = p.world;
+  const fresh = w.log.filter((l) => l.turn > prevTurn && l.turn === w.turn);
+  revealed = fresh.length ? w.log.length - fresh.length : Infinity;
+  lastShown = null;
+  playing = fresh.length > 0;
+  // you can interrupt a scene you're in while its lines play
+  $("interrupt").hidden = !fresh.some((l) => liveClip(w, l.clip));
+  scene.render(w, fresh);
+  $("title").textContent = w.title;
+  $("goal").textContent = w.player_goal;
+  $("mode").textContent = { claude: "Claude API", "claude-code": "Claude", mock: "Offline mode" }[p.reactor] ?? p.reactor;
+  $("mode").className = `badge ${p.reactor === "mock" ? "mock" : "claude"}`;
+  $("notice").textContent = p.notice;
+  $("clock").textContent = w.time;
+  $("turn").textContent = `turn ${w.turn}`;
+  renderSuggestion(w);
+  renderPeople();
+  renderLog(w);
+  renderTimelinePanel();
+  renderClipCard();
+  renderLetters(w);
+  renderInspector();
+  $("pause").hidden = !w.pause_reason || w.turn === 0;
+  $("pause").textContent = `⏸ ${w.pause_reason}`;
+}
+
+/** A clip from this turn that you're in, written line by line: you can break into it as it plays. */
+function liveClip(w: World, id: string): Clip | undefined {
+  const player = w.characters.find((c) => c.is_player)!.id;
+  return w.clips.find((c) => c.id === id && c.turn === w.turn && c.beats.length > 0 && c.members.includes(player));
+}
+
+/** Stop the scene that's playing right after the last line you saw, and take over. */
+function interrupt() {
+  const w = state.world;
+  const line = lastShown ?? w.log.find((l) => l.turn === w.turn && liveClip(w, l.clip));
+  const clip = line && liveClip(w, line.clip);
+  if (!line || !clip) return;
+  const beat = clip.beats.find((b) => b.character === line.speaker && (b.says === line.text || b.action === line.text));
+  // nothing seen yet: stop before the first line
+  const at = lastShown && beat ? beat.at : Math.max(0, (clip.beats[0]?.at ?? 0) - 0.01);
+  scene.stopPlayback();
+  run(() => api.breakIn(clip.id, at), "Stopping the scene…");
+}
+
+async function run(fn: () => Promise<Payload>, label: string) {
+  if (busy) return;
+  busy = true;
+  setBusy(true, label);
+  const prev = state.world.turn;
+  try {
+    const p = await fn();
+    apply(p, p.world.turn < prev ? -1 : prev);
+  } catch (e) {
+    $("notice").textContent = String(e);
+  } finally {
+    busy = false;
+    setBusy(false);
+  }
+}
+
+const act = (a: PlayerAction, label: string) => {
+  if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
+  return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked }), label);
+};
+
+let refocus = false; // put the cursor back in the box afterwards only if you were typing
+
+function setBusy(on: boolean, label = "") {
+  if (on) refocus = document.activeElement === $("input");
+  for (const id of ["say", "silent", "input", "modeBtn"]) $<HTMLInputElement>(id).disabled = on;
+  $("status").textContent = on ? label : "";
+  scene.setThinking(on, state.world);
+  if (!on && refocus) $("input").focus();
+}
+
+// ---------------------------------------------------------------- say / do
+
+function setMode(m: "say" | "do") {
+  mode = m;
+  const b = $("modeBtn");
+  b.textContent = m === "say" ? "Say" : "Do";
+  b.className = `mode ${m}`;
+  $<HTMLInputElement>("input").placeholder = m === "say" ? "Say something… (Enter)" : "Do something… e.g. close the door, bring Priya a coffee (Enter)";
+  $("say").textContent = m === "say" ? "Send" : "Plan";
+  clearPreview();
+}
+
+function renderSuggestion(w: World) {
+  const b = $<HTMLButtonElement>("suggest");
+  const left = w.pending_plan?.steps.length ?? 0;
+  b.hidden = !w.suggestion && !left;
+  $("editPlan").hidden = !!w.suggestion || !left;
+  if (w.suggestion) b.innerHTML = `${esc(w.suggestion.label)} →<span class="key">Enter</span>`;
+  else if (left) b.innerHTML = `Continue: ${esc(w.pending_plan!.summary)} (${left} step${left > 1 ? "s" : ""} left) →<span class="key">Enter</span>`;
+}
+
+const planMinutes = (p: ActionPlan) => p.steps.reduce((n, s) => n + s.minutes, 0);
+
+/** Following a suggested move is a turn of its own: it takes time and others react to it. */
+function followSuggestion() {
+  const s = state.world.suggestion;
+  if (s) return act({ follow_suggestion: true }, `${s.label}…`);
+  const left = state.world.pending_plan;
+  if (left) act({ continue_plan: true }, `You ${left.summary}…`);
+}
+
+function clearPreview() {
+  pending = null;
+  $("preview").hidden = true;
+}
+
+async function submit() {
+  const input = $<HTMLInputElement>("input");
+  let text = input.value.trim();
+  if (pending) return confirmPlan();
+  if (!text) return followSuggestion();
+  if (text.startsWith("*")) { setMode("do"); text = text.replace(/^\*+|\*+$/g, "").trim(); }
+  if (mode === "say") {
+    input.value = "";
+    return act({ say: text }, "They're reacting…");
+  }
+  // Do: ask for a plan first, show it, and wait for you to confirm
+  busy = true;
+  setBusy(true, "Working out what that looks like…");
+  try {
+    showPreview(await api.plan(text));
+  } catch (e) {
+    $("notice").textContent = String(e);
+  } finally {
+    busy = false;
+    setBusy(false);
+  }
+}
+
+/** The steps left of an interrupted action, ready to change: remove steps, or rewrite them in words. */
+function editLeftover() {
+  const left = state.world.pending_plan;
+  if (left) showPreview(structuredClone(left), true);
+}
+
+function showPreview(p: ActionPlan, editing = false) {
+  const el = $("preview");
+  el.hidden = false;
+  el.className = p.feasible ? "" : "bad";
+  if (!p.feasible) {
+    pending = null;
+    el.innerHTML = `<div class="summary neg">Can't do that here</div><div>${esc(p.why_not)}</div>
+      <div class="buttons"><button id="pvCancel" class="small">OK</button></div>`;
+    $("pvCancel").onclick = clearPreview;
+    return;
+  }
+  pending = p;
+  const m = planMinutes(p);
+  const mins = m < 1 ? `${Math.round(m * 60)} sec` : `${m.toFixed(m % 1 ? 1 : 0)} min`;
+  const step = (s: PlanStep) => esc(s.text) + `<span class="muted">${s.move_to ? ` · ${esc(placeName(s.move_to))}` : ""}${s.door ? ` · door ${esc(s.door.split(":")[1])}` : ""}</span>`;
+  const x = (i: number) => (editing && p.steps.length > 1 ? `<button class="small x" data-i="${i}" title="Remove this step">×</button>` : "");
+  el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
+    <ol>${p.steps.map((s, i) => `<li>${step(s)}${x(i)}</li>`).join("")}</ol>
+    <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
+    <div class="buttons"><button id="pvGo">Do it (Enter)</button>${editing ? `<button id="pvWords" class="small">Rewrite…</button>` : ""}<button id="pvCancel" class="small">${editing ? "Cancel" : "Edit"}</button></div>`;
+  $("pvGo").onclick = confirmPlan;
+  $("pvCancel").onclick = () => { clearPreview(); $("input").focus(); };
+  el.querySelectorAll<HTMLButtonElement>(".x").forEach((b) => (b.onclick = () => {
+    p.steps.splice(Number(b.dataset.i), 1);
+    showPreview(p, true);
+  }));
+  if (editing) $("pvWords").onclick = () => {
+    // put the steps in the Do box as words, to change and plan again ("…and take Theo with me")
+    clearPreview();
+    setMode("do");
+    const input = $<HTMLInputElement>("input");
+    input.value = p.steps.map((s) => s.text).join(", then ");
+    input.focus();
+  };
+}
+
+function confirmPlan() {
+  if (!pending) return;
+  const plan = pending;
+  clearPreview();
+  $<HTMLInputElement>("input").value = "";
+  act({ plan }, "Doing it…");
+}
+
+function placeName(where: string) {
+  if (where.startsWith("near:")) return `next to ${state.world.characters.find((c) => c.id === where.slice(5))?.name ?? where.slice(5)}`;
+  if (where.startsWith("tile:")) return "there";
+  if (where.startsWith("at:")) {
+    const f = state.world.room.furniture.find((f) => f.id === where.slice(3));
+    return `at ${f?.label || where.slice(3).replace(/_/g, " ")}`;
+  }
+  return `at the ${where.replace(/_/g, " ")}`;
+}
+
+// ---------------------------------------------------------------- right-click menu
+
+async function openMenu(tile: Tile, x: number, y: number) {
+  if (busy) return;
+  const el = $("menu");
+  let items: MenuItem[] = [];
+  try {
+    items = await api.menu(tile[0], tile[1]);
+  } catch (e) {
+    $("notice").textContent = String(e);
+    return;
+  }
+  el.innerHTML = items.length
+    ? items.map((m, i) => `<div class="item" data-i="${i}">${esc(m.label)}${m.plan && planMinutes(m.plan) >= 1 ? `<span class="tag">${planMinutes(m.plan)} min</span>` : ""}</div>`).join("")
+    : `<div class="empty">Nothing to do here</div>`;
+  el.hidden = false;
+  el.style.left = `${Math.min(x, window.innerWidth - 220)}px`;
+  el.style.top = `${Math.min(y, window.innerHeight - el.offsetHeight - 10)}px`;
+  for (const node of el.querySelectorAll<HTMLElement>(".item"))
+    node.onclick = () => {
+      const m = items[Number(node.dataset.i)];
+      el.hidden = true;
+      if (m.plan) return act({ plan: m.plan }, `${m.label}…`);
+      setMode(m.mode);
+      const input = $<HTMLInputElement>("input");
+      input.value = m.prefill ?? "";
+      input.focus();
+    };
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (!$("menu").contains(e.target as Node)) $("menu").hidden = true;
+  // clicking anywhere but the text box leaves it, so WASD moves the camera again
+  if (e.target !== $("input")) $("input").blur();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { $("menu").hidden = true; clearPreview(); }
+});
+
+// ---------------------------------------------------------------- panels
+
+const nameOf = (w: World, id: string | null) => w.characters.find((c) => c.id === id)?.name ?? "";
+const moodColor = (m: number) => (m >= 50 ? "#4caf50" : m >= 30 ? "#f0b429" : "#e5484d");
+
+function renderPeople() {
+  const w = state.world;
+  $("people").innerHTML = w.characters
+    .map((c) => {
+      const mood = c.is_player ? "" : `<div class="mini"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>`;
+      const cls = ["person", c.id === selected ? "selected" : "", c.status === "left" ? "left" : ""].join(" ");
+      return `<div class="${cls}" data-id="${c.id}" title="${esc(c.area)}"><div class="face" style="background:${c.color}"></div>${esc(c.name)}${mood}</div>`;
+    })
+    .join("");
+  for (const el of $("people").querySelectorAll<HTMLElement>(".person")) el.onclick = () => select(el.dataset.id!, true);
+}
+
+function renderLog(w: World) {
+  const el = $("log");
+  let lastMinute = -1;
+  const player = w.characters.find((c) => c.is_player)!.id;
+  el.innerHTML = w.log
+    .slice(0, revealed)
+    .map((l) => {
+      const minute = Math.floor(l.time / 60);
+      const stamp = minute !== lastMinute && l.kind !== "system" ? `<div class="stamp">${clockAt(w, l.time)}</div>` : "";
+      lastMinute = minute;
+      const who = nameOf(w, l.speaker);
+      const isPlayer = w.characters.find((c) => c.id === l.speaker)?.is_player;
+      let body: string;
+      if (l.kind === "speech") body = `<div class="line speech"><b>${esc(who)}:</b> ${esc(l.text)}</div>`;
+      else if (l.kind === "action" && isPlayer) body = `<div class="line action">${l.text === "stays silent." ? "You stay silent." : `You ${esc(l.text)}`}</div>`;
+      else if (l.kind === "action") body = `<div class="line action">${esc(who)} ${esc(l.text)}</div>`;
+      else if (l.kind === "clip") body = `<div class="line action clipline" data-clip="${l.clip}" title="Open this clip">▸ ${esc(l.text)}</div>`;
+      else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
+      // things you didn't see or hear: you watch from above, but it's marked
+      if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
+      return stamp + body;
+    })
+    .join("");
+  el.scrollTop = el.scrollHeight;
+  for (const n of el.querySelectorAll<HTMLElement>("[data-clip]")) n.onclick = () => showClip(n.dataset.clip!);
+}
+
+function clockAt(w: World, seconds: number) {
+  const [h, m] = w.start_time.split(":").map(Number);
+  const total = h * 60 + m + Math.floor(seconds / 60);
+  const hh = Math.floor(total / 60), mm = total % 60;
+  return `${((hh + 11) % 12) + 1}:${String(mm).padStart(2, "0")}`;
+}
+
+function renderTimelinePanel() {
+  renderTimeline($("timeline"), state, openClip, {
+    onClip: showClip,
+    onRewind: (t) => run(() => api.rewind(t), "Rewinding…"),
+  });
+}
+
+function showClip(id: string) {
+  openClip = openClip === id ? "" : id;
+  renderTimelinePanel();
+  renderClipCard();
+}
+
+function secs(w: World, at: number) {
+  const s = Math.floor(at % 60);
+  return `${clockAt(w, at)}:${String(s).padStart(2, "0")}`;
+}
+
+function renderClipCard() {
+  const w = state.world;
+  const el = $("clipcard");
+  const clip = w.clips.find((c) => c.id === openClip);
+  el.hidden = !clip;
+  if (!clip) return;
+  const end = clip.start + (clip.cut_at ?? clip.duration);
+  const who = clip.members.map((m) => (m === w.characters.find((c) => c.is_player)!.id ? "you" : nameOf(w, m))).join(", ");
+  const cut = clip.cut_at;
+  const breakBtn = (at: number) => `<button data-at="${at}" title="Rewind to this moment and take over">Break in</button>`;
+  let body: string;
+  if (clip.beats.length) {
+    body = clip.beats.map((b) => {
+      const gone = cut !== null && b.at > cut;
+      const text = [b.action ? `<i>${esc(nameOf(w, b.character))} ${esc(b.action)}</i>` : "", b.says ? `<b>${esc(nameOf(w, b.character))}:</b> ${esc(b.says)}` : ""].filter(Boolean).join(" ");
+      return `<div class="beat ${gone ? "gone" : ""}"><span class="t">+${Math.round(b.at)}s</span><span class="txt">${text}</span>${gone ? "" : breakBtn(b.at)}</div>`;
+    }).join("");
+  } else {
+    body = clip.moments.map((m) => `<div class="beat"><span class="t">+${Math.round(m.at)}s</span><span class="txt">${esc(m.text)}</span>${breakBtn(m.at)}</div>`).join("")
+      + `<div class="buttons"><button id="cExpand">Expand line by line</button></div>`;
+  }
+  const effects = clip.effects.map((e) => `${esc(nameOf(w, e.character))} ${signed(e.delta)} ${esc(e.label)}`).join(" · ");
+  el.innerHTML = `<div class="head"><span class="muted">${secs(w, clip.start)}–${secs(w, end)} · ${esc(who)}</span><button id="cClose" class="small">×</button></div>
+    <div class="summary">${esc(clip.summary)}</div>${body}
+    ${cut !== null ? `<div class="effects">You broke in at +${Math.round(cut)}s. Crossed-out lines never happened.</div>` : ""}
+    ${effects ? `<div class="effects">${effects}</div>` : ""}`;
+  $("cClose").onclick = () => showClip(clip.id);
+  $("cExpand")?.addEventListener("click", () => run(() => api.expand(clip.id), "Writing it out…"));
+  for (const b of el.querySelectorAll<HTMLElement>("[data-at]"))
+    b.onclick = () => run(() => api.breakIn(clip.id, Number(b.dataset.at)), "Breaking in…");
+}
+
+function renderLetters(w: World) {
+  const events = w.log.filter((l) => l.kind === "event").map((l) => ({ ...l, key: `${l.turn}:${l.text}` }));
+  const shown = events.filter((e) => !dismissed.has(e.key)).slice(-4).reverse();
+  $("letters").innerHTML = shown
+    .map((e) => `<div class="letter ${e.turn < w.turn ? "old" : ""}" data-key="${esc(e.key)}" title="Click to dismiss">
+        <div class="when">${clockAt(w, e.time)}</div>${esc(e.text)}</div>`)
+    .join("");
+  for (const el of $("letters").querySelectorAll<HTMLElement>(".letter"))
+    el.onclick = () => { dismissed.add(el.dataset.key!); renderLetters(state.world); };
+}
+
+function renderInspector() {
+  const w = state.world;
+  const c = w.characters.find((x) => x.id === selected);
+  $("inspector").innerHTML = !c ? `<p class="muted">Click someone.</p>` : c.is_player ? playerPanel(w, c) : npcPanel(w, c);
+}
+
+const HEARD: Record<string, string> = { clear: "heard you clearly", partial: "caught only fragments", none: "didn't hear you" };
+
+function npcPanel(w: World, c: Character) {
+  const showPrivate = $<HTMLInputElement>("spoilers").checked;
+  const thoughts = c.thoughts.length
+    ? c.thoughts.map((t) => `<li><span>${esc(t.label)}</span><span class="${t.mood >= 0 ? "pos" : "neg"}">${signed(t.mood)}</span><span class="muted">${fmtMin(t.minutes_left)}</span></li>`).join("")
+    : `<li class="muted">nothing on their mind</li>`;
+  const opinions = Object.entries(c.opinions)
+    .map(([id, v]) => {
+      const why = c.memories.filter((m) => m.about === id)
+        .map((m) => `<div class="why">${esc(m.reason)} <span class="${m.delta >= 0 ? "pos" : "neg"}">${signed(m.delta)}</span></div>`).join("");
+      return `<div class="op"><div class="row"><span>${esc(nameOf(w, id))}</span>${opBar(v)}<span>${signed(v)}</span></div>${why}</div>`;
+    }).join("");
+  const where = c.status === "left" ? `<span class="neg">left</span>` : `in the ${esc(c.area)}${c.hears && w.turn > 0 ? ` · ${HEARD[c.hears] ?? c.hears}` : ""}`;
+  return `
+    <h3>${esc(c.name)} <span class="muted">${esc(c.role)}</span></h3>
+    <p class="muted">${where}</p>
+    ${c.action || c.activity ? `<p class="muted"><i>${esc(c.action || c.activity)}</i></p>` : ""}
+    ${c.plan ? `<p class="muted">Agreed to: ${esc(c.plan.label)}</p>` : ""}
+    <div class="label">Mood <b>${c.mood_now}</b></div>
+    <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>
+    <div class="label">Thoughts <span class="muted">(base ${c.base_mood})</span></div>
+    <ul class="thoughts">${thoughts}</ul>
+    <div class="label">Opinions</div>${opinions}
+    <div class="label">Traits</div>
+    <div class="traits">${c.traits.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+    ${showPrivate && c.private ? `<div class="label">Private</div><p class="private">${esc(c.private)}</p>` : ""}
+    ${showPrivate && c.beliefs.length ? `<div class="label">What they think is going on</div><ul class="beliefs">${c.beliefs.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`;
+}
+
+function playerPanel(w: World, c: Character) {
+  const rows = w.characters.filter((o) => !o.is_player)
+    .map((o) => `<div class="row"><span>${esc(o.name)}</span>${opBar(o.opinions[c.id])}<span>${signed(o.opinions[c.id])}</span></div>`).join("");
+  return `<h3>You <span class="muted">${esc(c.role)}</span></h3>
+    <p class="muted">in the ${esc(c.area)}</p>
+    <div class="label">What they think of you</div>${rows}
+    <div class="label">Your goal</div><p>${esc(w.player_goal)}</p>`;
+}
+
+const fmtMin = (m: number) => (m >= 60 ? `${Math.round(m / 60)}h` : `${Math.max(1, Math.round(m))}m`);
+const signed = (n: number) => (n > 0 ? `+${n}` : String(n));
+const opBar = (v: number) => {
+  const left = v < 0 ? 50 + v / 2 : 50, width = Math.abs(v) / 2;
+  return `<div class="opbar"><div style="left:${left}%;width:${width}%;background:${v >= 0 ? "#4caf50" : "#e5484d"}"></div></div>`;
+};
+const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
+
+// ---------------------------------------------------------------- input
+
+$("say").onclick = submit;
+$("interrupt").onclick = interrupt;
+$("suggest").onclick = followSuggestion;
+$("editPlan").onclick = editLeftover;
+$("silent").onclick = () => act({}, "You stay silent…");
+$("modeBtn").onclick = () => { setMode(mode === "say" ? "do" : "say"); $("input").focus(); };
+$("input").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") submit();
+  if (e.key === "Tab") { e.preventDefault(); setMode(mode === "say" ? "do" : "say"); }
+});
+$("input").addEventListener("input", () => pending && clearPreview()); // editing the text drops the old plan
+$("restart").onclick = () => { dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
+$("spoilers").onchange = renderInspector;
+$<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
+$("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
+$("expand").onclick = () => $("convo").classList.toggle("expanded");
+
+// ---------------------------------------------------------------- start screen
+
+let scenarios: ScenarioInfo[] = [];
+let picked = "";
+
+async function openStart() {
+  scenarios = await api.scenarios();
+  picked = picked || (state.world.turn > 0 ? "continue" : state.world.scenario_id);
+  $("start").hidden = false;
+  renderStart();
+}
+
+function renderStart() {
+  const w = state.world;
+  const cont = w.turn > 0
+    ? `<div class="card continue ${picked === "continue" ? "sel" : ""}" data-id="continue"><div class="t">Continue</div><div class="p">${esc(w.title)} · turn ${w.turn} · ${esc(w.time)}</div></div>`
+    : "";
+  $("startList").innerHTML = cont + scenarios.map((s) =>
+    `<div class="card ${picked === s.id ? "sel" : ""}" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="p">${esc(s.people.join(", "))}</div></div>`).join("");
+  for (const el of $("startList").querySelectorAll<HTMLElement>(".card"))
+    el.onclick = () => { picked = el.dataset.id!; renderStart(); };
+  const s = scenarios.find((x) => x.id === picked);
+  if (picked === "continue" || !s) {
+    $("startDetail").innerHTML = `<h2>${esc(w.title)}</h2><p>${esc(w.premise)}</p><div class="label">Your goal</div><p>${esc(w.player_goal)}</p>
+      <button class="go" id="go">Continue at ${esc(w.time)}</button>`;
+    $("go").onclick = () => { $("start").hidden = true; };
+    return;
+  }
+  $("startDetail").innerHTML = `<h2>${esc(s.title)}</h2><p>${esc(s.premise)}</p>
+    <div class="label">Your goal</div><p>${esc(s.goal)}</p>
+    <div class="label">People</div><div class="chips">${s.people.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
+    <div class="label">Places</div><div class="chips">${s.places.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
+    <button class="go" id="go">Start this rehearsal</button>`;
+  $("go").onclick = () => {
+    $("start").hidden = true;
+    dismissed.clear();
+    openClip = "";
+    run(() => api.reset(s.id), "Setting the scene…").then(() => {
+      selected = state.world.characters.find((c) => !c.is_player)?.id ?? "";
+      select(selected, false);
+    });
+  };
+}
+
+$("menuBtn").onclick = openStart;
+
+boot().then(openStart).catch((e) => ($("notice").textContent = `Can't reach the backend: ${e}`));

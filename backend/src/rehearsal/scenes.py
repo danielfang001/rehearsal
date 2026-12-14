@@ -1,0 +1,218 @@
+"""Model calls, one per scene.
+
+A scene is a group of people who can see or hear each other. Each scene gets one call that
+returns a clip: a summary, a few timed key moments, and the outcome (mood and opinion changes,
+where people end up, what they're doing). In detail mode, used for scenes the player is in, the
+call also writes the line-by-line beats. Otherwise the beats are written later, only if someone
+expands the clip, and they must match the outcome already stored.
+
+Every person's block in the prompt is marked as known only to them. A scene shares a call
+because its members perceive the same conversation; private knowledge still has to stay private.
+"""
+
+import random
+from typing import Protocol
+
+from pydantic import BaseModel
+
+from rehearsal import llm
+from rehearsal.perception import perceive
+from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, Moment, World
+from rehearsal.world_map import SEATS, area_of
+
+
+class SceneOut(BaseModel):
+    summary: str
+    duration_seconds: float
+    moments: list[Moment]
+    effects: list[ClipEffect]
+    ends: list[ClipEnd]
+    beats: list[Beat]
+    player_should_respond: bool
+    suggest_label: str
+    suggest_move_to: str
+    companions: list[str]
+    drops_plan: list[str]
+
+
+class ExpandOut(BaseModel):
+    beats: list[Beat]
+
+
+class Director(Protocol):
+    name: str
+
+    def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut: ...
+
+    def expand(self, w: World, clip: Clip) -> list[Beat]: ...
+
+
+# ---------------------------------------------------------------- prompts
+
+SYSTEM = """You run the non-player characters in one scene of a realistic simulation of everyday life.
+Realism matters more than drama or kindness: real people get defensive, change the subject, miss the point,
+remember slights. They also have ordinary days: most of the time nothing big is about to happen.
+Nobody knows what the player plans or wants. A character knows only their own block: what they see, what
+they've heard, and their private knowledge. If the player walks in, that's a person walking in; don't hint at,
+expect, or guess at news unless the character has a concrete reason in their block.
+
+A scene is a group of people who can see or hear each other. You get one block per character,
+marked as known ONLY to that character: what they see, what they've heard (exactly as they heard it:
+fragments if they were far, nothing if they couldn't hear), their private knowledge, mood and opinions.
+A character acts only on their own block. Never let one character use what only another knows.
+
+Write what happens next in this scene, from now until a natural pause, as a clip:
+- `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").
+- `duration_seconds`: realistic length (a short exchange 10-30, an argument 30-90, nothing much 5-15).
+- `moments`: 1-4 key moments with `at` (seconds from the start of the clip) and a short text.
+- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-240, label like "Blindsided by news")
+  and opinion changes (kind "opinion": `about` a character id, delta -20..20, label = the reason).
+  Give each a unique id: t1, t2... for thoughts, o1, o2... for opinions. Small things +/-2 to 5, big news 10-20.
+  Don't add effects for nothing. If a new thought is another case of a thought the character already has
+  (another excuse, another interruption), set `repeats` to that thought's exact label: repeats count less each
+  time and only 3 of a kind stay. Otherwise `repeats` is "".
+- `ends`: one per non-player character in the scene: `move_to` (landmark or area name, "near:<id>", or "" to stay),
+  `activity` (what they're doing afterwards, ongoing: "typing the staffing plan"), and 0-2 `new_beliefs`
+  (their own short notes on what's going on, from their point of view; can be wrong).
+- `beats`: {beats_rule}
+- `player_should_respond`: true if someone spoke to the player, asked them something, or is waiting on them.
+- If the player proposes going somewhere together, or someone asks the player to come along, and someone agrees:
+  `suggest_label` (button text, imperative: "Go out to the bench with Marcus"), `suggest_move_to` (the place),
+  `companions` (ids of those who agreed; they wait for the player and go together). Otherwise "", "", [].
+  Never move the player: they decide next turn.
+- `drops_plan`: ids of characters who give up on something they agreed to (e.g. waited too long).
+- Movement is real only through `move_to`. Whenever a beat or end has someone change place (walks over, steps
+  into the hallway, sits down on the couch, leaves the room), set `move_to` to where they end up. To stand in a
+  doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
+  Describe people where they really are: the blocks say who is sitting on what and where everyone stands.
+- Characters have their own lives. Usually 0-1 characters speak. Lines are short, real speech.
+  Only talk to someone within ~4 tiles; walk over first otherwise.
+- Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
+
+BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
+  `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
+  "<door id>:closed" if they open or close a door, else ""), and `causes`: the ids of the
+  effects this beat brings about. Every effect must be caused by exactly one beat."""
+BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
+
+EXPAND_SYSTEM = """You expand a summarized clip from a rehearsal simulator into its line-by-line beats.
+The outcome is already decided and other things depend on it: the beats must pass through the key moments
+at about their times, and lead to exactly the listed effects and end states. Each beat: `at` (seconds from
+the clip start, increasing, within the duration), `character` (id), `says` (short real speech or ""),
+`action` (or ""), `move_to` (or ""), `door` ("<door id>:open|closed" or ""), `causes` (ids of the effects it
+brings about; each effect exactly once).
+Characters act only on what they knew; their blocks show it."""
+
+
+def _blocks(w: World, members: list[str]) -> str:
+    # never the title or premise: those say what the player plans, and the characters don't know that
+    out = [f"SETTING: {w.setting}" if w.setting else "", f"TIME NOW: {w.time_str()}", ""]
+    player = w.player()
+    if player.id in members:
+        out.append(f"The player ({player.id}) is in this scene. You don't control them.")
+    for cid in members:
+        c = w.char(cid)
+        if c.is_player:
+            continue
+        out.append(f"=== {c.name} (id {c.id}, {c.role}). ONLY {c.name.upper()} KNOWS THIS BLOCK ===")
+        out.append(f"traits: {', '.join(c.traits)}")
+        out.append(f"private: {c.private}")
+        th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
+        out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        for o in w.characters:
+            if o.id == c.id:
+                continue
+            why = "; ".join(f"{m.reason} ({m.delta:+d})" for m in c.memories if m.about == o.id)
+            out.append(f"opinion of {o.id}: {c.opinion(o.id)}{' (' + why + ')' if why else ''}")
+        out.append(perceive(w, c))
+        out.append("")
+    places = ", ".join(a.name for a in w.room.areas) + "; landmarks: " + ", ".join(
+        f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())
+    out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
+    out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
+        f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if f.kind == "door"))
+    out.append("SEATS (sit with at:<seat id>): " + ", ".join(
+        f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind in SEATS and f.label) )
+    return "\n".join(out)
+
+
+def _beside(w: World, door) -> tuple[int, int]:
+    """A floor tile next to a door, to say which room it's off."""
+    for dx, dy in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+        t = (door.x + dx, door.y + dy)
+        if area_of(w.room, t) not in ("doorway", "lawn"):
+            return t
+    return (door.x, door.y)
+
+
+
+class LLMDirector:
+    def __init__(self, backend: str):
+        self.backend = backend
+        self.name = {"cli": "claude-code", "api": "claude"}[backend]
+
+    def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
+        system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
+        return llm.ask_json(self.backend, system, _blocks(w, members), SceneOut)
+
+    def expand(self, w: World, clip: Clip) -> list[Beat]:
+        prompt = (
+            _blocks(w, clip.members)
+            + f"\n\nCLIP ({clip.duration:.0f} s): {clip.summary}\nKEY MOMENTS:\n"
+            + "\n".join(f"  {m.at:.0f}s: {m.text}" for m in clip.moments)
+            + "\nEFFECTS (each caused by exactly one beat):\n"
+            + "\n".join(f"  {e.id}: {e.character} {e.kind} {e.delta:+d} '{e.label}'{' about ' + e.about if e.about else ''}" for e in clip.effects)
+            + "\nEND STATES:\n"
+            + "\n".join(f"  {e.character}: ends at '{e.move_to or 'same place'}', then {e.activity}" for e in clip.ends)
+        )
+        return llm.ask_json(self.backend, EXPAND_SYSTEM, prompt, ExpandOut).beats
+
+
+# ---------------------------------------------------------------- offline mock
+
+RULES = [
+    (("leave", "leaving", "quit", "resign", "new job", "offer", "two weeks"), -12, -6, "Blindsided by news"),
+    (("sorry", "apologize", "my fault"), 2, 4, "Got an apology"),
+    (("thank", "appreciate", "grateful", "learned a lot"), 4, 6, "Felt appreciated"),
+    (("stupid", "whatever", "shut up", "ridiculous", "your fault"), -10, -15, "Insulted"),
+]
+FILLER = ["Sure, go on.", "Hm.", "Okay...", "Right.", "Is that it?"]
+
+
+class MockDirector:
+    """Keyword rules and canned lines, so the UI and engine work without a model."""
+
+    name = "mock"
+
+    def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
+        player = w.player()
+        heard = [l for l in w.log if l.speaker == player.id and l.kind == "speech"]
+        last = heard[-1] if heard else None
+        npcs = [w.char(m) for m in members if not w.char(m).is_player]
+        effects, beats, ends = [], [], []
+        speaker = None
+        for c in npcs:
+            fresh = last and last.witnesses.get(c.id) == "clear" and w.log.index(last) >= c.seen_upto
+            if fresh:
+                speaker = speaker or c
+                for words, mood, op, label in RULES:
+                    if any(word in last.text.lower() for word in words):
+                        effects.append(ClipEffect(id=f"t{len(effects)}", character=c.id, kind="thought", label=label, delta=mood, minutes=30))
+                        effects.append(ClipEffect(id=f"o{len(effects)}", character=c.id, kind="opinion", label=label.lower(), delta=op, about=player.id))
+            ends.append(ClipEnd(character=c.id, move_to="", activity=c.activity or "working", new_beliefs=[]))
+        if speaker:
+            beats = [Beat(at=2, character=speaker.id, says=rng.choice(FILLER), action="", move_to="", causes=[e.id for e in effects])]
+        summary = f"{speaker.name} answers the player briefly" if speaker else "Everyone carries on with what they were doing"
+        return SceneOut(
+            summary=summary, duration_seconds=8 if speaker else 5,
+            moments=[Moment(at=2, text=summary)], effects=effects, ends=ends,
+            beats=beats if detail else [], player_should_respond=bool(speaker),
+            suggest_label="", suggest_move_to="", companions=[], drops_plan=[],
+        )
+
+    def expand(self, w: World, clip: Clip) -> list[Beat]:
+        who = next((m for m in clip.members if not w.char(m).is_player), clip.members[0])
+        beats = [Beat(at=m.at, character=who, says="", action=m.text, move_to="", causes=[]) for m in clip.moments]
+        if beats:
+            beats[-1].causes = [e.id for e in clip.effects]
+        return beats

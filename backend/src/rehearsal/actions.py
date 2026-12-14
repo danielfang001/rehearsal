@@ -1,0 +1,202 @@
+"""What the player can do besides talking.
+
+- PlayerAction: everything you do in one turn (walk somewhere, do something, say something, wait).
+- ActionPlan: a concrete version of a "Do" action. Free text like "grab two coffees and bring one
+  to Priya" goes to Claude first, which returns a plan (steps, where you end up, how long it
+  takes). You see the plan and confirm it before it happens, so nothing surprising occurs.
+- menu(): the right-click options for whatever is at a tile (a person, an object, the floor).
+"""
+
+import re
+
+from pydantic import BaseModel
+
+from rehearsal import llm
+from rehearsal.state import Furniture, World
+from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
+
+
+class PlanStep(BaseModel):
+    text: str  # second person, no subject: "close the meeting room door"
+    move_to: str  # where to go first: landmark, area, "at:<object id>", "near:<id>", "tile:x,y", or "" to stay
+    door: str  # "<door id>:open" / "<door id>:closed", or ""
+    through: bool = False  # go through the door in this step (closing it behind you)
+    minutes: float  # time for the step itself, not counting the walk
+
+
+class ActionPlan(BaseModel):
+    summary: str  # second person, no subject: "make two coffees and hand one to Priya"
+    steps: list[PlanStep]
+    feasible: bool
+    why_not: str  # if not feasible: why, in one short sentence
+
+
+class PlayerAction(BaseModel):
+    say: str | None = None
+    walk_to: tuple[int, int] | None = None
+    plan: ActionPlan | None = None
+    wait_minutes: float = 0
+    follow_suggestion: bool = False  # go along with the suggested move (and whoever agreed to come)
+    continue_plan: bool = False  # carry on with the steps left from an action someone interrupted
+
+
+class MenuItem(BaseModel):
+    label: str
+    plan: ActionPlan | None = None  # ready to run
+    prefill: str | None = None  # or: put this text in the input box
+    mode: str = "say"  # for prefill: "say" or "do"
+
+
+# ---------------------------------------------------------------- planning free-text actions
+
+PLAN_SYSTEM = """You turn a player's free-text action in a rehearsal simulator into concrete steps.
+The simulator is a realistic place; the player is practicing a real situation.
+
+Rules:
+- Only physical, realistic actions the player could do here. Speech goes elsewhere; if the text is
+  mostly something to say, plan only the physical part (e.g. "walk over to Priya").
+- `summary`: second person without a subject, short: "close the doors and head outside".
+- `steps`: 1-8 steps in order. Each step: `text` (short, "close the meeting room door"), `move_to` (where the
+  player goes first: a landmark or area name, "at:<object id>", "near:<character id>", or "" to stay),
+  To do something with or next to a person, go to "near:<their id>". To sit, go to "at:<seat id>"; if someone
+  already sits there you get the spot beside them. Pick objects by the area they're in: "the couch" next to
+  someone means the seat they're on or near, not another one across the house.
+  `door` ("<door id>:open" or "<door id>:closed" if the step opens or closes a door, else ""), `through` (true if
+  the player goes through that door in this step, e.g. "step out and close it behind you"), and `minutes`
+  (time for the step itself, not counting walking, 0.05 to 30). For a door step leave `move_to` empty: the
+  player walks to the door. "All the doors" means one step per door, in a sensible walking order. Only use ids
+  from the lists.
+- `feasible`: false only if it's impossible here (no such object, physically absurd). Then explain in `why_not`.
+  Unusual or socially awkward actions are feasible. The point is to see what happens."""
+
+
+def plan(backend: str, w: World, text: str) -> ActionPlan:
+    if backend == "mock":
+        return ActionPlan(summary=text, steps=[PlanStep(text=text, move_to="", door="", through=False, minutes=1)], feasible=True, why_not="")
+    return check_plan(w, llm.ask_json(backend, PLAN_SYSTEM, place_description(w) + f'\n\nPLAYER WANTS TO DO: "{text}"', ActionPlan))
+
+
+WITH = r"(?:next to|beside|join|over to|up to|sit by|sit with)"  # phrases that mean "end up next to them" ("go out back with Theo" doesn't)
+
+
+def check_plan(w: World, p: ActionPlan) -> ActionPlan:
+    """A step done next to someone ("sit next to Alex on the couch") must end up next to them.
+    If the place the model picked is far from that person, go to them instead (their seat if they sit)."""
+    for s in p.steps:
+        if s.door:
+            continue
+        for c in w.npcs():
+            if c.status != "present" or not re.search(rf"{WITH}\s+{re.escape(c.name)}\b", s.text, re.I):
+                continue
+            goal = resolve(w, s.move_to, w.player().id) if s.move_to else tuple(w.player().pos)
+            if goal is None or dist(goal, tuple(c.pos)) > 2:
+                seat = seat_at(w.room, tuple(c.pos))
+                s.move_to = f"at:{seat.id}" if seat and re.search(r"\bsit", s.text, re.I) else f"near:{c.id}"
+            break
+    return p
+
+
+def place_description(w: World) -> str:
+    lines = [f"TIME: {w.time_str()}", "AREAS: " + ", ".join(a.name for a in w.room.areas)]
+    lines.append("LANDMARKS: " + ", ".join(f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items()))
+    doors = [f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, in/near the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind == "door"]
+    lines.append("DOORS: " + ", ".join(doors))
+    things = [f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x + f.w // 2, f.y + f.h // 2))}{', a seat' if f.kind in SEATS else ''})"
+              for f in w.room.furniture if f.kind not in ("door", "wall", "glass", "tree")]
+    lines.append("OBJECTS: " + ", ".join(things))
+    p = w.player()
+    lines.append("PEOPLE:")
+    for c in w.characters:
+        if c.status != "present":
+            lines.append(f"- {c.id} ({c.name}): has left")
+            continue
+        seat = seat_at(w.room, tuple(c.pos))
+        where = f"in the {area_of(w.room, tuple(c.pos))}, " + (f"sitting on {seat.label or seat.kind} ({seat.id})" if seat else f"near {nearest_landmark(w.room, tuple(c.pos))}")
+        far = "" if c.is_player else f", {dist(tuple(c.pos), tuple(p.pos)):.0f} tiles from the player"
+        lines.append(f"- {c.id} ({c.name}{', the PLAYER' if c.is_player else ''}): {where}{far}")
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------- right-click menus
+
+def _plan(summary: str, move_to: str, minutes: float, door: str = "") -> ActionPlan:
+    """A one-step plan, for menu items."""
+    return ActionPlan(summary=summary, steps=[PlanStep(text=summary, move_to=move_to, door=door, through=False, minutes=minutes)], feasible=True, why_not="")
+
+
+def menu(w: World, x: int, y: int) -> list[MenuItem]:
+    tile = f"tile:{x},{y}"
+    p = w.player()
+    person = next((c for c in w.characters if tuple(c.pos) == (x, y) and c.status == "present"), None)
+    if person and person.is_player:
+        return [
+            MenuItem(label="Wait 1 minute", plan=_plan("wait for a minute", "", 1)),
+            MenuItem(label="Wait 5 minutes", plan=_plan("wait for five minutes", "", 5)),
+            MenuItem(label="Do something…", prefill="", mode="do"),
+        ]
+    if person:
+        n = person.name
+        return [
+            MenuItem(label=f"Walk over to {n}", plan=_plan(f"walk over to {n}", f"near:{person.id}", 0.1)),
+            MenuItem(label=f"Talk to {n}…", prefill=f"{n}, ", mode="say"),
+            MenuItem(label=f"Ask {n} for a private word", prefill=f"Hey {n}, do you have a minute? Could we talk somewhere quieter?", mode="say"),
+            MenuItem(label=f"Do something with {n}…", prefill=f"{n}: ", mode="do"),
+        ]
+    if not (0 <= x < w.room.width and 0 <= y < w.room.height):
+        return []
+    thing = next((f for f in w.room.furniture if f.x <= x < f.x + f.w and f.y <= y < f.y + f.h), None)
+    if thing:
+        return _thing_menu(w, thing, x, y)
+    if (x, y) in blocked(w.room):  # a bare wall
+        return [MenuItem(label="Walk over here", plan=_plan("walk over to the wall", tile, 0.05)),
+                MenuItem(label="Do something here…", prefill="", mode="do")]
+    if (x, y) == tuple(p.pos):
+        return []
+    area = area_of(w.room, (x, y))
+    items = [
+        MenuItem(label="Walk here", plan=_plan(f"walk to the {area}", tile, 0.05)),
+        MenuItem(label="Walk here and wait a minute", plan=_plan("walk over and wait for a minute", tile, 1)),
+    ]
+    if area == "street":
+        items.append(MenuItem(label="Leave for the day", plan=_plan("head off down the street", tile, 1)))
+    return items
+
+
+def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
+    label = thing.label or f"the {thing.kind}"
+    the = label if label.startswith(("the ", "a ", "an ", "your ")) or "'s " in label else f"the {label.lower()}"
+    here = f"tile:{x},{y}"
+    people = [c for c in w.npcs() if c.status == "present"]
+    items: list[MenuItem] = []
+    if thing.kind == "counter" and thing.label == "Coffee":
+        items += [MenuItem(label="Make yourself a coffee", plan=_plan("make yourself a coffee", here, 2))]
+        items += [MenuItem(label=f"Make a coffee for {c.name}", plan=_plan(f"make a coffee and bring it to {c.name}", f"near:{c.id}", 3)) for c in people]
+    elif thing.kind == "counter":
+        items += [MenuItem(label=f"Get something from {the}", plan=_plan(f"grab a drink from {the}", here, 1))]
+    elif thing.kind == "door":
+        closed = thing.state == "closed"
+        verb = "Open" if closed else "Close"
+        items += [MenuItem(label=f"{verb} {the}", plan=_plan(f"{verb.lower()} {the}", here, 0.1, f"{thing.id}:{'open' if closed else 'closed'}"))]
+    elif thing.kind == "board":
+        items += [MenuItem(label="Write on the whiteboard…", prefill="write on the whiteboard: ", mode="do")]
+    elif thing.kind == "window":
+        items += [MenuItem(label="Look out the window", plan=_plan("look out the window for a moment", here, 1))]
+    elif thing.kind == "desk":
+        items += [MenuItem(label=f"Wait by {the}", plan=_plan(f"wait by {the}", here, 1)),
+                  MenuItem(label=f"Leave a note on {the}…", prefill=f"leave a note on {the} that says: ", mode="do")]
+    elif thing.kind == "bed":
+        items += [MenuItem(label="Lie down for a few minutes", plan=_plan(f"lie down on {the} for a few minutes", here, 5))]
+    elif thing.kind == "tv":
+        items += [MenuItem(label="Turn the TV on", plan=_plan("turn the TV on", here, 0.2)),
+                  MenuItem(label="Turn the TV off", plan=_plan("turn the TV off", here, 0.2))]
+    elif thing.kind in ("chair", "bench", "sofa"):
+        items += [MenuItem(label=f"Sit on {the}", plan=_plan(f"sit down on {the}", f"at:{thing.id}", 0.2))]
+    elif thing.kind == "bin":
+        items += [MenuItem(label="Have a smoke", plan=_plan("light a cigarette by the ashtray and smoke it", here, 5))]
+    elif thing.kind in ("plant", "tree"):
+        items += [MenuItem(label=f"Stand by {the} for a minute", plan=_plan(f"stand by {the} for a minute", here, 1))]
+    elif thing.kind == "car":
+        items += [MenuItem(label="Lean on the car", plan=_plan("lean on the parked car", here, 1))]
+    items += [MenuItem(label=f"Walk over to {the}", plan=_plan(f"walk over to {the}", here, 0.05)),
+              MenuItem(label=f"Do something with {the}…", prefill=f"{the}: ", mode="do")]
+    return items
