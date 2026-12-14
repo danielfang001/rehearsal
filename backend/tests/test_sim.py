@@ -153,6 +153,22 @@ def test_breaking_in_keeps_only_what_happened_before():
     assert cut.clips[-1].cut_at == 5 and cut.clock == before.clock + 5
 
 
+def test_a_walk_goes_on_the_line_that_follows_it():
+    """The map plays a turn in order: someone walks over, then speaks. So each line carries the walk before it."""
+    w = world()
+    m = w.char("marcus")
+    start = tuple(m.pos)
+    beats = [
+        Beat(at=2, character="marcus", says="", action="", move_to="near:you", causes=[]),
+        Beat(at=5, character="marcus", says="Got a minute?", action="", move_to="", causes=[]),
+    ]
+    clip = make_clip(w, ["you", "marcus"], scene_out(beats=beats), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    line = next(l for l in w.log if l.text == "Got a minute?")
+    assert line.walk and tuple(line.walk[0]) == start and tuple(line.walk[-1]) == tuple(m.pos) != start
+
+
 # ---------------------------------------------------------------- turns
 
 def test_turn_advances_clock_and_keeps_old_state():

@@ -343,6 +343,7 @@ class LogLine(BaseModel):
     text: str
     witnesses: dict[str, str] = {}  # character id -> "clear" | "partial" (heard) | "saw"
     clip: str = ""  # the clip this line belongs to, if any
+    walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
 
 
 class Moment(BaseModel):

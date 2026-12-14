@@ -215,6 +215,10 @@ person stays where they are, whatever the text says. If a line's action sounds l
   - right-click a person or object for a menu
   - left-click a person to inspect them
   - older speech bubbles dim so the newest line stands out; hovering over a dimmed one shows it clearly
+  - a turn plays in order: each log line carries `walk`, the route its speaker walked just before it
+    (`engine.apply_clip`), so the map walks them first and then shows the line. Speech stays up 1.4 to 4.5 seconds
+    (longer for longer lines), actions 1.4 seconds. After the last line everyone walks the rest of the way to
+    where they end up this turn
 - `main.ts` handles the panels: the log (with the lines you didn't witness dimmed), the plan preview, the
   green suggestion and continue button, the pause line, the inspector, the clip card, and the start screen.
 - `timeline.ts` draws the timeline. Folded clips are striped, written clips are solid, and moments show as

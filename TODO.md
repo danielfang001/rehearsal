@@ -40,10 +40,6 @@ The order of items says nothing about priority.
 
 - Speed: game feels slow, the latency is high, this is big friction in a game (e.g. loading screen games)
 
-- Pacing: a turn's lines and actions all arrive at once, so I can't follow what happens on the map and have to
-  read the log for everything. Play them out one at a time, slowly enough to watch: someone walks over, then
-  speaks, then the next person reacts.
-
 ## From Claude
 
 - Builder as one long session: resume the same `claude -p` session (`--resume`) instead of starting fresh each

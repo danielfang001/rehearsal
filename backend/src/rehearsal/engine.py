@@ -256,6 +256,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
     full = upto is None or upto >= clip.duration
     done: set[str] = set()
     effects = {e.id: e for e in clip.effects}
+    walked: dict[str, list[tuple[int, int]]] = {}  # a move not yet shown: it goes on that person's next line
     if clip.beats:
         for b in clip.beats:
             if upto is not None and b.at > upto:
@@ -265,11 +266,15 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 continue
             t = clip.start + b.at
             if b.move_to:
-                walk(w, c, b.move_to)
+                start, n = tuple(c.pos), len(c.path)
+                if walk(w, c, b.move_to, keep_path=True):
+                    walked[c.id] = walked.get(c.id) or [start]
+                    walked[c.id] += c.path[n:] if n else c.path[1:]
             elif b.action and MOVE_WORDS.search(b.action):
                 log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
+            n_log = len(w.log)
             if b.action:
                 c.action = b.action
                 log(w, "action", b.action, c.id, time=t, clip=clip.id)
@@ -278,6 +283,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 log(w, "action", f"makes a noise ({b.says.strip()})" if len(b.says) < 30 else "whines", c.id, time=t, clip=clip.id)
             elif b.says:
                 log(w, "speech", b.says, c.id, time=t, clip=clip.id)
+            if len(w.log) > n_log and c.id in walked:
+                w.log[n_log].walk = walked.pop(c.id)
             for eid in b.causes:
                 if eid in effects and eid not in done:
                     _apply_effect(w, effects[eid])
@@ -294,7 +301,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
         if c.status != "present":
             continue
         if end.move_to:
-            walk(w, c, end.move_to)
+            walk(w, c, end.move_to, keep_path=True)
         c.activity = end.activity
         c.beliefs = (c.beliefs + end.new_beliefs[:2])[-MAX_BELIEFS:]
 

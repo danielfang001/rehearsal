@@ -109,8 +109,10 @@ export class RoomScene extends Phaser.Scene {
     }
     for (const f of world.room.furniture) if (f.kind === "door") this.drawDoor(f);
     this.playerId = world.characters.find((c) => c.is_player)?.id ?? "";
+    // people who walk somewhere before one of this turn's lines stay put until that line plays
+    const held = new Set(newLines.filter((l) => l.speaker && (l.walk?.length ?? 0) > 1).map((l) => l.speaker!));
     let longestWalk = 0;
-    for (const c of world.characters) longestWalk = Math.max(longestWalk, this.placePawn(c, newLines.length > 0));
+    for (const c of world.characters) longestWalk = Math.max(longestWalk, this.placePawn(c, newLines.length > 0, held.has(c.id)));
     this.showLines(newLines, Math.min(longestWalk, 1500));
   }
 
@@ -610,8 +612,9 @@ export class RoomScene extends Phaser.Scene {
 
   // ---------------------------------------------------------------- characters
 
-  /** Put a character where the backend says, walking along their path. Returns walk time in ms. */
-  private placePawn(c: Character, animate: boolean): number {
+  /** Put a character where the backend says, walking along their path. Returns walk time in ms.
+   * hold: draw them but leave them where they are (a line later this turn walks them). */
+  private placePawn(c: Character, animate: boolean, hold = false): number {
     let p = this.pawns.get(c.id);
     if (!p) {
       p = this.makePawn(c, ...center(...c.pos));
@@ -619,19 +622,31 @@ export class RoomScene extends Phaser.Scene {
     }
     p.root.setAlpha(c.status === "left" ? 0.3 : 1);
     this.drawMood(p, c);
-    if (p.tile[0] === c.pos[0] && p.tile[1] === c.pos[1]) return 0;
-    p.tile = c.pos;
+    if (hold || (p.tile[0] === c.pos[0] && p.tile[1] === c.pos[1])) return 0;
+    // walk the rest of their path from where they stand (earlier lines this turn may have walked part of it)
+    const from = c.path.findIndex(([x, y]) => x === p!.tile[0] && y === p!.tile[1]);
+    const route = !animate ? [c.pos] : from >= 0 ? c.path.slice(from + 1) : c.path.length > 1 ? c.path.slice(1) : [c.pos];
+    return this.walkPawn(p, route, animate);
+  }
+
+  /** Walk a pawn tile by tile along a route. Returns walk time in ms. */
+  private walkPawn(p: Pawn, route: [number, number][], animate = true): number {
+    if (!route.length) return 0;
+    p.tile = route[route.length - 1];
     p.walking?.stop();
-    const route = animate && c.path.length > 1 ? c.path.slice(1) : [c.pos];
-    const pawn = p;
     let i = 0;
     const step = () => {
       if (i >= route.length) return;
       const [x, y] = center(...route[i++]);
-      pawn.walking = this.tweens.add({ targets: pawn.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
+      p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
     };
     step();
     return route.length * STEP_MS;
+  }
+
+  /** After the lines: everyone walks the rest of the way to where they end up this turn. */
+  private settle() {
+    for (const c of this.world?.characters ?? []) this.placePawn(c, true);
   }
 
   private makePawn(c: Character, x: number, y: number): Pawn {
@@ -707,6 +722,12 @@ export class RoomScene extends Phaser.Scene {
     };
     for (const line of lines) {
       const p = line.speaker ? this.pawns.get(line.speaker) : undefined;
+      // they walk over first, then the line plays
+      if (p && line.walk && line.walk.length > 1) {
+        const route = line.walk;
+        schedule(() => this.walkPawn(p, route));
+        delay += route.length * STEP_MS + 200;
+      }
       const quiet = line.kind === "system" || line.kind === "event" || line.kind === "clip" || !p
         || (line.speaker === this.playerId && line.kind === "action" && /^(walk|head|go)/.test(line.text));
       if (quiet) {
@@ -717,9 +738,10 @@ export class RoomScene extends Phaser.Scene {
       // your own long lines get shortened so they don't cover the people you're talking to
       if (line.speaker === this.playerId && text.length > 70) text = text.slice(0, 67).trimEnd() + "…";
       schedule(() => { this.bubble(p!, text, line.kind === "action"); this.onLineShown(line); });
-      delay += line.kind === "speech" ? Math.min(3200, 900 + text.length * 35) : 700;
+      // long enough to read, and to see who reacts to whom
+      delay += line.kind === "speech" ? Math.min(4500, 1400 + text.length * 45) : 1400;
     }
-    schedule(() => this.onPlaybackDone());
+    schedule(() => { this.settle(); this.onPlaybackDone(); });
   }
 
   /** Stop playing this turn's lines. finish=true shows the rest at once (as text, not bubbles). */
@@ -727,7 +749,10 @@ export class RoomScene extends Phaser.Scene {
     const rest = [...this.timers];
     this.timers = [];
     for (const e of rest) e.t.remove(false);
-    if (finish) this.onPlaybackDone();
+    if (finish) {
+      this.settle();
+      this.onPlaybackDone();
+    }
   }
 
   /** A dimmed bubble under the mouse shows at full strength (and on top) until the mouse leaves it. */
