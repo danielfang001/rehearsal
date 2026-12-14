@@ -258,6 +258,18 @@ export class Builder {
       <button class="small" id="pTurn" title="R">Turn</button><button class="small" id="pDel" title="Delete">Remove</button>`;
     $("pTurn").onclick = () => this.turnPicked();
     $("pDel").onclick = () => this.removePicked();
+    this.showMenu(box, f!.id);
+  }
+
+  /** The right-click menu the player would get on this object, as things stand: a preview, nothing to click. */
+  private async showMenu(box: HTMLElement, id: string) {
+    const items = await api.build.menu(id).catch(() => [] as string[]);
+    const own = items.filter((l) => !/^Walk over to |^Do something with /.test(l));
+    if (this.pickedF?.id !== id || !own.length) return; // picked something else meanwhile, or nothing to show
+    const div = document.createElement("div");
+    div.className = "menuPreview";
+    div.innerHTML = `<span class="hint">Right-click menu in play:</span> ` + own.map((l) => `<span>${esc(l)}</span>`).join("");
+    box.appendChild(div);
   }
 
   private showRoom(name: string) {

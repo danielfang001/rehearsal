@@ -1189,3 +1189,16 @@ def test_the_builder_cant_place_an_object_the_catalog_doesnt_have():
     assert not ok and "no kind of object called toilet" in out
     d.data["room"]["furniture"].append({"id": "toilet", "kind": "toilet", "x": 5, "y": 5})
     assert "isn't in the catalog" in d.run("look", {})[0]
+
+
+def test_the_builder_shows_an_objects_menu(monkeypatch):
+    """GET /api/build/menu: what right-clicking the object would offer in play, for the panel in the builder."""
+    from fastapi.testclient import TestClient
+    from rehearsal.draft import Draft
+    b = server.get_builder()
+    monkeypatch.setattr(b, "draft", Draft())
+    b.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    tv = next(f for f in b.draft.room().furniture if f.kind == "tv")
+    labels = TestClient(server.app).get(f"/api/build/menu?id={tv.id}").json()
+    assert "Turn the TV on" in labels, labels
+    assert TestClient(server.app).get("/api/build/menu?id=nothing").json() == []

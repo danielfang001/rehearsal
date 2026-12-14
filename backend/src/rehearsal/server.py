@@ -427,6 +427,16 @@ def catalog_sheet():
             "cells": [{"kind": k, "state": s, "x": x, "y": y, "w": w, "h": h} for k, s, x, y, w, h in sheet_cells()]}
 
 
+@app.get("/api/build/menu")
+def build_menu(id: str):
+    """The menu the player would get by right-clicking this object in the draft, as things stand now."""
+    w, _ = get_builder().draft.world()
+    f = next((f for f in w.room.furniture if f.id == id), None) if w else None
+    if f is None:
+        return []
+    return [i.label if hasattr(i, "label") else i["label"] for i in actions.menu(w, f.x, f.y)]
+
+
 @app.get("/api/build/object_picture")
 def build_object_picture(name: str):
     """One kind of object drawn from the catalog, every state, as a PNG (base64): the builder's see_object."""

@@ -103,6 +103,12 @@ try {
       "placing a sofa adds it to the draft");
   }
   await wait(800);
+  if (spot) { // pick the sofa: its panel previews the menu a player would get by right-clicking it
+    await page.click('#bPalette button[data-b=""]'); // the Select tool
+    await page.mouse.click(spot[0], spot[1]);
+    check(await until(() => /Sit/.test(document.querySelector("#bPick .menuPreview")?.textContent ?? ""), 5000),
+      "picking the sofa shows its right-click menu");
+  }
   await shot("builder-edit");
 
   // 7. save and play the draft (its people go into the character library), then end and keep a memory

@@ -449,3 +449,5 @@ body:not(.building) #bPeople { display: none; }
 #startDetail .askrow .hint { color: var(--muted); font-size: 12px; flex: 1; }
 #log .fixbox .reply:empty { display: none; }
 #log .fixbox button { white-space: nowrap; }
+#bPick .menuPreview { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; }
+#bPick .menuPreview span:not(.hint) { background: #1f1e1b; border: 1px solid #5a564c; border-radius: 4px; padding: 1px 6px; color: #d8d2c4; }

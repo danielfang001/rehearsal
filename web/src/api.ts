@@ -138,6 +138,7 @@ export const api = {
   scenarios: () => call<ScenarioInfo[]>("scenarios"),
   build: {
     state: () => call<BuildState>("build"),
+    menu: (id: string) => call<string[]>(`build/menu?id=${encodeURIComponent(id)}`),
     start: (scenario = "") => call<BuildState>("build/new", { scenario }),
     say: (text: string) => call<BuildState>("build/say", { text }),
     answer: (text: string) => call<BuildState>("build/answer", { text }),
