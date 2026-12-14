@@ -51,7 +51,7 @@ def held(u: Use, who: Character | None) -> str:
     return next((h for h in who.holding if want == bare(h) or want in bare(h)), "")
 
 
-def uses_of(f: Furniture, who: Character | None = None) -> list[Use]:
+def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) -> list[Use]:
     """The uses this object has right now (by its label, shape and state). With `who`, only those they can do
     (uses that need something in hand need them to hold it); without, every use whatever anyone holds.
     Something in someone's hands has uses only for them; something inside a container has none of its own."""
@@ -59,14 +59,19 @@ def uses_of(f: Furniture, who: Character | None = None) -> list[Use]:
     if not k or f.inside or (who is not None and f.held_by and f.held_by != who.id):
         return []
     st = state_of(f)
-    return [u for u in k.uses + _free(f, k) if _applies(u.when, f) and (not u.if_state or u.if_state == st)
+    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (not u.if_state or u.if_state == st)
             and (who is None or not u.if_holding or held(u, who))
             and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
 
 
-def _free(f: Furniture, k) -> list[Use]:
+def _free(f: Furniture, k, w: World | None) -> list[Use]:
     """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it."""
     from rehearsal.catalog import Effect
+    if f.filled and w is not None:  # a container: take one of each kind that's in it
+        from rehearsal import things
+        kinds = list(dict.fromkeys(t.kind for t in things.inside(w, f)))
+        return [Use(label=f"Take {things.name(Furniture(id='', kind=kd, x=0, y=0))} from {{the}}",
+                    effects=[Effect(go="here"), Effect(take_out=kd)]) for kd in kinds]
     if not k.portable:
         return []
     if not f.held_by:
@@ -154,7 +159,7 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
         return None
     p = next((c for c in w.characters if c.id == person), None)
     names = {"", p.name} if p else {""}  # "Make a coffee for {name}" or, filled in, "Make a coffee for Marcus"
-    u = next((u for u in uses_of(f) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
+    u = next((u for u in uses_of(f, w=w) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
     return (f, u, person) if u else None
 
 
@@ -235,6 +240,10 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     if e.give and other:
         t = things.make(w, other, e.give)
         done.append(f"{other.name} holds {things.name(t)}")
+    if e.take_out:
+        t = things.take_out(w, who, f, e.take_out)
+        if t:
+            done.append(f"{who.name} holds {things.name(t)}")
     if e.take:
         things.take(w, who, f)
         done.append(f"{who.name} holds {things.name(f)}")
@@ -335,10 +344,11 @@ def listing(w: World, things: list[Furniture]) -> str:
     'tv12 (the TV, off): Turn the TV on'; uses for a person end in @<person id>."""
     out = []
     for f in things:
-        us = [u for u in uses_of(f) if u.effects]
+        us = [u for u in uses_of(f, w=w) if u.effects]
         if not us:
             continue
-        st = state_of(f)
+        from rehearsal import things as _t
+        st = ", ".join(x for x in (state_of(f), _t.contents(w, f) if f.filled else "", f.condition) if x)
         names = [u.label + ("@<person id>" if u.for_each_person else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")

@@ -170,8 +170,42 @@ def become(w: World, t: Furniture, kind: str) -> None:
     refresh(w)
 
 
+def inside(w: World, box: Furniture) -> list[Furniture]:
+    return [t for t in w.things if t.inside == box.id]
+
+
+def contents(w: World, box: Furniture) -> str:
+    """"3 apples, 2 bananas" ("" if empty)."""
+    counts: dict[str, int] = {}
+    for t in inside(w, box):
+        n = t.label or t.kind
+        counts[n] = counts.get(n, 0) + 1
+    return ", ".join(f"{n} {k}{'s' if n > 1 and not k.endswith('s') else ''}" for k, n in counts.items())
+
+
+def fill(w: World) -> None:
+    """New containers get what their kind says is in a new one (a fruit bowl's fruit), once."""
+    from rehearsal import catalog
+    for f in w.room.furniture:
+        k = catalog.KINDS.get(f.kind)
+        if k and k.contains and not f.filled:
+            for kind, n in k.contains.items():
+                for _ in range(max(0, min(n, 50))):
+                    w.things.append(Furniture(id=_new_id(w, kind), kind=kind, x=f.x, y=f.y, inside=f.id))
+            f.filled = True
+
+
+def take_out(w: World, c: Character, box: Furniture, kind: str) -> Furniture | None:
+    t = next((t for t in inside(w, box) if t.kind == kind or bare(t.label) == bare(kind)), None)
+    if t:
+        take(w, c, t)
+    return t
+
+
 def migrate(w: World) -> None:
-    """People who hold text but no objects (old saves, scenarios, the builder's `holding`) get real objects."""
+    """Containers get their contents, and people who hold text but no objects (old saves, scenarios, the
+    builder's `holding`) get real objects."""
+    fill(w)
     for c in w.characters:
         if c.holding and not held(w, c):
             words, c.holding = list(c.holding), []

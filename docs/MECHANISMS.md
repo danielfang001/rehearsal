@@ -517,6 +517,10 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - New effects: `take`, `put`, `put_in`, `hand_to`, `gone`, `becomes` (an apple into an apple core), `make` (a new
   object in hand; the old `hold` text does the same).
 - Two hands: taking a third thing puts the oldest down first.
+- **Containers:** a kind's `contains` ({"apple": 3, "banana": 2}) is put inside each new one when a world loads,
+  once (`filled`). Its menu offers "Take an apple from the fruit bowl" for each kind still inside, so the last
+  apple taken takes that item away. Prompts list what's inside: "bowl (the fruit bowl, 3 apples, 2 bananas)".
+  The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps
 

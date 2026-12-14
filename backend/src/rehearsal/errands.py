@@ -225,7 +225,7 @@ def _take(w: World, c: Character, fid: str) -> None:
     f = next((f for f in w.room.furniture if f.id == fid), None)
     if f is None:
         return
-    for u in uses.uses_of(f, c):
+    for u in uses.uses_of(f, c, w):
         if any(getattr(e, "hold", "") for e in u.effects):
             uses.apply(w, c, (f, u, ""), "")
             return

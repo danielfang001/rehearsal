@@ -1263,22 +1263,22 @@ def test_small_things_can_stand_on_a_table():
     on top, and can't stand on a sofa, half off a desk, or on another bowl."""
     from rehearsal import actions, catalog, draft
     from rehearsal.layout import ascii_map
-    catalog.add_entries({"fruit bowl": {"size": [1, 1], "on_top": True, "letter": "@",
+    catalog.add_entries({"candy bowl": {"size": [1, 1], "on_top": True, "letter": "@",
         "look": [{"ellipse": ["T/2", "T/2", 30, 20], "fill": "#ffffff"}],
         "uses": [{"label": "Take a piece of fruit from {the}", "effects": [{"go": "here"}, {"hold": "an apple"}]}]}})
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
     desk = next(f for f in d.room().furniture if f.kind == "desk")
     sofa = next(f for f in d.room().furniture if f.kind == "sofa")
-    assert d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y], "id": "bowl"})[1]
-    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [desk.x, desk.y]})[1]  # one bowl there already
-    assert not d.run("place_furniture", {"kind": "fruit bowl", "tile": [sofa.x, sofa.y]})[1]  # a sofa isn't a surface
+    assert d.run("place_furniture", {"kind": "candy bowl", "tile": [desk.x, desk.y], "id": "bowl"})[1]
+    assert not d.run("place_furniture", {"kind": "candy bowl", "tile": [desk.x, desk.y]})[1]  # one bowl there already
+    assert not d.run("place_furniture", {"kind": "candy bowl", "tile": [sofa.x, sofa.y]})[1]  # a sofa isn't a surface
     assert not d.run("place_furniture", {"kind": "desk", "tile": [desk.x, desk.y]})[1]  # nor does a desk go on a desk
     with pytest.raises(ValueError):
         catalog.Kind.model_validate({"on_top": True, "solid": True})
     w, _ = d.world()
     assert ascii_map(w.room).splitlines()[desk.y][desk.x] == "@"
-    assert actions.menu(w, desk.x, desk.y)[0].label == "Take a piece of fruit from the fruit bowl"
+    assert actions.menu(w, desk.x, desk.y)[0].label == "Take a piece of fruit from the candy bowl"
     # move the desk somewhere free: the bowl goes with it; remove it: the bowl goes too
     room = d.room()
     for x in range(1, room.width - 3):
@@ -1579,3 +1579,32 @@ def test_things_in_hands_are_objects():
     d["characters"][0]["holding"] = ["a coffee"]
     w2 = World.model_validate(d)
     assert [t.label for t in w2.things if t.held_by == w2.characters[0].id] == ["coffee"]
+
+
+def test_a_fruit_bowl_holds_real_fruit():
+    """A new fruit bowl comes with 7 real pieces of fruit inside. Its menu offers one of each kind still there;
+    taking the last apple takes "Take an apple" away. Eating leaves a core, which goes in the bin."""
+    from rehearsal import things, uses
+    from rehearsal.actions import menu
+    from rehearsal.state import Furniture, World
+    w = server.load_scenario("roommates")
+    me = w.player()
+    desk = next(f for f in w.room.furniture if f.kind == "desk")
+    w.room.furniture.append(Furniture(id="bowl", kind="fruit bowl", x=desk.x, y=desk.y))
+    w.room.furniture.append(Furniture(id="bin1", kind="bin", x=me.pos[0], y=me.pos[1] + 1))
+    w = World.model_validate(w.model_dump())  # as when a scenario loads
+    me, bowl = w.player(), things.find(w, "bowl")
+    assert things.contents(w, bowl) == "3 apples, 2 oranges, 2 bananas"
+    assert "bowl (the fruit bowl, 3 apples, 2 oranges, 2 bananas)" in uses.listing(w, [bowl])
+    for _ in range(3):
+        uses.run(w, me, "bowl:Take an apple from {the}")
+        held = things.held(w, me)
+        if len(held) == 2:  # both hands full: eat one, bin the core
+            uses.run(w, me, f"{held[0].id}:Eat {{the}}")
+            uses.run(w, me, f"{held[0].id}:Throw {{the}} away")
+    labels = [m.label for m in menu(w, bowl.x, bowl.y)]
+    assert "Take an orange from the fruit bowl" in labels and "Take an apple from the fruit bowl" not in labels
+    assert things.contents(w, bowl) == "2 oranges, 2 bananas"
+    assert [t.kind for t in w.things if t.inside == "bin1"] == ["apple core", "apple core"]
+    w2 = World.model_validate(w.model_dump())  # loading again doesn't refill it
+    assert things.contents(w2, things.find(w2, "bowl")) == "2 oranges, 2 bananas"

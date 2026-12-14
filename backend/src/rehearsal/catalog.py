@@ -205,6 +205,7 @@ class Effect(BaseModel):
     gone: bool | None = None  # the object is used up: eaten, drunk to nothing
     becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
     make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
+    take_out: str | None = None  # one object of this kind from inside the object, into the person's hands
 
     @model_validator(mode="after")
     def _one(self):
@@ -254,6 +255,7 @@ class Kind(BaseModel):
     surface: bool = False  # things with on_top can stand on it: tables, desks, counters, shelves
     on_top: bool = False  # small: it can stand on a surface, sharing its tile (a mug, a fruit bowl); never solid
     portable: bool = False  # people can pick it up and carry it in their hands (an apple, a mug, a lighter)
+    contains: dict[str, int] = {}  # what's in a new one, by kind and count: a fruit bowl {"apple": 3, "banana": 2}
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
