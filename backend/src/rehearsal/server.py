@@ -150,6 +150,7 @@ def _map_preview(room: dict) -> dict:
 
 class ActIn(PlayerAction):
     detail: bool = True  # play scenes you're in line by line (otherwise as folded summaries)
+    leak_check: bool = False  # check scenes for things people couldn't know, and rewrite them (a setting)
 
 
 @app.post("/api/act")
@@ -159,6 +160,9 @@ async def act(body: ActIn):
         body.say = body.say.strip() or None
     session.notice = ""
     snaps: dict[int, World] = {}
+    if hasattr(director, "leak_check"):
+        director.leak_check = body.leak_check
+        director.leaks_fixed = []
     try:
         new = await run_in_threadpool(take_turn, session.world, director, body, body.detail, snaps)
     except Exception as e:
@@ -171,6 +175,9 @@ async def act(body: ActIn):
     session.history.append(new)
     session.snaps[new.turn] = snaps
     session.save()
+    fixed = getattr(director, "leaks_fixed", [])
+    if fixed and not session.notice:
+        session.notice = "Leak check rewrote a scene: " + "; ".join(f'"{l.line}" ({l.why})' for l in fixed[:2])
     return payload()
 
 

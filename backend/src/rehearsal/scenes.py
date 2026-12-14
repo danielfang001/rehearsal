@@ -10,7 +10,13 @@ Every person's block in the prompt is marked as known only to them. A scene shar
 because its members perceive the same conversation; private knowledge still has to stay private.
 """
 
+import json
+import logging
+import os
 import random
+import threading
+from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -37,6 +43,54 @@ class SceneOut(BaseModel):
 
 class ExpandOut(BaseModel):
     beats: list[Beat]
+
+
+class Leak(BaseModel):
+    character: str  # id
+    line: str  # the line or action, as written
+    why: str  # what they couldn't know, and why: "heard nothing of the talk in the kitchen; door was shut"
+
+
+class LeakOut(BaseModel):
+    leaks: list[Leak]
+
+
+log_ = logging.getLogger(__name__)
+
+# Every leak the check catches is saved here, one JSON line each, so the causes can be found and fixed at the
+# source (what the prompt shows, the rules, or the checker itself). Git ignores it: it can hold real people.
+LEAKS_DIR = Path(os.environ.get("REHEARSAL_LEAKS") or Path(__file__).resolve().parents[2] / "leaks")
+_leak_lock = threading.Lock()  # scenes run in parallel
+
+
+def save_leaks(w: World, members: list[str], leaks: "list[Leak]", draft: "SceneOut", rewrite: "SceneOut") -> None:
+    def lines(o: "SceneOut") -> list[str]:
+        return [f"{b.character}: {b.says or '*' + b.action + '*'}" for b in o.beats if b.says or b.action]
+    known = {c.id for c in w.characters}
+    entry = {
+        "at": datetime.now().isoformat(timespec="seconds"), "scenario": w.scenario_id, "turn": w.turn,
+        "members": members, "leaks": [l.model_dump() for l in leaks],
+        # what each leaking person was shown: the leak is either in here (a bug in what we show) or not (the model)
+        "blocks": {l.character: _blocks(w, [l.character]) for l in leaks if l.character in known},
+        "draft": lines(draft), "rewrite": lines(rewrite),
+        "still_there": [l.line for l in leaks if any(l.line in s for s in lines(rewrite))],
+    }
+    try:
+        LEAKS_DIR.mkdir(parents=True, exist_ok=True)
+        with _leak_lock, open(LEAKS_DIR / f"{datetime.now():%Y-%m-%d}.jsonl", "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        log_.warning("couldn't save leaks: %s", e)
+
+LEAK_SYSTEM = """You check one scene of a life simulation for leaks. A leak is a character saying or doing something
+that uses a specific fact they couldn't know: something said where they couldn't hear it, someone's private
+plans, news nobody told them. For each character you get everything they know (their block: what they see,
+what they heard and how clearly, their private knowledge, beliefs and memories), then their lines in the draft.
+
+Flag only clear cases. These are NOT leaks: guesses and suspicions that their block makes reasonable ("you've
+been weird all week"), reacting to what they can see (someone crying, packed boxes), small talk, things anyone
+would know, and asking what's going on. If they heard only fragments, reacting to the fragments is fine.
+Return an empty list when there are no leaks. In `why`, refer to people by name, never he/she."""
 
 
 class Director(Protocol):
@@ -202,14 +256,48 @@ def _beside(w: World, door) -> tuple[int, int]:
 
 
 
+def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
+    """Lines in a written scene that use something the speaker couldn't know. Only scenes with beats."""
+    said: dict[str, list[str]] = {}
+    for b in out.beats:
+        c = next((x for x in w.characters if x.id == b.character), None)
+        if c is None or c.is_player or not (b.says or b.action):
+            continue
+        said.setdefault(c.id, []).append(f'says "{b.says}"' if b.says else f"does: {b.action}")
+    if not said:
+        return []
+    parts = []
+    for cid, lines in said.items():
+        parts.append(_blocks(w, [cid]).split("PLACES you can use")[0].strip())
+        parts.append(f"--- {w.char(cid).name}'s lines in the draft ---\n" + "\n".join(lines) + "\n")
+    return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
+
+
 class LLMDirector:
     def __init__(self, backend: str):
         self.backend = backend
         self.name = {"cli": "claude-code", "api": "claude"}[backend]
+        self.leak_check = False  # a setting: check scenes for leaks and rewrite once if any (one more call)
+        self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
-        return llm.ask_json(self.backend, system, _blocks(w, members), SceneOut)
+        prompt = _blocks(w, members)
+        out = llm.ask_json(self.backend, system, prompt, SceneOut)
+        if not (self.leak_check and out.beats):
+            return out
+        leaks = find_leaks(self.backend, w, out)
+        if not leaks:
+            return out
+        log_.warning("leaks, rewriting the scene: %s", leaks)
+        self.leaks_fixed += leaks
+        note = "\n".join(f'- {w.char(l.character).name if any(c.id == l.character for c in w.characters) else l.character}: '
+                         f'"{l.line}": {l.why}' for l in leaks)
+        prompt += ("\n\nA DRAFT OF THIS SCENE HAD CHARACTERS USE THINGS THEY COULDN'T KNOW:\n" + note
+                   + "\nWrite the scene again. Each character acts only on their own block.")
+        rewrite = llm.ask_json(self.backend, system, prompt, SceneOut)
+        save_leaks(w, members, leaks, out, rewrite)
+        return rewrite
 
     def expand(self, w: World, clip: Clip) -> list[Beat]:
         prompt = (

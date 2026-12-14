@@ -141,7 +141,7 @@ async function run(fn: () => Promise<Payload>, label: string) {
 
 const act = (a: PlayerAction, label: string) => {
   if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
-  return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked }), label);
+  return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked, leak_check: $<HTMLInputElement>("leakCheck").checked }), label);
 };
 
 let refocus = false; // put the cursor back in the box afterwards only if you were typing
@@ -535,6 +535,8 @@ $("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); 
 $("spoilers").onchange = renderInspector;
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
 $("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
+$<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") === "on";
+$("leakCheck").onchange = () => localStorage.setItem("leakCheck", $<HTMLInputElement>("leakCheck").checked ? "on" : "off");
 $("expand").onclick = () => $("convo").classList.toggle("expanded");
 
 // ---------------------------------------------------------------- start screen

@@ -21,9 +21,6 @@ The order of items says nothing about priority.
   summaries), and decide how to switch between the two as the player moves. This was the hard part in
   world-substrate.
 
-- Leak check: flag lines where someone mentions something they couldn't have perceived, and regenerate that
-  scene.
-
 - Storyteller: nathan fielder?
 
 - Self-evolution: the platform should be able to change its own code to make a request happen. Example: "add

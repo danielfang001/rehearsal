@@ -112,6 +112,7 @@ export interface PlayerAction {
   follow_suggestion?: boolean;
   continue_plan?: boolean;
   detail?: boolean; // play scenes you're in line by line
+  leak_check?: boolean; // check scenes for things people couldn't know, and rewrite them
 }
 
 export interface MenuItem { label: string; plan: ActionPlan | null; prefill: string | null; mode: "say" | "do" }

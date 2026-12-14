@@ -93,6 +93,17 @@ A person's block holds only what they perceived. The prompt marks each block "ON
   A scene where nobody has news gets no call, and its people keep doing their current activity.
 - One call per scene lets people in the same scene answer each other, and the model decides who stays quiet.
 - `LLMDirector` uses `claude -p` or the API. `MockDirector` follows keyword rules and is used in tests.
+- **Leak check** (a setting in the pause menu, off by default): after a scene with line-by-line beats is written,
+  a second call (`find_leaks`) gets each speaker's own block and their lines, and lists lines that use a fact
+  they couldn't know (a talk they didn't hear, someone's private plan). If it finds any, the scene is written
+  once more with a note naming them, and the game's notice says what was caught. Guesses, reactions to what
+  they can see, and reactions to fragments they half heard are allowed. Costs about 3 to 4 seconds per scene
+  with lines; scenes written only as summaries aren't checked.
+- Every catch is saved to `backend/leaks/<date>.jsonl` (git-ignored; `REHEARSAL_LEAKS` moves it): the lines, the
+  reasons, the block each leaking person was shown, the draft, the rewrite, and any leaked line still in the
+  rewrite. Read these now and then to fix causes at the source. If the fact is in the person's block, it's a bug
+  in what we show them (`perceive`). If not, it's the model or the rules. A leak that keeps coming back becomes
+  a test.
 
 ## 6. Clips
 
@@ -380,4 +391,4 @@ you watch the map.
 
 - A break-in drops other scenes' clips that hadn't finished. It doesn't cut them partway.
 - Events marked `everyone` reach people outside the building too.
-- Nothing checks for a person mentioning something they couldn't have perceived (TODO.md).
+- The leak check only covers scenes with beats, and it is off unless you turn it on.

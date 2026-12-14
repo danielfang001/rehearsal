@@ -808,3 +808,35 @@ def test_how_a_person_really_behaves_reaches_the_prompt_and_the_engine():
     # the editor shows "gets over things" as a choice
     by = {f["name"]: f for f in library.fields()}
     assert by["lets_go"]["ui"] == "choice" and "holds on for years" in by["lets_go"]["options"]
+
+
+def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatch):
+    """With the setting on, a scene whose lines use something the speaker couldn't know is written again, with a
+    note saying what leaked. With it off, there's no extra call."""
+    from rehearsal import llm, scenes
+    w = world()
+    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[])])
+    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[])])
+    calls = []
+
+    def fake(backend, system, prompt, schema, effort="low"):
+        calls.append((schema.__name__, prompt))
+        if schema is scenes.LeakOut:
+            return scenes.LeakOut(leaks=[scenes.Leak(character="marcus", line="So you're leaving for that new job?",
+                                                    why="nobody told him about the job")])
+        return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
+
+    monkeypatch.setattr(llm, "ask_json", fake)
+    d = scenes.LLMDirector("api")
+    import random as r
+    assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
+    calls.clear()
+    d.leak_check = True
+    out = d.scene(w, ["you", "marcus"], True, r.Random(1))
+    assert out is clean and [c[0] for c in calls] == ["SceneOut", "LeakOut", "SceneOut"]
+    assert "nobody told him about the job" in calls[2][1] and "Marcus's lines in the draft" in calls[1][1]
+    assert d.leaks_fixed[0].character == "marcus"
+    # the catch is saved, with what Marcus was shown, so the cause can be found later
+    saved = [json.loads(x) for f in scenes.LEAKS_DIR.glob("*.jsonl") for x in f.read_text().splitlines()]
+    assert len(saved) == 1 and saved[0]["leaks"][0]["why"] == "nobody told him about the job"
+    assert "ONLY MARCUS KNOWS" in saved[0]["blocks"]["marcus"] and saved[0]["still_there"] == []
