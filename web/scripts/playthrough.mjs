@@ -1,0 +1,184 @@
+// The playthrough: a headless browser goes through the app the way a person would and checks each step.
+// Run it with scripts/playthrough.sh (which starts a safe test copy of the app), not against your own servers.
+//   node scripts/playthrough.mjs <app url> <screenshot folder>
+// Prints one line per check, saves a numbered screenshot per step, and exits with 1 if anything failed.
+// Chrome: set CHROME to its path if it isn't in the usual macOS place.
+
+import puppeteer from "puppeteer-core";
+
+const [URL = "http://localhost:5174", OUT = "playthrough"] = process.argv.slice(2);
+const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+const browser = await puppeteer.launch({ executablePath: CHROME, headless: "new",
+  defaultViewport: { width: 1440, height: 900, deviceScaleFactor: 2 } });
+const page = await browser.newPage();
+const errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+
+let failed = 0, step = 0;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const check = (ok, what) => { console.log(`${ok ? "ok  " : "FAIL"} ${what}`); if (!ok) failed++; };
+const shot = async (name) => {
+  const file = `${OUT}/${String(++step).padStart(2, "0")}-${name}.png`;
+  await page.screenshot({ path: file });
+  console.log(`     screenshot ${file}`);
+};
+const visible = (sel) => page.$eval(sel, (e) => !e.hidden && e.getBoundingClientRect().height > 0).catch(() => false);
+const text = (sel) => page.$eval(sel, (e) => e.textContent ?? "").catch(() => "");
+// wait until a condition holds in the page, up to ms
+const until = (fn, ms = 15000, arg) => page.waitForFunction(fn, { timeout: ms }, arg).then(() => true, () => false);
+
+try {
+  // 1. start screen
+  await page.goto(URL, { waitUntil: "networkidle0" });
+  await wait(800);
+  check(await visible("#start"), "start screen shows");
+  const cards = await page.$$eval("#startList .lvl[data-id]", (els) => els.map((e) => e.dataset.id));
+  check(cards.includes("new") && cards.includes("cafe"), `scenario cards listed (${cards.join(", ")})`);
+  await page.keyboard.press("Escape");
+  await wait(200);
+  check(!(await visible("#pauseMenu")), "Esc on the start screen does nothing");
+  await shot("start");
+
+  // 2. play an example scenario
+  await page.click('[data-id="cafe"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => document.getElementById("start").hidden && document.querySelectorAll("#people .person").length > 0),
+    "cafe scenario starts and shows its people");
+  await wait(1500);
+  await shot("game");
+
+  // 3. say something and wait for the turn to finish
+  const turn0 = await text("#turn");
+  await page.click("#input");
+  await page.keyboard.type("Hi, sorry I'm late.");
+  await page.keyboard.press("Enter");
+  check(await until((t) => document.getElementById("turn").textContent !== t, 20000, turn0), `a turn runs (${turn0} → ${await text("#turn")})`);
+  check(await until(() => document.getElementById("log").textContent.includes("sorry I'm late"), 5000), "your line is in the log");
+  await wait(2500); // let speech bubbles play
+  await shot("after-say");
+
+  // 4. pause menu
+  await page.mouse.click(700, 450);
+  await page.keyboard.press("Escape");
+  await wait(300);
+  check(await visible("#pauseMenu"), "Esc opens the pause menu");
+  check(await visible("#restart"), "Restart is shown while playing");
+  await shot("pause");
+  await page.keyboard.press("Escape");
+  await wait(300);
+  check(!(await visible("#pauseMenu")), "Esc closes it again");
+
+  // 5. back to the scenario list, then the builder
+  await page.click("#menuBtn");
+  await page.click("#pzScenarios");
+  check(await until(() => !document.getElementById("start").hidden, 5000), "Choose a scenario goes back to the start screen");
+  await page.click('[data-id="new"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("builder").hidden, 5000), "New scenario opens the builder");
+  await page.type("#bInput", "Telling my two roommates I'm moving out, in our kitchen.");
+  await page.click("#bSend");
+  check(await until(() => !!document.querySelector("#bPeople details"), 30000), "the builder makes people (offline sample)");
+  await wait(1500);
+  await shot("builder");
+
+  // 6. edit the map by hand: a sofa from the furniture bar, placed on the first free floor tile
+  const before = await page.evaluate(() => fetch("/api/build").then((r) => r.json()).then((s) => s.world.room.furniture.length));
+  await page.click('#bPalette button[data-k="sofa"]');
+  const spot = await page.evaluate(async () => {
+    const s = await (await fetch("/api/build")).json();
+    const r = s.world.room;
+    const used = new Set(r.furniture.flatMap((f) => { const t = []; for (let x = f.x - 1; x <= f.x + f.w; x++) for (let y = f.y - 1; y <= f.y + f.h; y++) t.push(`${x},${y}`); return t; }));
+    for (let y = 1; y < r.height - 1; y++) for (let x = 1; x < r.width - 3; x++) {
+      const ok = [0, 1, 2].every((d) => { const c = r.key[r.tiles[y][x + d]]; return c && !c.wall && c.area && !used.has(`${x + d},${y}`); });
+      if (ok) return window.scene.tileToScreen([x + 1, y]);
+    }
+    return null;
+  });
+  check(!!spot, "found a free floor spot for the sofa");
+  if (spot) {
+    await page.mouse.click(spot[0], spot[1]);
+    check(await until((n) => fetch("/api/build").then((r) => r.json()).then((s) => s.world.room.furniture.length > n), 5000, before),
+      "placing a sofa adds it to the draft");
+  }
+  await wait(800);
+  await shot("builder-edit");
+
+  // 7. save and play the draft (its people go into the character library), then end and keep a memory
+  await page.click("#bSave");
+  check(await until(() => document.getElementById("builder").hidden && document.querySelectorAll("#people .person").length > 0, 10000),
+    "Save and play starts the new scenario");
+  const lib = await page.evaluate(() => fetch("/api/characters").then((r) => r.json()));
+  check(lib.length > 0, `Save and play put its people in the library (${lib.map((c) => c.name).join(", ")})`);
+  const turn1 = await text("#turn");
+  await page.click("#input");
+  await page.keyboard.type("I think I deserve a raise.");
+  await page.keyboard.press("Enter");
+  check(await until((t) => document.getElementById("turn").textContent !== t, 20000, turn1), "a turn runs in the new scenario");
+  await wait(2500);
+  const theirs = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.world.log.filter((l) =>
+    ["speech", "action"].includes(l.kind) && s.world.characters.some((c) => c.id === l.speaker && c.profile && !c.is_player)).length));
+  if (theirs) check(await page.$$eval("#log .fixbtn", (b) => b.length) > 0, "lines by people in the library have a 'wouldn't say that' button");
+  else console.log("skip the 'wouldn't say that' button: no one in the library said or did anything this turn");
+  await wait(2500);
+  await page.mouse.click(700, 450);
+  await page.keyboard.press("Escape");
+  await wait(300);
+  await page.click("#pzRemember");
+  check(await until(() => !!document.querySelector("#remember .who"), 15000), "End and remember lists who can keep memories");
+  if (!(await page.$("#remember .mem textarea"))) { // nothing proposed (they didn't hear you): add one by hand
+    await page.click("#remember .who .add");
+    await page.type("#remember .mem textarea", "You asked me for a raise.");
+  }
+  await shot("remember");
+  const memo = await page.$eval("#remember .mem textarea", (t) => t.value);
+  const owner = await page.$eval("#remember .who", (w) => w.dataset.profile);
+  await page.click("#rmKeep");
+  check(await until(() => !document.getElementById("start").hidden, 5000), "keeping them goes back to the start screen");
+  const file = await page.evaluate((id) => fetch(`/api/characters/${id}`).then((r) => r.json()), owner);
+  check(file.memories?.some((m) => m.text === memo), `the kept memory is in ${owner}'s character file ("${memo}")`);
+
+  // 8. the Characters tab: make a character, fill in the form, change the face, add a relationship
+  await page.click('.st-tabs button[data-tab="characters"]');
+  check(await until(() => !!document.querySelector('#startList .lvl[data-id="new"]'), 5000), "the Characters tab shows");
+  await page.evaluate(() => fetch("/api/characters", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Mom" }) })); // someone else to pick in Grandma's relationships
+  await page.click('.st-tabs button[data-tab="characters"]');
+  await wait(500); // the tab loads its list, then draws it
+  await page.click('#startList .lvl[data-id="new"]');
+  await page.type("#cNewName", "Grandma");
+  await page.click("#cCreate");
+  check(await until(() => !!document.querySelector('#startDetail textarea[data-f="about"]'), 5000), "a new character opens as a form");
+  check(!!(await page.$("#cInterview")), "an empty character offers an interview");
+  await page.type('#startDetail textarea[data-f="about"]', "Retired teacher. Hard of hearing, hates being fussed over.");
+  await page.click("#startDetail .chead"); // leaving the field saves it
+  await page.select('#startDetail select[data-look="hair"]', "bun");
+  await page.select('#startDetail select[data-f="lets_go"]', "holds on for years");
+  await wait(500);
+  await page.click('#startDetail [data-add="relationships"]');
+  await page.select('#startDetail [data-rows="relationships"] .row select[data-k="who"]', "you");
+  await page.type('#startDetail [data-rows="relationships"] .row textarea[data-k="text"]', "her grandchild; calls every Sunday");
+  await page.click("#startDetail .chead");
+  await wait(600);
+  const saved = await page.evaluate(() => fetch("/api/characters/grandma").then((r) => r.json()));
+  check(saved.about?.startsWith("Retired teacher") && saved.looks?.hair === "bun" && saved.relationships?.[0]?.who === "you"
+    && saved.lets_go === "holds on for years", "the form saves to the character file (about, face, grudges, relationship)");
+  check((await text('#startList .lvl[data-id="grandma"] .about')).startsWith("Retired teacher"), "the card shows the new description");
+  await shot("characters");
+  const who = await page.$$eval('#startDetail [data-rows="relationships"] select[data-k="who"] option', (o) => o.map((x) => x.textContent));
+  check(who.includes("You") && who.includes("Mom"), `Who lists you and the other characters (${who.join(", ")})`);
+  await page.$eval('#startDetail [data-rows="relationships"]', (e) => e.scrollIntoView({ block: "center" }));
+  await shot("characters-relationships");
+  await page.click("#cDelete");
+  await page.click("#cDelete");
+  check(await until(() => !document.querySelector('#startList .lvl[data-id="grandma"]'), 5000), "Delete (clicked twice) removes the character");
+} catch (e) {
+  check(false, `the playthrough crashed: ${e.message}`);
+  await shot("crash").catch(() => {});
+}
+
+check(errors.length === 0, `no errors in the page${errors.length ? ":\n       " + errors.join("\n       ") : ""}`);
+await browser.close();
+console.log(failed ? `\n${failed} check(s) failed` : "\nall checks passed");
+process.exit(failed ? 1 : 0);

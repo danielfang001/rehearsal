@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Replay</title>
+  </head>
+  <body>
+    <!-- replay: real moments from TV, rebuilt and played through the game, checked against what really happened -->
+    <div id="replay">
+      <header class="rp-head">
+        <h1>REPLAY</h1>
+        <span class="muted">real moments, rebuilt and played through the simulator, checked against what really happened</span>
+        <a class="rp-back" href="/">Back to the game</a>
+      </header>
+      <div class="rp-body">
+        <nav id="rpCases"></nav>
+        <main id="rpCase"></main>
+      </div>
+    </div>
+    <div id="rpLines" hidden><div class="panel"></div></div>
+    <script type="module" src="/src/replay.ts"></script>
+  </body>
+</html>

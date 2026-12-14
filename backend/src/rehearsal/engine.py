@@ -30,6 +30,9 @@ from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 MAX_DELTA = 20
 MAX_MINUTES = 240
 MEMORY_MINUTES = 240
+# how long a hurt stays, by the character's lets_go (library.LETS_GO): bad opinion memories last this many times
+# longer. Good ones always last MEMORY_MINUTES, so a grudge-holder isn't also slow to warm up.
+HURT_LASTS = {"in minutes": 0.25, "in a few days": 6, "holds on for years": 30}
 SECONDS_PER_TILE = 1.0
 SECONDS_PER_WORD = 0.4
 MAX_ROUNDS = 3
@@ -226,6 +229,11 @@ def add_thought(c: Character, label: str, mood: int, minutes: float, repeats: st
     c.thoughts.append(Thought(label=label, mood=mood, minutes_left=minutes, kind=kind))
 
 
+# what an animal may "say": its own sounds, nothing with words in it
+ANIMAL_SOUND = re.compile(
+    r"[\s*.,!?~-]*((wo+f|ar+f|ru+f|bo+rk|ba+rk|yi+p|ya+p|gr+|hu+ff|whi+ne|aw+o+|a+r+o+o+|me+o+w|mi+a+o+w|mr+p|mr+o+w|pu+rr+|"
+    r"hi+ss+|chi+rp|twee+t|squa+wk|cheep|cau+|ca+w|coo+|hoo+t|nei+gh|whi+nn+y|mo+o+|ba+a+|qua+ck|oi+nk|squee+k|snort|"
+    r"cluck|bleat|mm+|hm+)[\s*.,!?~-]*)+", re.I)
 MOVE_WORDS = re.compile(r"\b(walks?|steps? (?:out|into|back|away|over|inside|outside)|heads?|leaves?|goes|sits? down|sits? on|"
                         r"moves? (?:to|over|away)|crosses (?:to|the room)|wanders|follows)\b", re.I)
 log_ = logging.getLogger("rehearsal")
@@ -238,7 +246,8 @@ def _apply_effect(w: World, e: ClipEffect) -> None:
     if e.kind == "thought":
         add_thought(c, e.label, e.delta, e.minutes, e.repeats)
     else:
-        c.memories.append(Memory(about=e.about, delta=e.delta, reason=e.label, minutes_left=MEMORY_MINUTES))
+        lasts = MEMORY_MINUTES * (HURT_LASTS.get(c.lets_go, 1) if e.delta < 0 else 1)
+        c.memories.append(Memory(about=e.about, delta=e.delta, reason=e.label, minutes_left=lasts))
 
 
 def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
@@ -247,6 +256,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
     full = upto is None or upto >= clip.duration
     done: set[str] = set()
     effects = {e.id: e for e in clip.effects}
+    walked: dict[str, list[tuple[int, int]]] = {}  # a move not yet shown: it goes on that person's next line
     if clip.beats:
         for b in clip.beats:
             if upto is not None and b.at > upto:
@@ -256,16 +266,25 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 continue
             t = clip.start + b.at
             if b.move_to:
-                walk(w, c, b.move_to)
+                start, n = tuple(c.pos), len(c.path)
+                if walk(w, c, b.move_to, keep_path=True):
+                    walked[c.id] = walked.get(c.id) or [start]
+                    walked[c.id] += c.path[n:] if n else c.path[1:]
             elif b.action and MOVE_WORDS.search(b.action):
                 log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
+            n_log = len(w.log)
             if b.action:
                 c.action = b.action
                 log(w, "action", b.action, c.id, time=t, clip=clip.id)
-            if b.says:
+            if b.says and c.is_animal and not ANIMAL_SOUND.fullmatch(b.says.strip()):
+                log_.warning("animal %s spoke: %r", c.id, b.says)  # animals don't talk; keep it as something it does
+                log(w, "action", f"makes a noise ({b.says.strip()})" if len(b.says) < 30 else "whines", c.id, time=t, clip=clip.id)
+            elif b.says:
                 log(w, "speech", b.says, c.id, time=t, clip=clip.id)
+            if len(w.log) > n_log and c.id in walked:
+                w.log[n_log].walk = walked.pop(c.id)
             for eid in b.causes:
                 if eid in effects and eid not in done:
                     _apply_effect(w, effects[eid])
@@ -282,7 +301,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
         if c.status != "present":
             continue
         if end.move_to:
-            walk(w, c, end.move_to)
+            walk(w, c, end.move_to, keep_path=True)
         c.activity = end.activity
         c.beliefs = (c.beliefs + end.new_beliefs[:2])[-MAX_BELIEFS:]
 

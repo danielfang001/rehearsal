@@ -10,7 +10,13 @@ Every person's block in the prompt is marked as known only to them. A scene shar
 because its members perceive the same conversation; private knowledge still has to stay private.
 """
 
+import json
+import logging
+import os
 import random
+import threading
+from datetime import datetime
+from pathlib import Path
 from typing import Protocol
 
 from pydantic import BaseModel
@@ -37,6 +43,54 @@ class SceneOut(BaseModel):
 
 class ExpandOut(BaseModel):
     beats: list[Beat]
+
+
+class Leak(BaseModel):
+    character: str  # id
+    line: str  # the line or action, as written
+    why: str  # what they couldn't know, and why: "heard nothing of the talk in the kitchen; door was shut"
+
+
+class LeakOut(BaseModel):
+    leaks: list[Leak]
+
+
+log_ = logging.getLogger(__name__)
+
+# Every leak the check catches is saved here, one JSON line each, so the causes can be found and fixed at the
+# source (what the prompt shows, the rules, or the checker itself). Git ignores it: it can hold real people.
+LEAKS_DIR = Path(os.environ.get("REHEARSAL_LEAKS") or Path(__file__).resolve().parents[2] / "leaks")
+_leak_lock = threading.Lock()  # scenes run in parallel
+
+
+def save_leaks(w: World, members: list[str], leaks: "list[Leak]", draft: "SceneOut", rewrite: "SceneOut") -> None:
+    def lines(o: "SceneOut") -> list[str]:
+        return [f"{b.character}: {b.says or '*' + b.action + '*'}" for b in o.beats if b.says or b.action]
+    known = {c.id for c in w.characters}
+    entry = {
+        "at": datetime.now().isoformat(timespec="seconds"), "scenario": w.scenario_id, "turn": w.turn,
+        "members": members, "leaks": [l.model_dump() for l in leaks],
+        # what each leaking person was shown: the leak is either in here (a bug in what we show) or not (the model)
+        "blocks": {l.character: _blocks(w, [l.character]) for l in leaks if l.character in known},
+        "draft": lines(draft), "rewrite": lines(rewrite),
+        "still_there": [l.line for l in leaks if any(l.line in s for s in lines(rewrite))],
+    }
+    try:
+        LEAKS_DIR.mkdir(parents=True, exist_ok=True)
+        with _leak_lock, open(LEAKS_DIR / f"{datetime.now():%Y-%m-%d}.jsonl", "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError as e:
+        log_.warning("couldn't save leaks: %s", e)
+
+LEAK_SYSTEM = """You check one scene of a life simulation for leaks. A leak is a character saying or doing something
+that uses a specific fact they couldn't know: something said where they couldn't hear it, someone's private
+plans, news nobody told them. For each character you get everything they know (their block: what they see,
+what they heard and how clearly, their private knowledge, beliefs and memories), then their lines in the draft.
+
+Flag only clear cases. These are NOT leaks: guesses and suspicions that their block makes reasonable ("you've
+been weird all week"), reacting to what they can see (someone crying, packed boxes), small talk, things anyone
+would know, and asking what's going on. If they heard only fragments, reacting to the fragments is fine.
+Return an empty list when there are no leaks. In `why`, refer to people by name, never he/she."""
 
 
 class Director(Protocol):
@@ -86,7 +140,15 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
   Describe people where they really are: the blocks say who is sitting on what and where everyone stands.
 - Characters have their own lives. Usually 0-1 characters speak. Lines are short, real speech.
-  Only talk to someone within ~4 tiles; walk over first otherwise.
+  Only talk to someone within ~4 tiles; walk over first otherwise. When nothing is aimed at them, they get on
+  with their habits and their day (the block says what those are).
+- Speak only as well as this person speaks. Most people don't name their feelings: they hint, joke, go
+  practical, change the subject or go quiet. "I feel hurt that you didn't tell me" is rare in real life.
+  If the block lists things they really say, use them for flavour, not in every line.
+- What someone feels and what they say are often different. A thought can be -12 while they say "that's great,
+  sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
+- An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
+  often come back to it later. Don't resolve a conflict in one exchange.
 - Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
@@ -104,6 +166,25 @@ brings about; each effect exactly once).
 Characters act only on what they knew; their blocks show it."""
 
 
+ANIMAL_RULES = """{name} is an ANIMAL ({kind}), not a person. Play {name} as a real animal of that kind:
+- never speaks words. `says` is only its own sounds ("Woof!", "Mrrp", a hiss, a whine) or empty; everything
+  else is `action` (sniffs, wanders off, watches, flinches, comes closer, eats, settles down)
+- doesn't follow what people say. It notices names it knows, tone, movement, food and body language
+- wants simple things: food, safety, comfort, play, attention from people it knows. Its thoughts and opinions
+  are simple too ("the player smells like the bag of treats", "loud voices", "the stranger is near")
+- its role says whose it is. A pet knows its people and the house; an animal that isn't anyone's (a stray, a
+  wild animal, someone else's pet) is wary of people it doesn't know and may keep its distance or leave
+- it moves on its own, more often than people do, and only where that animal could really go"""
+SPECIES_NOTES = {
+    "dog": """
+- a dog: understands a few words ("walk", "treat", "sit", "outside", its name). Picks up on tension and
+  sadness: may go quiet, lean on someone upset, or hide from raised voices. Follows its people around""",
+    "cat": """
+- a cat: does what it wants. Comes and goes, sits on things that are in use, ignores calls more often than
+  not, and leaves when things get loud""",
+}
+
+
 def _blocks(w: World, members: list[str]) -> str:
     # never the title or premise: those say what the player plans, and the characters don't know that
     out = [f"SETTING: {w.setting}" if w.setting else "", f"TIME NOW: {w.time_str()}", ""]
@@ -115,16 +196,45 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.is_player:
             continue
         out.append(f"=== {c.name} (id {c.id}, {c.role}). ONLY {c.name.upper()} KNOWS THIS BLOCK ===")
+        if c.is_animal:
+            kind = f"{c.looks.breed} {c.looks.species}".strip() if c.looks.breed else c.looks.species
+            out.append(ANIMAL_RULES.format(name=c.name, kind=kind) + SPECIES_NOTES.get(c.looks.species, ""))
+        if c.about:
+            out.append(f"who they are: {c.about}")
+        if c.voice:
+            out.append(f"how they talk: {c.voice}")
+        if c.sayings:
+            out.append("things they really say: " + " | ".join(f'"{s}"' for s in c.sayings))
         out.append(f"traits: {', '.join(c.traits)}")
+        if c.habits:
+            out.append("habits: " + "; ".join(c.habits))
+        if c.today:
+            out.append(f"their day: {c.today}")
+        if c.relationships:
+            out.append("relationships: " + "; ".join(c.relationships))
+        if c.past:
+            out.append("they remember, from before today: " + " | ".join(c.past[-12:]))
         out.append(f"private: {c.private}")
         th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.when_upset:
+            out.append(f"when upset, they usually: {c.when_upset}")
+        if c.unsaid:
+            out.append(f"they never say out loud: {c.unsaid}")
+        if c.lets_go:
+            out.append(f"gets over a hurt: {c.lets_go}")
         for o in w.characters:
             if o.id == c.id:
                 continue
             why = "; ".join(f"{m.reason} ({m.delta:+d})" for m in c.memories if m.about == o.id)
             out.append(f"opinion of {o.id}: {c.opinion(o.id)}{' (' + why + ')' if why else ''}")
         out.append(perceive(w, c))
+        # the description again, short, after the long log: models pay less attention to it as the log grows
+        remind = [f'says things like "{c.sayings[0]}"' if c.sayings else "", f"talks: {c.voice}" if c.voice else "",
+                  f"when upset: {c.when_upset}" if c.when_upset else ""]
+        remind = [r for r in remind if r]
+        if remind:
+            out.append(f"(remember, {c.name}: " + "; ".join(remind) + ")")
         out.append("")
     places = ", ".join(a.name for a in w.room.areas) + "; landmarks: " + ", ".join(
         f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())
@@ -146,14 +256,48 @@ def _beside(w: World, door) -> tuple[int, int]:
 
 
 
+def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
+    """Lines in a written scene that use something the speaker couldn't know. Only scenes with beats."""
+    said: dict[str, list[str]] = {}
+    for b in out.beats:
+        c = next((x for x in w.characters if x.id == b.character), None)
+        if c is None or c.is_player or not (b.says or b.action):
+            continue
+        said.setdefault(c.id, []).append(f'says "{b.says}"' if b.says else f"does: {b.action}")
+    if not said:
+        return []
+    parts = []
+    for cid, lines in said.items():
+        parts.append(_blocks(w, [cid]).split("PLACES you can use")[0].strip())
+        parts.append(f"--- {w.char(cid).name}'s lines in the draft ---\n" + "\n".join(lines) + "\n")
+    return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
+
+
 class LLMDirector:
     def __init__(self, backend: str):
         self.backend = backend
         self.name = {"cli": "claude-code", "api": "claude"}[backend]
+        self.leak_check = False  # a setting: check scenes for leaks and rewrite once if any (one more call)
+        self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
-        return llm.ask_json(self.backend, system, _blocks(w, members), SceneOut)
+        prompt = _blocks(w, members)
+        out = llm.ask_json(self.backend, system, prompt, SceneOut)
+        if not (self.leak_check and out.beats):
+            return out
+        leaks = find_leaks(self.backend, w, out)
+        if not leaks:
+            return out
+        log_.warning("leaks, rewriting the scene: %s", leaks)
+        self.leaks_fixed += leaks
+        note = "\n".join(f'- {w.char(l.character).name if any(c.id == l.character for c in w.characters) else l.character}: '
+                         f'"{l.line}": {l.why}' for l in leaks)
+        prompt += ("\n\nA DRAFT OF THIS SCENE HAD CHARACTERS USE THINGS THEY COULDN'T KNOW:\n" + note
+                   + "\nWrite the scene again. Each character acts only on their own block.")
+        rewrite = llm.ask_json(self.backend, system, prompt, SceneOut)
+        save_leaks(w, members, leaks, out, rewrite)
+        return rewrite
 
     def expand(self, w: World, clip: Clip) -> list[Beat]:
         prompt = (

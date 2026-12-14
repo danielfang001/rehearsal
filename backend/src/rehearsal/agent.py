@@ -1,0 +1,223 @@
+"""The builder agent: Claude working on a draft scenario with the edit tools, in a loop.
+
+One `claude -p` run per request ("my manager Priya, Friday afternoon, I'm quitting" or later "put a window by my
+desk"). It looks at the draft, changes it with tools, looks again, and asks you when it needs to. Every tool
+call goes through draft.Draft, so the map on screen updates as it works and each step can be undone.
+
+BuildSession is what the server keeps: the draft, the chat (your messages and the agent's), whether the
+agent is running, and the question it's waiting on, if any.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+from pydantic import BaseModel
+
+from rehearsal.builder import PEOPLE_SYSTEM, PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
+from rehearsal.draft import Draft, look
+
+AGENT_SYSTEM = f"""You build and edit scenarios for a rehearsal simulator: realistic simulations of moments from
+the person's own life that they want to practice. The people in a scenario are played by a model and only know
+what's in their own notes and what they see and hear. You work on the draft with tools, and the person watches
+the map change as you go.
+
+How to work:
+- First request (a description of a situation): if something important is unclear and you can't reasonably
+  guess it, ask with ask_user, one short question at a time, at most 4 in total. Things worth asking: who else
+  is there, what each person already knows or suspects, how a key person usually reacts, the history between
+  them, what the place looks like. Don't ask what the description already says.
+  Then: set_layout for the whole place in one go, look, and fix any problems with the small tools. Then
+  set_story, set_person for each person, and 2-4 set_event. Then look again; use view_from for the people who
+  matter to check what they can see and hear (privacy, sight lines) and fix anything that doesn't fit the
+  situation. Make sure the map has no problems.
+- Looks: every person gets a face made up for them. In set_person, give `looks.presentation` ("masc" or
+  "femme") only when you know the person's pronouns (from the user or the description), never from their name.
+  When the user describes how someone looks ("grey beard", "glasses", "long black hair", "in her 60s"), set those
+  parts: hair (short, buzz, side part, curly, long, ponytail, bun, bob, afro, bald), hair_color (black, dark
+  brown, brown, auburn, red, blonde, light blonde, grey, white), beard ("", stubble, full, moustache, goatee),
+  glasses, age (young, adult, older), skin (pale, light, medium, olive, tan, brown, dark). change_person
+  changes only the parts you give.
+- Animals: a pet, a stray, a neighbour's cat or a horse is a character too. Give it `looks.species` ("dog",
+  "cat", "bird", "horse", any animal) and `looks.breed` when known ("golden retriever"). Its role says whose it
+  is ("the player's dog", "a stray", "the neighbour's cat"). The simulation plays it as an animal: no words,
+  only sounds and actions. Give it simple wants and traits ("loves everyone", "scared of loud voices"). Animals
+  can't be the player.
+- Later requests (a change): make just that change with the smallest tools, then look to confirm.
+- Only build what the person described. Don't add rooms, furniture or anything else they didn't mention, except
+  the ordinary basics of that kind of place. If the tools can't make something they asked for (an object with
+  no matching furniture kind, a room shape the layout can't do), don't stand in something else for it, like a
+  normal bed for a dog bed or a fake room to fill space. Leave it out and tell them plainly what you couldn't
+  make.
+- Finish with a short plain message: what you did, and anything you guessed that they might want to correct.
+  No markdown headings.
+
+THE PLACE
+The map is a grid of tiles, one tile about a meter. Every tile has a floor (or grass), may belong to a named
+area (a room, a yard, a street), and may be wall. Doors stand in wall tiles. Any shape can be made.
+- First draft: set_layout sketches the whole place in one go from rooms in rows (below). Use it when the place
+  is roughly rectangular rooms; it's fast. Or build from nothing: resize_map to get ground, then draw_room.
+- After that, edit tiles directly. `look` shows the map with x across the top and y down the side; name tiles
+  as [x, y]. draw_room (a rectangle of floor with walls round it; the same name again extends the room into an
+  L or any shape), paint (floor, area, wall, or `ground` to erase to grass; for a knocked-out wall, a path, a
+  rug), add_door (at a wall tile or between two areas; "lawn" means the open ground outside), change_area
+  (rename, describe, refloor, outside, remove), place_furniture (an exact `tile`, or `room` + `place`),
+  change_furniture (move to a tile, turn, resize, relabel, remove), resize_map (grow or shrink any edge).
+- Rooms don't have to touch the map edge or each other, and the space between buildings is just grass.
+- see_map shows a picture of the map. Look at it after the first draft and after big changes, and fix what
+  looks wrong (a room the wrong shape or size compared to what the person described, furniture in odd spots).
+
+set_layout:
+{PLACE_SYSTEM.split("Write a `layout`:", 1)[1].split("`assumptions`")[0]}
+Every piece of furniture gets an `id` (lowercase) so you can change it later.
+
+THE PEOPLE AND STORY
+{PEOPLE_SYSTEM.split("Write:", 1)[1].split("- `assumptions`")[0]}
+Use set_story for the story fields, set_person for each person (opinions as a list of {{of, value}}; thoughts as
+a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as lists).
+
+THE CHARACTER LIBRARY
+People the user has used before are saved in a character library (LIBRARY in look). A library character holds
+who someone is: name, looks, personality (`about`), how they talk (`voice`), lasting traits, relationships and
+memories from the past. A scenario holds only their part in this scene: role, private, start, mood,
+opinions, activity.
+- Before making a person, check LIBRARY. If the user means someone already there (the same real person, like
+  "my mom"), use set_person with `profile` set to their id. Don't make a second copy. If you're not sure it's
+  the same person, ask.
+- When the user tells you something lasting about a person (personality, history, how they talk, how they get
+  on with someone), save it with save_to_library. Things true only today (tired, in a hurry, what they plan to
+  say) go in the scene fields instead.
+- Everyone in the scenario is saved to the library when the user presses Save and play.
+- People play as generic types unless you know how THIS person behaves. For each real person who matters in the
+  scene, find out (from the user, a question or two at a time, in plain words, not a form) and save with
+  save_to_library: things they really say (exact quotes), what they do when upset with the user, anything they'd
+  never say out loud, whether they hold grudges (lets_go), and their habits. Ask about the people who matter most
+  first, and stop when the user wants to get on with it.
+- In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
+  from her sister"), and `voice` is how they talk if there's no library file for them yet."""
+
+TOOLS = "mcp__rehearsal"
+
+
+class Message(BaseModel):
+    who: str  # "you" or "agent"
+    text: str
+    after: int = 0  # how many edits had happened when it was said (to show chat and edits in order)
+
+
+class BuildSession:
+    def __init__(self, backend: str, url: str = "http://127.0.0.1:8000"):
+        self.backend, self.url = backend, url
+        self.draft = Draft()
+        self.chat: list[Message] = []
+        self.running = False
+        self.error = ""
+        self.question = ""  # what the agent is waiting on
+        self._answer: str | None = None
+        self._answered = threading.Event()
+        self._proc: subprocess.Popen | None = None
+
+    def _say(self, who: str, text: str) -> None:
+        self.chat.append(Message(who=who, text=text, after=len(self.draft.steps)))
+
+    # ------------------------------------------------------------ the person's side
+
+    def say(self, text: str) -> None:
+        """A request: start the agent on it (in the background). While it's asking something, it's the answer."""
+        if self.question:
+            return self.answer(text)
+        if self.running:
+            raise RuntimeError("the builder is still working; wait or stop it")
+        self._say("you", text)
+        self.running, self.error = True, ""
+        threading.Thread(target=self._run, args=(text,), daemon=True).start()
+
+    def answer(self, text: str) -> None:
+        if self.question:
+            self._say("you", text or "(skipped)")
+            self._answer = text
+            self._answered.set()
+
+    def stop(self) -> None:
+        if self._proc and self._proc.poll() is None:
+            self._proc.kill()
+        self.answer("")  # unblock a waiting question
+        self.running = False
+
+    # ------------------------------------------------------------ the agent's side (called by the tool server)
+
+    def ask(self, question: str) -> str:
+        """Blocks until the person answers (or the agent is stopped)."""
+        self._answered.clear()
+        self.question, self._answer = question, None
+        self._say("agent", question)
+        self._answered.wait(timeout=3600)
+        self.question = ""
+        return self._answer or ""
+
+    # ------------------------------------------------------------ running
+
+    def _run(self, text: str) -> None:
+        try:
+            if self.backend == "mock":
+                self._mock(text)
+            else:
+                self._claude(text)
+        except Exception as e:
+            self.error = str(e)
+            self._say("agent", f"Something went wrong: {e}")
+        finally:
+            self.running = False
+            self.question = ""
+
+    def _prompt(self, text: str) -> str:
+        recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1])
+        has_draft = bool(self.draft.data.get("layout"))
+        return ((f"EARLIER IN THIS CONVERSATION:\n{recent}\n\n" if recent else "")
+                + (f"THE DRAFT NOW:\n{look(self.draft)}\n\n" if has_draft else "There's no draft yet.\n\n")
+                + f"THEIR REQUEST:\n{text}")
+
+    def _claude(self, text: str) -> None:
+        config = {"mcpServers": {"rehearsal": {"command": sys.executable, "args": ["-m", "rehearsal.mcp_tools"],
+                                               "env": {"REHEARSAL_URL": self.url, "PYTHONPATH": os.pathsep.join(sys.path)}}}}
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump(config, f)
+        cmd = ["claude", "-p", "--model", "opus", "--effort", "medium", "--system-prompt", AGENT_SYSTEM,
+               "--mcp-config", f.name, "--strict-mcp-config", "--allowedTools", TOOLS, "--tools", "",
+               "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
+               "--setting-sources", "", "--no-session-persistence"]
+        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self._proc.stdin.write(self._prompt(text))
+        self._proc.stdin.close()
+        for line in self._proc.stdout:
+            try:
+                ev = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if ev.get("type") == "assistant":
+                for block in ev.get("message", {}).get("content", []):
+                    if block.get("type") == "text" and block["text"].strip():
+                        self._say("agent", block["text"].strip())
+            elif ev.get("type") == "result" and ev.get("is_error"):
+                raise RuntimeError(str(ev.get("result"))[:300])
+        code = self._proc.wait()
+        os.unlink(f.name)
+        if code not in (0, -9):
+            raise RuntimeError(self._proc.stderr.read()[:300] or f"claude -p exited with {code}")
+
+    def _mock(self, text: str) -> None:
+        """Offline: a fixed small office, built with the same tools (for tests and the mock backend)."""
+        if not self.draft.data.get("layout"):
+            self.draft.run("set_layout", MOCK_LAYOUT)
+            self.draft.run("set_story", MOCK_PEOPLE["story"])
+            for p in MOCK_PEOPLE["people"]:
+                self.draft.run("set_person", p)
+            for e in MOCK_PEOPLE["events"]:
+                self.draft.run("set_event", e)
+        time.sleep(0.05)
+        self._say("agent", "(offline) Built a sample office.")
+

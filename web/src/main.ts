@@ -1,5 +1,11 @@
+import * as music from "./music";
+import { CharactersTab } from "./characters";
+import { openRemember } from "./remember";
 import Phaser from "phaser";
 import "./style.css";
+import { Builder } from "./builder";
+import { drawPreview } from "./preview";
+import { faceSVG } from "./face";
 import { api, type ActionPlan, type PlanStep, type Character, type Clip, type LogLine, type MenuItem, type Payload, type PlayerAction, type ScenarioInfo, type Tile, type World } from "./api";
 import { DPR, RoomScene } from "./room";
 import { renderTimeline } from "./timeline";
@@ -20,8 +26,10 @@ let playing = false;
 
 const scene = new RoomScene();
 scene.onSelect = (id) => select(id, false);
-scene.onWalk = (tile: Tile) => act({ walk_to: tile }, "Walking…");
-scene.onMenu = (tile, x, y) => openMenu(tile, x, y);
+let inGame = false; // playing a scenario (not the start screen or the builder): its music plays
+let building = false; // the builder is open: the map shows its draft, and clicks don't play the game
+scene.onWalk = (tile: Tile) => !building && act({ walk_to: tile }, "Walking…");
+scene.onMenu = (tile, x, y) => !building && openMenu(tile, x, y);
 scene.onLineShown = (line) => {
   revealed = Math.max(revealed, state.world.log.indexOf(line) + 1);
   if (line.clip) lastShown = line;
@@ -51,7 +59,7 @@ async function boot() {
     parent: "game",
     width: window.innerWidth * DPR,
     height: window.innerHeight * DPR,
-    backgroundColor: "#1d2026",
+    backgroundColor: "#2a2c22",
     scale: { mode: Phaser.Scale.NONE, zoom: 1 / DPR },
     scene,
   });
@@ -77,6 +85,7 @@ function apply(p: Payload, prevTurn: number) {
   // you can interrupt a scene you're in while its lines play
   $("interrupt").hidden = !fresh.some((l) => liveClip(w, l.clip));
   scene.render(w, fresh);
+  if (inGame) music.forWorld(w);
   $("title").textContent = w.title;
   $("goal").textContent = w.player_goal;
   $("mode").textContent = { claude: "Claude API", "claude-code": "Claude", mock: "Offline mode" }[p.reactor] ?? p.reactor;
@@ -132,7 +141,7 @@ async function run(fn: () => Promise<Payload>, label: string) {
 
 const act = (a: PlayerAction, label: string) => {
   if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
-  return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked }), label);
+  return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked, leak_check: $<HTMLInputElement>("leakCheck").checked }), label);
 };
 
 let refocus = false; // put the cursor back in the box afterwards only if you were typing
@@ -300,7 +309,7 @@ document.addEventListener("pointerdown", (e) => {
   if (e.target !== $("input")) $("input").blur();
 }, true);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape") { $("menu").hidden = true; clearPreview(); }
+  if (e.key === "Escape" && (!$("menu").hidden || !$("preview").hidden)) { e.preventDefault(); $("menu").hidden = true; clearPreview(); }
 });
 
 // ---------------------------------------------------------------- panels
@@ -314,7 +323,7 @@ function renderPeople() {
     .map((c) => {
       const mood = c.is_player ? "" : `<div class="mini"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>`;
       const cls = ["person", c.id === selected ? "selected" : "", c.status === "left" ? "left" : ""].join(" ");
-      return `<div class="${cls}" data-id="${c.id}" title="${esc(c.area)}"><div class="face" style="background:${c.color}"></div>${esc(c.name)}${mood}</div>`;
+      return `<div class="${cls}" data-id="${c.id}" title="${esc(c.area)}"><div class="face">${faceSVG(c.looks, c.color, { mood: c.is_player ? undefined : c.mood_now })}</div>${esc(c.name)}${mood}</div>`;
     })
     .join("");
   for (const el of $("people").querySelectorAll<HTMLElement>(".person")) el.onclick = () => select(el.dataset.id!, true);
@@ -326,7 +335,7 @@ function renderLog(w: World) {
   const player = w.characters.find((c) => c.is_player)!.id;
   el.innerHTML = w.log
     .slice(0, revealed)
-    .map((l) => {
+    .map((l, i) => {
       const minute = Math.floor(l.time / 60);
       const stamp = minute !== lastMinute && l.kind !== "system" ? `<div class="stamp">${clockAt(w, l.time)}</div>` : "";
       lastMinute = minute;
@@ -340,11 +349,52 @@ function renderLog(w: World) {
       else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
       // things you didn't see or hear: you watch from above, but it's marked
       if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
+      // a line by someone with a character file: "they wouldn't say that" teaches the file
+      const by = w.characters.find((c) => c.id === l.speaker);
+      if (by?.profile && !by.is_player && (l.kind === "speech" || l.kind === "action")) {
+        body = body.replace(/<\/div>$/, `<button class="fixbtn" data-fix="${i}" title="${esc(by.name)} wouldn't say or do this">✎</button></div>`);
+      }
       return stamp + body;
     })
     .join("");
   el.scrollTop = el.scrollHeight;
   for (const n of el.querySelectorAll<HTMLElement>("[data-clip]")) n.onclick = () => showClip(n.dataset.clip!);
+  for (const b of el.querySelectorAll<HTMLButtonElement>("[data-fix]")) b.onclick = (e) => { e.stopPropagation(); openFix(w, Number(b.dataset.fix), b); };
+}
+
+/** "Mom wouldn't say that": what would the real person say or do? Claude puts it into their character file. */
+function openFix(w: World, i: number, btn: HTMLElement) {
+  const l = w.log[i];
+  const c = w.characters.find((x) => x.id === l.speaker)!;
+  document.querySelector(".fixbox")?.remove();
+  const line = btn.closest(".line")!;
+  line.insertAdjacentHTML("afterend", `<div class="fixbox">
+      <div>What would the real ${esc(c.name)} say or do instead?</div>
+      <textarea rows="2" placeholder="she'd just say 'okay' and go quiet"></textarea>
+      <div class="reply"></div><div class="row"><span class="grow"></span><button class="small" data-x>Cancel</button><button class="small primary" data-ok>Teach ${esc(c.name)}</button></div></div>`);
+  const box = line.nextElementSibling as HTMLElement;
+  const ta = box.querySelector("textarea")!;
+  ta.focus();
+  box.scrollIntoView({ block: "nearest" });
+  ta.onkeydown = (e) => e.stopPropagation(); // typing here must not move the camera or start a turn
+  box.querySelector<HTMLButtonElement>("[data-x]")!.onclick = () => box.remove();
+  box.querySelector<HTMLButtonElement>("[data-ok]")!.onclick = async () => {
+    if (!ta.value.trim()) return ta.focus();
+    const did = l.kind === "speech" ? `said "${l.text}"` : `did this: ${c.name} ${l.text}`;
+    const text = `In a rehearsal, ${c.name} ${did}. The real ${c.name} wouldn't. The user says they would instead: ${ta.value.trim()}. `
+      + "Update the file (sayings, voice, when_upset, unsaid, habits, about) so they act like that next time. "
+      + "If the user gives their words, add them to sayings as they are.";
+    const reply = box.querySelector(".reply")!;
+    reply.textContent = "Teaching…";
+    try {
+      const res = await fetch(`/api/characters/${c.profile}/ask`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      const body = await res.json();
+      reply.textContent = res.ok ? body.reply : `Not saved: ${body.detail ?? res.statusText}`;
+      if (res.ok) { ta.disabled = true; box.querySelector("[data-ok]")!.remove(); box.querySelector<HTMLElement>("[data-x]")!.textContent = "Close"; }
+    } catch (e) {
+      reply.textContent = `Not saved: ${e}`;
+    }
+  };
 }
 
 function clockAt(w: World, seconds: number) {
@@ -481,10 +531,12 @@ $("input").addEventListener("keydown", (e) => {
   if (e.key === "Tab") { e.preventDefault(); setMode(mode === "say" ? "do" : "say"); }
 });
 $("input").addEventListener("input", () => pending && clearPreview()); // editing the text drops the old plan
-$("restart").onclick = () => { dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
+$("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
 $("spoilers").onchange = renderInspector;
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
 $("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
+$<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") === "on";
+$("leakCheck").onchange = () => localStorage.setItem("leakCheck", $<HTMLInputElement>("leakCheck").checked ? "on" : "off");
 $("expand").onclick = () => $("convo").classList.toggle("expanded");
 
 // ---------------------------------------------------------------- start screen
@@ -492,45 +544,210 @@ $("expand").onclick = () => $("convo").classList.toggle("expanded");
 let scenarios: ScenarioInfo[] = [];
 let picked = "";
 
+let hasDraft = false;
+
 async function openStart() {
   scenarios = await api.scenarios();
+  hasDraft = await api.build.state().then((b) => !!b.world || b.chat.length > 0).catch(() => false);
   picked = picked || (state.world.turn > 0 ? "continue" : state.world.scenario_id);
   $("start").hidden = false;
+  inGame = false;
+  music.play("menu");
   renderStart();
 }
 
-function renderStart() {
-  const w = state.world;
-  const cont = w.turn > 0
-    ? `<div class="card continue ${picked === "continue" ? "sel" : ""}" data-id="continue"><div class="t">Continue</div><div class="p">${esc(w.title)} · turn ${w.turn} · ${esc(w.time)}</div></div>`
-    : "";
-  $("startList").innerHTML = cont + scenarios.map((s) =>
-    `<div class="card ${picked === s.id ? "sel" : ""}" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="p">${esc(s.people.join(", "))}</div></div>`).join("");
-  for (const el of $("startList").querySelectorAll<HTMLElement>(".card"))
-    el.onclick = () => { picked = el.dataset.id!; renderStart(); };
-  const s = scenarios.find((x) => x.id === picked);
-  if (picked === "continue" || !s) {
-    $("startDetail").innerHTML = `<h2>${esc(w.title)}</h2><p>${esc(w.premise)}</p><div class="label">Your goal</div><p>${esc(w.player_goal)}</p>
-      <button class="go" id="go">Continue at ${esc(w.time)}</button>`;
-    $("go").onclick = () => { $("start").hidden = true; };
-    return;
-  }
-  $("startDetail").innerHTML = `<h2>${esc(s.title)}</h2><p>${esc(s.premise)}</p>
-    <div class="label">Your goal</div><p>${esc(s.goal)}</p>
-    <div class="label">People</div><div class="chips">${s.people.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
-    <div class="label">Places</div><div class="chips">${s.places.map((p) => `<span>${esc(p)}</span>`).join("")}</div>
-    <button class="go" id="go">Start this rehearsal</button>`;
-  $("go").onclick = () => {
-    $("start").hidden = true;
-    dismissed.clear();
-    openClip = "";
-    run(() => api.reset(s.id), "Setting the scene…").then(() => {
-      selected = state.world.characters.find((c) => !c.is_player)?.id ?? "";
-      select(selected, false);
-    });
-  };
+function avatars(cast: ScenarioInfo["cast"], max = 5) {
+  const shown = cast.slice(0, max).map((c) =>
+    `<span class="av ${c.player ? "you" : ""}" title="${esc(c.name)}">${faceSVG(c.looks, c.color)}</span>`).join("");
+  return `<div class="cast">${shown}${cast.length > max ? `<span class="more">+${cast.length - max}</span>` : ""}</div>`;
 }
 
-$("menuBtn").onclick = openStart;
+const hhmm = (t: string) => {
+  const [h, m] = t.split(":").map(Number);
+  if (Number.isNaN(h)) return t;
+  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+
+// the start screen has two tabs: scenarios to play, and the character library
+let startTab: "scenarios" | "characters" = "scenarios";
+const charactersTab = new CharactersTab($("startList"), $("startDetail"));
+function showTab(t: typeof startTab) {
+  startTab = t;
+  for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.classList.toggle("on", b.dataset.tab === t);
+  $("start").classList.toggle("chars", t === "characters");
+  if (t === "characters") charactersTab.open().catch((e) => ($("startDetail").textContent = `Can't load the characters: ${e}`));
+  else renderStart();
+}
+for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.onclick = () => showTab(b.dataset.tab as typeof startTab);
+
+function renderStart() {
+  if (startTab === "characters") return;
+  const w = state.world;
+  const card = (s: ScenarioInfo) => `<div class="lvl ${picked === s.id ? "sel" : ""}" data-id="${s.id}">
+      <canvas class="thumb" data-map="${s.id}"></canvas>
+      <div class="lvl-body"><div class="t">${esc(s.title)}</div>${avatars(s.cast)}
+        <div class="meta">${esc(hhmm(s.time))} · ${s.places.length} places</div></div></div>`;
+  const mine = scenarios.filter((s) => s.mine), examples = scenarios.filter((s) => !s.mine);
+  const resume = w.turn > 0 ? `<div class="section">Where you left off</div>
+    <div class="lvl resume ${picked === "continue" ? "sel" : ""}" data-id="continue">
+      <canvas class="thumb" data-map="${w.scenario_id}"></canvas>
+      <div class="lvl-body"><div class="kicker">Continue</div><div class="t">${esc(w.title)}</div>
+        <div class="meta">Turn ${w.turn} · ${esc(w.time)}</div></div></div>` : "";
+  $("startList").innerHTML = resume
+    + `<div class="section">Your scenarios</div><div class="grid">`
+    + `<div class="lvl new ${picked === "new" ? "sel" : ""}" data-id="new"><div class="icon">+</div>
+         <div class="lvl-body"><div class="t">New scenario</div><div class="meta">Describe a moment from your life. The builder sets it up.</div></div></div>`
+    + (hasDraft ? `<div class="lvl new ${picked === "draft" ? "sel" : ""}" data-id="draft"><div class="icon">✎</div>
+         <div class="lvl-body"><div class="t">Continue the draft</div><div class="meta">Back to the scenario you were building</div></div></div>` : "")
+    + mine.map(card).join("") + `</div>`
+    + `<div class="section">Examples</div><div class="grid">${examples.map(card).join("")}</div>`;
+  for (const c of $("startList").querySelectorAll<HTMLCanvasElement>("canvas[data-map]")) {
+    const s = scenarios.find((x) => x.id === c.dataset.map);
+    if (s) drawPreview(c, s.map, s.cast);
+  }
+  for (const el of $("startList").querySelectorAll<HTMLElement>(".lvl")) {
+    el.onclick = () => { picked = el.dataset.id!; renderStart(); };
+    el.ondblclick = () => startPicked();
+  }
+  $("startList").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
+  renderDetail();
+}
+
+function renderDetail() {
+  const w = state.world;
+  const d = $("startDetail");
+  if (picked === "new" || picked === "draft") {
+    d.innerHTML = `<div class="icon big">${picked === "new" ? "+" : "✎"}</div><div class="in">
+      <h2>${picked === "new" ? "New scenario" : "Continue the draft"}</h2>
+      <p class="premise">${picked === "new"
+        ? "Describe a moment from your own life: who's there, where you are, and what you need to say. The builder asks a couple of questions, then lays out the place and the people. You can change anything by hand before you play."
+        : "Pick up the scenario you were building, where you left it."}</p>
+      </div><div class="foot"><button class="go" id="go">${picked === "new" ? "Start building" : "Open the builder"}<span class="k">Enter</span></button></div>`;
+    $("go").onclick = startPicked;
+    return;
+  }
+  const cont = picked === "continue";
+  const s = scenarios.find((x) => x.id === (cont ? w.scenario_id : picked));
+  const title = cont ? w.title : s?.title ?? "";
+  const premise = cont ? w.premise : s?.premise ?? "";
+  const goal = cont ? w.player_goal : s?.goal ?? "";
+  const cast = s?.cast.filter((c) => !c.player) ?? [];
+  d.innerHTML = `<canvas class="big"></canvas><div class="in">
+    <h2>${esc(title)}</h2>
+    <div class="when">${cont ? `Turn ${w.turn} · ${esc(w.time)}` : `Starts at ${esc(hhmm(s?.time ?? ""))}`}</div>
+    <p class="premise">${esc(premise)}</p>
+    <div class="goal"><b>Your goal</b>${esc(goal)}</div>
+    ${cast.length ? `<div class="people">${cast.map((c) => `<div class="who"><span class="av">${faceSVG(c.looks, c.color)}</span>
+      <div><b>${esc(c.name)}</b><div class="role">${esc(c.role)}</div></div></div>`).join("")}</div>` : ""}
+    </div><div class="foot"><button class="go" id="go">${cont ? `Resume at ${esc(w.time)}` : "Start rehearsal"}<span class="k">Enter</span></button>
+      ${!cont && s?.mine ? `<button id="editScen">Edit in builder</button>` : ""}</div>`;
+  if (s) {
+    drawPreview(d.querySelector("canvas")!, s.map, s.cast);
+    drawPreview($<HTMLCanvasElement>("stBack"), s.map, s.cast, true);
+  }
+  $("go").onclick = startPicked;
+  if (!cont && s?.mine) $("editScen").onclick = async () => { await api.build.start(s.id); openBuilder(false); };
+}
+
+function startPicked() {
+  if (picked === "new" || picked === "draft") return openBuilder(picked === "new");
+  $("start").hidden = true;
+  inGame = true;
+  if (picked === "continue") return music.forWorld(state.world);
+  const id = picked;
+  dismissed.clear();
+  openClip = "";
+  run(() => api.reset(id), "Setting the scene…").then(() => {
+    selected = state.world.characters.find((c) => !c.is_player)?.id ?? "";
+    select(selected, false);
+  });
+}
+
+// arrow keys move to the nearest card in that direction; Enter starts it
+window.addEventListener("keydown", (e) => {
+  if ($("start").hidden || startTab === "characters") return;
+  if (e.key === "Enter") { e.preventDefault(); return startPicked(); }
+  const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  const cards = [...$("startList").querySelectorAll<HTMLElement>(".lvl")];
+  const cur = cards.find((c) => c.dataset.id === picked) ?? cards[0];
+  const mid = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+  const [cx, cy] = mid(cur);
+  let best: HTMLElement | null = null, bestD = Infinity;
+  for (const c of cards) {
+    if (c === cur) continue;
+    const [x, y] = mid(c);
+    const along = (x - cx) * dir[0] + (y - cy) * dir[1];
+    if (along <= 4) continue;
+    const across = Math.abs((x - cx) * dir[1]) + Math.abs((y - cy) * dir[0]);
+    const dd = along + across * 2;
+    if (dd < bestD) { bestD = dd; best = c; }
+  }
+  if (best) { picked = best.dataset.id!; renderStart(); }
+});
+
+
+// ---------------------------------------------------------------- pause menu (Esc)
+
+function openPause() {
+  $("menu").hidden = true;
+  clearPreview();
+  $<HTMLInputElement>("setMusic").checked = music.isOn();
+  $<HTMLInputElement>("setVolume").value = String(Math.round(music.volume() * 100));
+  for (const el of document.querySelectorAll<HTMLElement>("#pauseMenu .ingame")) el.hidden = !inGame;
+  $("pauseMenu").hidden = false;
+}
+const closePause = () => { $("pauseMenu").hidden = true; };
+$("menuBtn").onclick = openPause;
+$("pzResume").onclick = closePause;
+$("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); }; // click outside the box
+$("pzRemember").onclick = () => { closePause(); openRemember(openStart); };
+$("pzScenarios").onclick = () => {
+  closePause();
+  if (building) builder.close(); // the draft is kept; closing goes back to the scenario list
+  else openStart();
+};
+$<HTMLInputElement>("setMusic").onchange = (e) => music.setOn((e.target as HTMLInputElement).checked);
+$<HTMLInputElement>("setVolume").oninput = (e) => music.setVolume(Number((e.target as HTMLInputElement).value) / 100);
+// Esc: close a popup first; otherwise open or close the pause menu. The builder uses Esc first to drop
+// a tool or a pick (it marks the key as used).
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented) return;
+  if (!$("pauseMenu").hidden) return closePause();
+  if (!$("remember").hidden) return; // the review has its own buttons
+  if (!$("menu").hidden || !$("preview").hidden) return; // the handler above closed those
+  if (!$("start").hidden) return;
+  if (document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement) {
+    return (document.activeElement as HTMLElement).blur();
+  }
+  openPause();
+});
+
+const builder = new Builder(scene, {
+  onSaved: (p) => {
+    building = false;
+    inGame = true;
+    dismissed.clear();
+    openClip = "";
+    scene.redraw(p.world);
+    apply(p, -1);
+    selected = p.world.characters.find((c) => !c.is_player)?.id ?? "";
+    select(selected, false);
+  },
+  onClose: () => {
+    building = false;
+    scene.redraw(state.world);
+    openStart();
+  },
+});
+
+function openBuilder(fresh: boolean) {
+  building = true;
+  inGame = false;
+  music.play("menu");
+  $("start").hidden = true;
+  builder.open(fresh);
+}
 
 boot().then(openStart).catch((e) => ($("notice").textContent = `Can't reach the backend: ${e}`));

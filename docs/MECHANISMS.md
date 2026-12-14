@@ -24,7 +24,24 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
   - `at:<object id>` (for a door, that means standing in the doorway), `near:<person id>`, or `tile:x,y`
 - **Paths** go the shortest way and avoid closed doors when there's another way. If there isn't, they go through
   the closed door.
-- Tests check that every map has a menu for every tile and that every door has a free tile on both sides.
+- **Layouts** (`layout.py`): a scenario can describe its place in plain terms instead of tiles, and code
+  builds the tiles. The building is rows of rooms with widths. There are doors between named rooms (or a room
+  and an outside strip), openings with no wall, strips outside (sidewalk, street, yard) on any side, and
+  furniture placed by room and position ("north wall", "center", "corner", "rows"), with chairs and landmark
+  names. Furniture is never put next to a door or anywhere that would cut a room in two. Characters can say
+  where they start ("start": a room, landmark or object id) instead of giving tile positions. The docstring at
+  the top of `layout.py` has a full example.
+- **Map checks** (`check_map`) run whenever a scenario loads:
+  - every door is free on both sides
+  - every floor tile can be reached
+  - every area has floor
+  - landmarks aren't inside furniture
+  - nobody starts inside furniture or on someone else
+
+  View any map as text with `uv run python -m rehearsal.layout <file>.json`.
+- Your own scenarios go in `backend/scenarios/mine/`, which git ignores. They show on the start screen with
+  the others.
+- Tests check that every map has a menu for every tile and passes the map checks.
 
 ## 2. Senses
 
@@ -76,6 +93,17 @@ A person's block holds only what they perceived. The prompt marks each block "ON
   A scene where nobody has news gets no call, and its people keep doing their current activity.
 - One call per scene lets people in the same scene answer each other, and the model decides who stays quiet.
 - `LLMDirector` uses `claude -p` or the API. `MockDirector` follows keyword rules and is used in tests.
+- **Leak check** (a setting in the pause menu, off by default): after a scene with line-by-line beats is written,
+  a second call (`find_leaks`) gets each speaker's own block and their lines, and lists lines that use a fact
+  they couldn't know (a talk they didn't hear, someone's private plan). If it finds any, the scene is written
+  once more with a note naming them, and the game's notice says what was caught. Guesses, reactions to what
+  they can see, and reactions to fragments they half heard are allowed. Costs about 3 to 4 seconds per scene
+  with lines; scenes written only as summaries aren't checked.
+- Every catch is saved to `backend/leaks/<date>.jsonl` (git-ignored; `REHEARSAL_LEAKS` moves it): the lines, the
+  reasons, the block each leaking person was shown, the draft, the rewrite, and any leaked line still in the
+  rewrite. Read these now and then to fix causes at the source. If the fact is in the person's block, it's a bug
+  in what we show them (`perceive`). If not, it's the model or the rules. A leak that keeps coming back becomes
+  a test.
 
 ## 6. Clips
 
@@ -198,14 +226,169 @@ person stays where they are, whatever the text says. If a line's action sounds l
   - right-click a person or object for a menu
   - left-click a person to inspect them
   - older speech bubbles dim so the newest line stands out; hovering over a dimmed one shows it clearly
+  - a turn plays in order: each log line carries `walk`, the route its speaker walked just before it
+    (`engine.apply_clip`), so the map walks them first and then shows the line. Speech stays up 1.4 to 4.5 seconds
+    (longer for longer lines), actions 1.4 seconds. After the last line everyone walks the rest of the way to
+    where they end up this turn
 - `main.ts` handles the panels: the log (with the lines you didn't witness dimmed), the plan preview, the
   green suggestion and continue button, the pause line, the inspector, the clip card, and the start screen.
 - `timeline.ts` draws the timeline. Folded clips are striped, written clips are solid, and moments show as
   ticks.
 - The player's view sees everything. "Private" shows each person's private info and beliefs.
 
+## 13. The scenario builder
+
+`builder.py`, `draft.py`, `agent.py`, `mcp_tools.py`, `web/src/builder.ts`.
+
+Start screen → **+ New scenario**. You describe a moment from your life; a builder agent sets it up while
+you watch the map.
+
+- **Edit operations** (`draft.py`): every change to a draft is one operation:
+  - the place: `set_layout`, `add_room`, `change_room`, `add_door`, `add_furniture`, `change_furniture`…
+  - the story and people: `set_story`, `set_person`, `change_person`, `set_event`…
+  - looking: `look` (text map, ids, problems) and `view_from` (what one person would see and hear)
+
+  Each operation checks its input and says in plain words what it did or why it couldn't. A failed one
+  changes nothing. Every operation is recorded (who did it, what, the result), and **Undo** steps back one
+  change.
+- **The agent** (`agent.py`): one `claude -p` run per request, using your Claude Code login. It gets the edit
+  operations as tools through a small local tool server (`mcp_tools.py`), which passes each call on to the
+  backend. So each change lands on the draft you're looking at, and the map redraws live.
+  - First request: it asks up to 4 questions with `ask_user` (only what it can't reasonably guess). Then it lays
+    out the place, writes the story, people and events, checks sight lines with `view_from`, and fixes
+    problems. It finishes with what it guessed.
+  - Later requests ("put a window by my desk", "make Chris more sarcastic"): the smallest edits that do it.
+- **The screen** (`builder.ts`): the chat on the right shows your messages, the agent's messages and its
+  edits, in the order they happened. When it asks something, the box answers it; **Skip** lets it guess.
+  Person cards show each person's role, traits and private note.
+- **Editing by hand**: while the agent isn't working, you can change the map yourself.
+  - Drag furniture to move it. A chair that comes with a desk moves with the desk.
+  - Drag a person to change where they start.
+  - Click a piece for **Turn** (or R) and **Remove** (or Delete). Click a door to open or close it.
+  - **Rooms**: click a room's floor to rename it, change its floor or add a door to a room next to it. Drag a
+    room's right wall to change its width, or its bottom wall to change its row's height.
+  - **+ Room**, then drag a rectangle: the new room joins the row it starts in. Below the building, it starts
+    a new row on the west side. Rooms in a layout sit in rows, so a room can't go just anywhere.
+  - The last room in a row normally stretches to the building's width. A room you draw or resize keeps its
+    width (`keep_width`), and the space left over becomes wall.
+  - **Palette** (chair, desk, sofa, plant…): click one, then click the spot on the map. A spot it doesn't
+    fit is refused, not swapped for another spot.
+  - **Ask the builder to fix**: shown next to the map problems. It asks the agent to fix them while keeping
+    your hand edits where they are.
+  - These go through the same edit operations as the agent (`move_piece`, `rotate_furniture`,
+    `change_person`, `change_door`), so they show up in the list of edits and **Undo** works on them.
+  - A spot that's not allowed (inside a wall, blocking a door, cutting a room in two) is refused, and the
+    piece stays where it was. The reason shows at the top of the panel.
+  - Each map piece remembers which layout entry it came from (`spec`, `spec_n`). Moving one of 4 desks
+    splits it off into its own entry, so the other 3 stay put.
+- **Save and play** writes the scenario to `backend/scenarios/mine/` (git ignores it) and starts it. Your own
+  scenarios have **Edit in builder** on the start screen.
+- The draft and chat are saved in `sessions/draft.json`, so a backend restart doesn't lose them.
+- Offline (`REHEARSAL_BACKEND=mock`), the agent builds a fixed sample office with the same operations. Tests
+  use this.
+
+### The map is tiles (creative mode)
+
+`state.Room`, `draft.py`, `picture.py`.
+
+- The map is a grid of tiles. `Room.tiles` is one string per row, and `Room.key` says what each character
+  means: a floor colour, the area it belongs to, and whether it's wall. Doors are furniture standing on a wall
+  tile. Walking, sight and hearing all read the tiles, so any shape works: L-shaped rooms, rooms in the middle of
+  the lot, several buildings, paths, holes in walls.
+- `set_layout` (rooms in rows) is now only a quick first sketch. Its result is turned into tiles, and every
+  edit after that changes tiles directly. Old scenarios and saves are turned into tiles when they load.
+- The tools, used by both the agent and the editor: `draw_room` (a floor rectangle with walls around it; the
+  same name again extends the room), `paint` (floor, area, wall, or erase to grass), `add_door` /
+  `change_door`, `change_area`, `place_furniture` (an exact tile, or roughly with room + place),
+  `change_furniture` (move, turn, resize, remove), `resize_map` (any edge).
+- In the builder, the tool bar has Select, Room, Floor, Wall, Door and Erase, a floor picker, and buttons to
+  grow the map (shift-click shrinks it).
+- `look` shows the text map with x and y rulers, so the agent can name exact tiles. `see_map` gives it a picture
+  of the map (a small PNG made without an image library).
+
+### The character library
+
+`library.py`. One file per character in `backend/characters/` (git ignores it: these are real people).
+
+- A character file holds who someone is: name, looks, `about` (personality, background), `voice` (how they
+  talk), lasting traits, relationships, and memories from past rehearsals. Unknown fields are kept, so the file
+  can grow.
+- A scenario holds their part in one scene (role, private, start, mood, opinions, activity) and links the file
+  with `"profile": "<id>"`. When a scenario loads (`resolve_scenario`), the file fills in the person: name and
+  looks from the file, lasting traits first and then the scene's own. Editing Mom once changes her in every
+  scenario. The scenario keeps its own name and looks, so it still loads if the file is deleted.
+- In the scene prompt each linked person also gets "who they are", "how they talk", "relationships" and "they
+  remember, from before today" (the last 12 memories).
+- Fields for how this person really behaves, each from published work on imitating real people:
+  - `sayings`: things they really say, word for word. Real quotes copy a person's way of talking better than
+    labels do.
+  - `when_upset`: what they usually do ("goes quiet and starts cleaning").
+  - `unsaid`: what they never say out loud. The prompt says feelings and speech often differ: a -12 thought while
+    saying "that's great, sweetie".
+  - `lets_go`: how long a hurt stays. Bad opinion memories last x0.25 ("in minutes"), x6 ("in a few days") or
+    x30 ("holds on for years") of the usual 4 hours (`engine.HURT_LASTS`). Good ones are unchanged.
+  - `habits`: what they do on their own. A scenario person can also have `today` ("tired after a double shift").
+  - After the long log, each block repeats a one-line reminder (a saying, how they talk, when upset), because
+    models pay less attention to the description as the log grows.
+- Prompt rules that go with these: speak only as well as this person speaks (most people don't name feelings),
+  and an apology softens things a little (+2 to 5) instead of ending the conflict.
+- Filling them in: "Ask" in the Characters tab works as an interview. Claude's reply ends with one plain
+  question for the next empty field, and the next message is read as the answer (the page sends Claude's last
+  reply as `previous`). An almost empty character shows "Interview me about …". The builder also asks these
+  questions and saves the answers with `save_to_library`.
+- "They wouldn't say that": in a rehearsal, hovering a line by someone with a character file shows ✎. You type
+  what the real person would say or do, and Claude updates their file (`/ask`).
+- The builder sees the library in `look`, links people with `set_person profile=<id>`, and saves lasting facts
+  with `save_to_library`. Changing a linked person's name or looks changes the file too. Save and play adds
+  everyone not yet in the library.
+- The Characters tab on the start screen lists every character and opens one as a form. The form is built from
+  the field list (`GET /api/characters/fields`): each field in `library.Profile` says how to show it ("short",
+  "long", "lines", "rows", "face", "color", "choice", "readonly", "hidden"), so a new field shows up with no page code.
+  Every change saves at once; saves go one at a time, in order. "Ask" sends a request to Claude
+  (`POST /api/characters/{id}/ask`), which returns the changed fields and a short reply. Delete needs two clicks.
+- API: `GET /api/characters` (each with the scenarios that use it), `POST /api/characters` (new, from a name),
+  `GET`, `PUT` and `DELETE /api/characters/{id}`.
+
+### Long-term memories
+
+`memories.py`, `web/src/remember.ts`.
+
+- The pause menu's "End and remember…" (while playing) asks Claude what each person would remember of this
+  rehearsal: 0 to 3 memories each, first person, only from what they witnessed (their log is filtered the same
+  way as their prompt; their own lines say "Me (Sam)", because "you" means the player).
+- You review them: keep, edit, drop, or add your own. Kept ones are added to the character file with today's date,
+  and the next scenario with that person shows them in the prompt ("they remember, from before today").
+- Only people with a character file can keep memories. A rehearsal is practice, so the review says to keep only
+  what they should remember next time.
+- Offline mode proposes the last thing the player said that each person heard clearly.
+
+## 14. Faces
+
+`looks.py`, `web/src/face.ts`.
+
+- Every person has `looks`: hair (short, buzz, side part, curly, long, ponytail, bun, bob, afro, bald), hair
+  color, skin, beard, glasses, age, and `presentation` ("masc", "femme" or "").
+- Anything a scenario leaves out is made up from the person's id, so Sam always looks like Sam. Setting one
+  part (say `hair: "bun"`) leaves the rest as they were.
+- `presentation` is only set when the scenario gives the person's pronouns (Leo, Chris, Priya). Without it,
+  nobody gets a beard. Names are never used to guess.
+- `face.ts` draws a head-and-shoulders portrait from the looks, in the flat style of RimWorld's colonist
+  portraits. The mouth follows mood. The same portrait is used on the start page, in the people bar, on the
+  builder's person cards, and as the pawn on the map.
+- **Animals.** `looks.species` can be any animal ("dog", "cat", "bird", "horse", ...). Dogs and cats get their
+  coat, markings, ears and size from a breed table ("golden retriever", "black lab", "tuxedo"); other animals
+  from a species table, and an unknown animal gets a plain brown coat. The portrait is built from those parts,
+  so any breed draws. Dogs and cats wear a collar in their character colour, and pawns are sized by the
+  animal's size.
+- An animal can be a pet, a stray or someone else's; its `role` says which. The scene prompt tells the model
+  to play it as that animal: no words, only its own sounds and actions, simple wants, wary of strangers unless
+  it's theirs (`ANIMAL_RULES`, plus extra notes for dogs and cats). If the model still gives it words, the line
+  is logged as an action instead of speech.
+- The builder agent can set looks when you describe someone ("grey beard, glasses"). In the builder, each
+  person card has a face editor (hair, hair color, skin, beard, glasses, **New face**). It works for you too.
+
 ## Known gaps
 
 - A break-in drops other scenes' clips that hadn't finished. It doesn't cut them partway.
 - Events marked `everyone` reach people outside the building too.
-- Nothing checks for a person mentioning something they couldn't have perceived (TODO.md).
+- The leak check only covers scenes with beats, and it is off unless you turn it on.

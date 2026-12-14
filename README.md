@@ -30,6 +30,8 @@ the app switches to offline mode and says so at the bottom.
 
 See [docs/MECHANISMS.md](docs/MECHANISMS.md) for every mechanism in detail.
 
+Changing the code? [docs/PLAYTHROUGH.md](docs/PLAYTHROUGH.md) says how to check your change.
+
 ## How a turn works
 
 1. You act: say something, walk, do something, follow a suggestion, or stay silent. Each takes game time.

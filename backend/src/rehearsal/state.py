@@ -10,7 +10,9 @@ Time is a game clock in seconds. Every action takes time (a sentence ~15s, makin
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+from rehearsal.looks import Looks, fill
 
 MOOD_MIN, MOOD_MAX = 0, 100
 BREAK_MOOD = 15  # below this a character has had enough and leaves
@@ -56,6 +58,28 @@ class Character(BaseModel):
     last_seen: dict[str, str] = {}  # character id -> "2:03 PM in the kitchen, making coffee"
     seen_upto: int = 0  # log index: lines before this were already shown to them in a call
     plan: "Commitment | None" = None  # something they agreed to do with the player
+    looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
+    # from their character file in the library (see library.py), when the scenario links one
+    profile: str = ""  # the character file's id
+    about: str = ""  # who they are
+    voice: str = ""  # how they talk
+    sayings: list[str] = []  # things they really say, word for word
+    when_upset: str = ""  # what they usually do when upset
+    unsaid: str = ""  # what they never say out loud
+    lets_go: str = ""  # how long a hurt stays: library.LETS_GO
+    habits: list[str] = []  # what they do on their own
+    today: str = ""  # from the scenario: what's going on in their day or week ("tired after a double shift")
+    relationships: list[str] = []  # "you: her son; close, but she worries he works too much"
+    past: list[str] = []  # what they remember from the past: "2026-12-13: You told me you're moving out."
+
+    @model_validator(mode="after")
+    def _fill_looks(self):
+        self.looks = fill(self.looks, self.id)
+        return self
+
+    @property
+    def is_animal(self) -> bool:
+        return bool(self.looks and self.looks.is_animal)
 
     def mood(self) -> int:
         total = self.base_mood + sum(t.mood for t in self.thoughts)
@@ -77,25 +101,30 @@ class Commitment(BaseModel):
 class Furniture(BaseModel):
     id: str
     label: str = ""
-    kind: str  # desk, chair, counter, board, window, glass, wall, door, plant, tree, bench, bin, car
+    kind: str  # desk, chair, counter, board, window, glass, door, plant, tree, bench, bin, car, ...
     x: int
     y: int
     w: int = 1
     h: int = 1
     state: str = ""  # doors: "open" / "closed"
+    landmark: str = ""  # a name for the free spot beside it that people can walk to ("coffee_machine")
+    spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
+    spec_n: int = 0
 
 
 class Area(BaseModel):
-    """A named part of the map, so positions mean something: 'kitchen', 'meeting room'."""
+    """A named part of the map, so positions mean something: 'kitchen', 'meeting room'. Which tiles belong to it
+    is in the room's tile grid; x, y, w, h is just the box around them (kept up to date by Room.sync)."""
 
     name: str
-    x: int
-    y: int
-    w: int
-    h: int
+    x: int = 0
+    y: int = 0
+    w: int = 0
+    h: int = 0
     door: str = ""  # furniture id of the door that closes this area off, if any
     desc: str = ""  # one line for the model: "two-lane road, a car passes every minute or so"
-    floor: str = ""  # hex colour for drawing, e.g. "#d8c4a0"
+    floor: str = ""  # hex colour for drawing, e.g. "#d8c4a0" (the usual floor for new tiles of this area)
+    outside: bool = False  # a yard, street or sidewalk: not under the roof
 
 
 class Rect(BaseModel):
@@ -104,16 +133,195 @@ class Rect(BaseModel):
     w: int
     h: int
 
+    def has(self, t: tuple[int, int]) -> bool:
+        return self.x <= t[0] < self.x + self.w and self.y <= t[1] < self.y + self.h
+
+
+class Cell(BaseModel):
+    """What one kind of tile is: its floor, which area it belongs to, and whether it's wall."""
+
+    floor: str = ""  # hex colour; "" = grass
+    area: str = ""  # area name; "" = open ground (the lawn)
+    wall: bool = False
+
+
+GROUND = Cell()
+_CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!$%&*+-/<=>?@^_~"
+
 
 class Room(BaseModel):
-    """The whole lot. The building sits inside it; its outer edge is wall except at doors."""
+    """The whole lot, as a grid of tiles. `tiles` is one string per row, one character per tile; `key` says what
+    each character means ("." is plain grass). Walls are tiles; doors are furniture standing on a wall tile.
+    Anything can be painted: any room shape, any floor, any size of map."""
 
     width: int
     height: int
-    building: Rect | None = None
+    tiles: list[str] = []
+    key: dict[str, Cell] = {}
+    building: Rect | None = None  # the box around the building (walls and indoor floor), for framing the view
+    outdoors: list[Rect] = []  # old maps only: read once when turning them into tiles
     furniture: list[Furniture]
     areas: list[Area] = []
     spots: dict[str, tuple[int, int]]  # named landmarks: "coffee_machine", "your_desk"
+
+    @model_validator(mode="after")
+    def _grid(self):
+        if not self.tiles:
+            _bake(self)
+        return self
+
+    # ------------------------------------------------------------ reading tiles
+
+    def cell(self, t: tuple[int, int]) -> Cell:
+        x, y = t
+        if not (0 <= x < self.width and 0 <= y < self.height):
+            return GROUND
+        ch = self.tiles[y][x]
+        return GROUND if ch == "." else self.key.get(ch, GROUND)
+
+    def wall_tiles(self) -> set[tuple[int, int]]:
+        walls = {ch for ch, c in self.key.items() if c.wall}
+        return {(x, y) for y, row in enumerate(self.tiles) for x, ch in enumerate(row) if ch in walls}
+
+    def area_tiles(self, name: str) -> list[tuple[int, int]]:
+        codes = {ch for ch, c in self.key.items() if c.area == name and not c.wall}
+        return [(x, y) for y, row in enumerate(self.tiles) for x, ch in enumerate(row) if ch in codes]
+
+    def area(self, name: str) -> Area | None:
+        return next((a for a in self.areas if a.name == name), None)
+
+    def indoors(self, t: tuple[int, int]) -> bool:
+        c = self.cell(t)
+        if c.wall or not c.area:
+            return False
+        a = self.area(c.area)
+        return not (a and a.outside)
+
+    # ------------------------------------------------------------ changing tiles
+
+    def paint(self, tiles, floor: str | None = None, area: str | None = None, wall: bool | None = None, sync: bool = True) -> int:
+        """Change some tiles. Only the parts given change. Returns how many tiles changed."""
+        rows = [list(r) for r in self.tiles]
+        codes = {(c.floor, c.area, c.wall): ch for ch, c in self.key.items()}
+        n = 0
+        for x, y in tiles:
+            if not (0 <= x < self.width and 0 <= y < self.height):
+                continue
+            c = self.cell((x, y))
+            new = Cell(floor=c.floor if floor is None else floor, area=c.area if area is None else area,
+                       wall=c.wall if wall is None else wall)
+            if new.wall:
+                new = Cell(floor="", area="", wall=True)  # a wall belongs to no area
+            k = (new.floor, new.area, new.wall)
+            ch = "." if new == GROUND else codes.get(k)
+            if ch is None:
+                ch = next(c for c in _CODES if c not in self.key)
+                self.key[ch] = new
+                codes[k] = ch
+            if rows[y][x] != ch:
+                rows[y][x] = ch
+                n += 1
+        self.tiles = ["".join(r) for r in rows]
+        if sync:
+            self.sync()
+        return n
+
+    def resize(self, west: int = 0, east: int = 0, north: int = 0, south: int = 0) -> None:
+        """Grow (or with negative numbers, shrink) the map at its edges. Everything moves with the ground."""
+        w, h = self.width + west + east, self.height + north + south
+        if w < 4 or h < 4 or w > 120 or h > 120:
+            raise ValueError(f"the map would be {w}x{h}; it must be between 4x4 and 120x120")
+        rows = []
+        for y in range(h):
+            oy = y - north
+            rows.append("".join(self.tiles[oy][x - west] if 0 <= oy < self.height and 0 <= x - west < self.width else "."
+                                for x in range(w)))
+        self.tiles, self.width, self.height = rows, w, h
+        keep = []
+        for f in self.furniture:
+            f.x, f.y = f.x + west, f.y + north
+            if f.x >= 0 and f.y >= 0 and f.x + f.w <= w and f.y + f.h <= h:
+                keep.append(f)
+        self.furniture = keep
+        self.spots = {k: (v[0] + west, v[1] + north) for k, v in self.spots.items()
+                      if 0 <= v[0] + west < w and 0 <= v[1] + north < h}
+        self.sync()
+
+    def sync(self) -> None:
+        """After tiles change: drop unused codes, refresh each area's box, and the building's box."""
+        used = set("".join(self.tiles))
+        self.key = {ch: c for ch, c in self.key.items() if ch in used}
+        boxes: dict[str, list[int]] = {}
+        bx: list[int] = []
+        for y, row in enumerate(self.tiles):
+            for x, ch in enumerate(row):
+                c = GROUND if ch == "." else self.key.get(ch, GROUND)
+                if c.area and not c.wall:
+                    b = boxes.setdefault(c.area, [x, y, x, y])
+                    b[0], b[1], b[2], b[3] = min(b[0], x), min(b[1], y), max(b[2], x), max(b[3], y)
+        names = {a.name for a in self.areas}
+        for name in boxes:
+            if name not in names:
+                self.areas.append(Area(name=name))
+        kept, seen = [], set()
+        for a in self.areas:
+            if a.name in seen:  # old maps listed an opening as a second piece of the same area
+                continue
+            seen.add(a.name)
+            if a.name == "lawn":
+                a.x, a.y, a.w, a.h, a.outside = 0, 0, self.width, self.height, True
+                kept.append(a)
+            elif a.name in boxes:
+                x0, y0, x1, y1 = boxes[a.name]
+                a.x, a.y, a.w, a.h = x0, y0, x1 - x0 + 1, y1 - y0 + 1
+                kept.append(a)
+        # rooms first (small before big), then outside areas, the lawn last: anything that reads the boxes in
+        # order finds the most specific one first
+        self.areas = sorted(kept, key=lambda a: (a.name == "lawn", a.outside, a.w * a.h))
+        for y, row in enumerate(self.tiles):
+            for x, ch in enumerate(row):
+                c = GROUND if ch == "." else self.key.get(ch, GROUND)
+                if c.wall or (c.area and not getattr(self.area(c.area), "outside", True)):
+                    bx = [x, y, x, y] if not bx else [min(bx[0], x), min(bx[1], y), max(bx[2], x), max(bx[3], y)]
+        self.building = Rect(x=bx[0], y=bx[1], w=bx[2] - bx[0] + 1, h=bx[3] - bx[1] + 1) if bx else None
+
+
+def _bake(room: "Room") -> None:
+    """Turn an old map (areas as rectangles, the building's edge as wall, wall furniture) into tiles."""
+    b = room.building
+    walls: set[tuple[int, int]] = set()
+    if b:
+        for x in range(b.x, b.x + b.w):
+            walls |= {(x, b.y), (x, b.y + b.h - 1)}
+        for y in range(b.y, b.y + b.h):
+            walls |= {(b.x, y), (b.x + b.w - 1, y)}
+        walls = {t for t in walls if not any(o.has(t) for o in room.outdoors)}
+    for f in room.furniture:
+        if f.kind == "wall":
+            walls |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
+    doors = {(f.x, f.y) for f in room.furniture if f.kind == "door"}
+    for a in room.areas:  # the old rule: an area inside the building's box is indoors
+        cx, cy = a.x + a.w // 2, a.y + a.h // 2
+        a.outside = a.name == "lawn" or not (b and b.x < cx < b.x + b.w - 1 and b.y < cy < b.y + b.h - 1)
+    room.tiles = ["." * room.width for _ in range(room.height)]
+    room.key = {}
+    cells: dict[tuple, list] = {}
+    for y in range(room.height):
+        for x in range(room.width):
+            t = (x, y)
+            if t in walls or (t in doors and b and b.has(t)):
+                cells.setdefault(("", "", True), []).append(t)
+                continue
+            a = \
+                next((a for a in room.areas if a.x <= x < a.x + a.w and a.y <= y < a.y + a.h), None)
+            if a is None or a.name == "lawn":
+                continue
+            cells.setdefault((a.floor, a.name, False), []).append(t)
+    room.furniture = [f for f in room.furniture if f.kind != "wall"]
+    room.outdoors = []
+    for (floor, area, wall), ts in cells.items():
+        room.paint(ts, floor=floor, area=area, wall=wall, sync=False)
+    room.sync()
 
 
 class Suggestion(BaseModel):
@@ -135,6 +343,7 @@ class LogLine(BaseModel):
     text: str
     witnesses: dict[str, str] = {}  # character id -> "clear" | "partial" (heard) | "saw"
     clip: str = ""  # the clip this line belongs to, if any
+    walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
 
 
 class Moment(BaseModel):

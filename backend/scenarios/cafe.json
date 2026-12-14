@@ -1,698 +1,701 @@
 {
- "scenario_id": "cafe",
- "title": "Saying no to your friend's startup",
- "premise": "Thursday morning at a caf\u00e9. Leo quit his job two months ago to start a company and has been asking the player to join as cofounder. The player has decided to say no: they just got promoted and can't take the pay cut. Leo is already at a table with two coffees.",
- "setting": "Thursday morning at a busy caf\u00e9. Leo, a friend of the player, is at a table with two coffees, waiting to meet them.",
- "player_goal": "Say no clearly. Don't leave a door open you don't mean. Stay friends with Leo.",
- "start_time": "09:40",
- "seed": 5,
- "room": {
-  "width": 32,
-  "height": 28,
-  "building": {
-   "x": 4,
-   "y": 3,
-   "w": 23,
-   "h": 15
+  "scenario_id": "cafe",
+  "title": "Saying no to your friend's startup",
+  "premise": "Thursday morning at a café. Leo quit his job two months ago to start a company and has been asking the player to join as cofounder. The player has decided to say no: they just got promoted and can't take the pay cut. Leo is already at a table with two coffees.",
+  "setting": "Thursday morning at a busy café. Leo, a friend of the player, is at a table with two coffees, waiting to meet them.",
+  "player_goal": "Say no clearly. Don't leave a door open you don't mean. Stay friends with Leo.",
+  "start_time": "09:40",
+  "seed": 5,
+  "room": {
+    "width": 32,
+    "height": 28,
+    "building": {
+      "x": 4,
+      "y": 3,
+      "w": 23,
+      "h": 15
+    },
+    "areas": [
+      {
+        "name": "behind the bar",
+        "x": 14,
+        "y": 4,
+        "w": 12,
+        "h": 2,
+        "desc": "staff only, espresso machine",
+        "floor": "#8c7a6b",
+        "door": ""
+      },
+      {
+        "name": "restroom",
+        "x": 5,
+        "y": 14,
+        "w": 5,
+        "h": 3,
+        "desc": "single restroom",
+        "floor": "#cfe0e8",
+        "door": "door_wc"
+      },
+      {
+        "name": "café",
+        "x": 5,
+        "y": 4,
+        "w": 21,
+        "h": 13,
+        "desc": "small busy café; quiet enough to overhear the next table",
+        "floor": "#c9a57e",
+        "door": ""
+      },
+      {
+        "name": "patio",
+        "x": 2,
+        "y": 19,
+        "w": 28,
+        "h": 3,
+        "desc": "outdoor tables under an awning, by the sidewalk",
+        "floor": "#b5b0a4",
+        "door": ""
+      },
+      {
+        "name": "sidewalk",
+        "x": 0,
+        "y": 22,
+        "w": 32,
+        "h": 2,
+        "desc": "busy sidewalk; people walk past",
+        "floor": "#c2bdb1",
+        "door": ""
+      },
+      {
+        "name": "street",
+        "x": 0,
+        "y": 24,
+        "w": 32,
+        "h": 4,
+        "desc": "two-lane road; a car passes every minute or so; nobody stands in it",
+        "floor": "#4a4d52",
+        "door": ""
+      },
+      {
+        "name": "lawn",
+        "x": 0,
+        "y": 0,
+        "w": 32,
+        "h": 28,
+        "desc": "",
+        "floor": "",
+        "door": ""
+      }
+    ],
+    "furniture": [
+      {
+        "id": "wall1",
+        "kind": "wall",
+        "x": 5,
+        "y": 13,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "id": "wall2",
+        "kind": "wall",
+        "x": 8,
+        "y": 13,
+        "w": 2,
+        "h": 1
+      },
+      {
+        "id": "wall3",
+        "kind": "wall",
+        "x": 10,
+        "y": 14,
+        "w": 1,
+        "h": 3
+      },
+      {
+        "id": "door_wc",
+        "kind": "door",
+        "x": 7,
+        "y": 13,
+        "w": 1,
+        "h": 1,
+        "label": "the restroom door",
+        "state": "closed"
+      },
+      {
+        "id": "door_front",
+        "kind": "door",
+        "x": 15,
+        "y": 17,
+        "w": 1,
+        "h": 1,
+        "label": "the café door",
+        "state": "open"
+      },
+      {
+        "id": "window6",
+        "kind": "window",
+        "x": 6,
+        "y": 17,
+        "w": 8,
+        "h": 1,
+        "label": "the front window"
+      },
+      {
+        "id": "window7",
+        "kind": "window",
+        "x": 17,
+        "y": 17,
+        "w": 8,
+        "h": 1,
+        "label": "the front window"
+      },
+      {
+        "id": "counter8",
+        "kind": "counter",
+        "x": 14,
+        "y": 6,
+        "w": 9,
+        "h": 1,
+        "label": "the coffee bar"
+      },
+      {
+        "id": "counter9",
+        "kind": "counter",
+        "x": 23,
+        "y": 6,
+        "w": 2,
+        "h": 1,
+        "label": "the pastry case"
+      },
+      {
+        "id": "board10",
+        "kind": "board",
+        "x": 25,
+        "y": 4,
+        "w": 1,
+        "h": 2,
+        "label": "the menu board"
+      },
+      {
+        "id": "table0",
+        "kind": "desk",
+        "x": 7,
+        "y": 8,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair12",
+        "kind": "chair",
+        "x": 6,
+        "y": 8,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair13",
+        "kind": "chair",
+        "x": 8,
+        "y": 8,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table1",
+        "kind": "desk",
+        "x": 11,
+        "y": 8,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair15",
+        "kind": "chair",
+        "x": 10,
+        "y": 8,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair16",
+        "kind": "chair",
+        "x": 12,
+        "y": 8,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table2",
+        "kind": "desk",
+        "x": 7,
+        "y": 11,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair18",
+        "kind": "chair",
+        "x": 6,
+        "y": 11,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair19",
+        "kind": "chair",
+        "x": 8,
+        "y": 11,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table3",
+        "kind": "desk",
+        "x": 11,
+        "y": 11,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair21",
+        "kind": "chair",
+        "x": 10,
+        "y": 11,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair22",
+        "kind": "chair",
+        "x": 12,
+        "y": 11,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table4",
+        "kind": "desk",
+        "x": 20,
+        "y": 10,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair24",
+        "kind": "chair",
+        "x": 19,
+        "y": 10,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair25",
+        "kind": "chair",
+        "x": 21,
+        "y": 10,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table5",
+        "kind": "desk",
+        "x": 23,
+        "y": 10,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair27",
+        "kind": "chair",
+        "x": 22,
+        "y": 10,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair28",
+        "kind": "chair",
+        "x": 24,
+        "y": 10,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table6",
+        "kind": "desk",
+        "x": 17,
+        "y": 13,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair30",
+        "kind": "chair",
+        "x": 16,
+        "y": 13,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair31",
+        "kind": "chair",
+        "x": 18,
+        "y": 13,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "table7",
+        "kind": "desk",
+        "x": 21,
+        "y": 14,
+        "w": 1,
+        "h": 1,
+        "label": "a café table"
+      },
+      {
+        "id": "chair33",
+        "kind": "chair",
+        "x": 20,
+        "y": 14,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "chair34",
+        "kind": "chair",
+        "x": 22,
+        "y": 14,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "plant35",
+        "kind": "plant",
+        "x": 5,
+        "y": 4,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "plant36",
+        "kind": "plant",
+        "x": 13,
+        "y": 16,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "ptable0",
+        "kind": "desk",
+        "x": 5,
+        "y": 20,
+        "w": 1,
+        "h": 1,
+        "label": "a patio table"
+      },
+      {
+        "id": "chair38",
+        "kind": "chair",
+        "x": 6,
+        "y": 20,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "ptable1",
+        "kind": "desk",
+        "x": 10,
+        "y": 20,
+        "w": 1,
+        "h": 1,
+        "label": "a patio table"
+      },
+      {
+        "id": "chair40",
+        "kind": "chair",
+        "x": 11,
+        "y": 20,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "ptable2",
+        "kind": "desk",
+        "x": 21,
+        "y": 20,
+        "w": 1,
+        "h": 1,
+        "label": "a patio table"
+      },
+      {
+        "id": "chair42",
+        "kind": "chair",
+        "x": 22,
+        "y": 20,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "ptable3",
+        "kind": "desk",
+        "x": 26,
+        "y": 20,
+        "w": 1,
+        "h": 1,
+        "label": "a patio table"
+      },
+      {
+        "id": "chair44",
+        "kind": "chair",
+        "x": 27,
+        "y": 20,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "id": "bin45",
+        "kind": "bin",
+        "x": 29,
+        "y": 22,
+        "w": 1,
+        "h": 1,
+        "label": "the bike rack"
+      },
+      {
+        "id": "car46",
+        "kind": "car",
+        "x": 8,
+        "y": 25,
+        "w": 3,
+        "h": 1,
+        "label": "a parked car"
+      },
+      {
+        "id": "tree0",
+        "kind": "tree",
+        "x": 2,
+        "y": 4,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      },
+      {
+        "id": "tree1",
+        "kind": "tree",
+        "x": 29,
+        "y": 5,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      },
+      {
+        "id": "tree2",
+        "kind": "tree",
+        "x": 2,
+        "y": 12,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      },
+      {
+        "id": "tree3",
+        "kind": "tree",
+        "x": 29,
+        "y": 13,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      },
+      {
+        "id": "tree4",
+        "kind": "tree",
+        "x": 14,
+        "y": 1,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      },
+      {
+        "id": "tree5",
+        "kind": "tree",
+        "x": 22,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "label": "a tree"
+      }
+    ],
+    "spots": {
+      "leos_table": [
+        8,
+        9
+      ],
+      "window_table": [
+        20,
+        11
+      ],
+      "coffee_bar": [
+        18,
+        7
+      ],
+      "pastry_case": [
+        23,
+        7
+      ],
+      "restroom": [
+        7,
+        15
+      ],
+      "patio": [
+        12,
+        20
+      ],
+      "sidewalk": [
+        16,
+        22
+      ],
+      "door": [
+        15,
+        16
+      ],
+      "exit": [
+        3,
+        22
+      ]
+    }
   },
-  "areas": [
-   {
-    "name": "behind the bar",
-    "x": 14,
-    "y": 4,
-    "w": 12,
-    "h": 2,
-    "desc": "staff only, espresso machine",
-    "floor": "#8c7a6b",
-    "door": ""
-   },
-   {
-    "name": "restroom",
-    "x": 5,
-    "y": 14,
-    "w": 5,
-    "h": 3,
-    "desc": "single restroom",
-    "floor": "#cfe0e8",
-    "door": "door_wc"
-   },
-   {
-    "name": "caf\u00e9",
-    "x": 5,
-    "y": 4,
-    "w": 21,
-    "h": 13,
-    "desc": "small busy caf\u00e9; quiet enough to overhear the next table",
-    "floor": "#c9a57e",
-    "door": ""
-   },
-   {
-    "name": "patio",
-    "x": 2,
-    "y": 19,
-    "w": 28,
-    "h": 3,
-    "desc": "outdoor tables under an awning, by the sidewalk",
-    "floor": "#b5b0a4",
-    "door": ""
-   },
-   {
-    "name": "sidewalk",
-    "x": 0,
-    "y": 22,
-    "w": 32,
-    "h": 2,
-    "desc": "busy sidewalk; people walk past",
-    "floor": "#c2bdb1",
-    "door": ""
-   },
-   {
-    "name": "street",
-    "x": 0,
-    "y": 24,
-    "w": 32,
-    "h": 4,
-    "desc": "two-lane road; a car passes every minute or so; nobody stands in it",
-    "floor": "#4a4d52",
-    "door": ""
-   },
-   {
-    "name": "lawn",
-    "x": 0,
-    "y": 0,
-    "w": 32,
-    "h": 28,
-    "desc": "",
-    "floor": "",
-    "door": ""
-   }
-  ],
-  "furniture": [
-   {
-    "id": "wall1",
-    "kind": "wall",
-    "x": 5,
-    "y": 13,
-    "w": 2,
-    "h": 1
-   },
-   {
-    "id": "wall2",
-    "kind": "wall",
-    "x": 8,
-    "y": 13,
-    "w": 2,
-    "h": 1
-   },
-   {
-    "id": "wall3",
-    "kind": "wall",
-    "x": 10,
-    "y": 14,
-    "w": 1,
-    "h": 3
-   },
-   {
-    "id": "door_wc",
-    "kind": "door",
-    "x": 7,
-    "y": 13,
-    "w": 1,
-    "h": 1,
-    "label": "the restroom door",
-    "state": "closed"
-   },
-   {
-    "id": "door_front",
-    "kind": "door",
-    "x": 15,
-    "y": 17,
-    "w": 1,
-    "h": 1,
-    "label": "the caf\u00e9 door",
-    "state": "open"
-   },
-   {
-    "id": "window6",
-    "kind": "window",
-    "x": 6,
-    "y": 17,
-    "w": 8,
-    "h": 1,
-    "label": "the front window"
-   },
-   {
-    "id": "window7",
-    "kind": "window",
-    "x": 17,
-    "y": 17,
-    "w": 8,
-    "h": 1,
-    "label": "the front window"
-   },
-   {
-    "id": "counter8",
-    "kind": "counter",
-    "x": 14,
-    "y": 6,
-    "w": 9,
-    "h": 1,
-    "label": "the coffee bar"
-   },
-   {
-    "id": "counter9",
-    "kind": "counter",
-    "x": 23,
-    "y": 6,
-    "w": 2,
-    "h": 1,
-    "label": "the pastry case"
-   },
-   {
-    "id": "board10",
-    "kind": "board",
-    "x": 25,
-    "y": 4,
-    "w": 1,
-    "h": 2,
-    "label": "the menu board"
-   },
-   {
-    "id": "table0",
-    "kind": "desk",
-    "x": 7,
-    "y": 8,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair12",
-    "kind": "chair",
-    "x": 6,
-    "y": 8,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair13",
-    "kind": "chair",
-    "x": 8,
-    "y": 8,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table1",
-    "kind": "desk",
-    "x": 11,
-    "y": 8,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair15",
-    "kind": "chair",
-    "x": 10,
-    "y": 8,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair16",
-    "kind": "chair",
-    "x": 12,
-    "y": 8,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table2",
-    "kind": "desk",
-    "x": 7,
-    "y": 11,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair18",
-    "kind": "chair",
-    "x": 6,
-    "y": 11,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair19",
-    "kind": "chair",
-    "x": 8,
-    "y": 11,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table3",
-    "kind": "desk",
-    "x": 11,
-    "y": 11,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair21",
-    "kind": "chair",
-    "x": 10,
-    "y": 11,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair22",
-    "kind": "chair",
-    "x": 12,
-    "y": 11,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table4",
-    "kind": "desk",
-    "x": 20,
-    "y": 10,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair24",
-    "kind": "chair",
-    "x": 19,
-    "y": 10,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair25",
-    "kind": "chair",
-    "x": 21,
-    "y": 10,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table5",
-    "kind": "desk",
-    "x": 23,
-    "y": 10,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair27",
-    "kind": "chair",
-    "x": 22,
-    "y": 10,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair28",
-    "kind": "chair",
-    "x": 24,
-    "y": 10,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table6",
-    "kind": "desk",
-    "x": 17,
-    "y": 13,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair30",
-    "kind": "chair",
-    "x": 16,
-    "y": 13,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair31",
-    "kind": "chair",
-    "x": 18,
-    "y": 13,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "table7",
-    "kind": "desk",
-    "x": 21,
-    "y": 14,
-    "w": 1,
-    "h": 1,
-    "label": "a caf\u00e9 table"
-   },
-   {
-    "id": "chair33",
-    "kind": "chair",
-    "x": 20,
-    "y": 14,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "chair34",
-    "kind": "chair",
-    "x": 22,
-    "y": 14,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "plant35",
-    "kind": "plant",
-    "x": 5,
-    "y": 4,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "plant36",
-    "kind": "plant",
-    "x": 13,
-    "y": 16,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "ptable0",
-    "kind": "desk",
-    "x": 5,
-    "y": 20,
-    "w": 1,
-    "h": 1,
-    "label": "a patio table"
-   },
-   {
-    "id": "chair38",
-    "kind": "chair",
-    "x": 6,
-    "y": 20,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "ptable1",
-    "kind": "desk",
-    "x": 10,
-    "y": 20,
-    "w": 1,
-    "h": 1,
-    "label": "a patio table"
-   },
-   {
-    "id": "chair40",
-    "kind": "chair",
-    "x": 11,
-    "y": 20,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "ptable2",
-    "kind": "desk",
-    "x": 21,
-    "y": 20,
-    "w": 1,
-    "h": 1,
-    "label": "a patio table"
-   },
-   {
-    "id": "chair42",
-    "kind": "chair",
-    "x": 22,
-    "y": 20,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "ptable3",
-    "kind": "desk",
-    "x": 26,
-    "y": 20,
-    "w": 1,
-    "h": 1,
-    "label": "a patio table"
-   },
-   {
-    "id": "chair44",
-    "kind": "chair",
-    "x": 27,
-    "y": 20,
-    "w": 1,
-    "h": 1
-   },
-   {
-    "id": "bin45",
-    "kind": "bin",
-    "x": 29,
-    "y": 22,
-    "w": 1,
-    "h": 1,
-    "label": "the bike rack"
-   },
-   {
-    "id": "car46",
-    "kind": "car",
-    "x": 8,
-    "y": 25,
-    "w": 3,
-    "h": 1,
-    "label": "a parked car"
-   },
-   {
-    "id": "tree0",
-    "kind": "tree",
-    "x": 2,
-    "y": 4,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   },
-   {
-    "id": "tree1",
-    "kind": "tree",
-    "x": 29,
-    "y": 5,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   },
-   {
-    "id": "tree2",
-    "kind": "tree",
-    "x": 2,
-    "y": 12,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   },
-   {
-    "id": "tree3",
-    "kind": "tree",
-    "x": 29,
-    "y": 13,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   },
-   {
-    "id": "tree4",
-    "kind": "tree",
-    "x": 14,
-    "y": 1,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   },
-   {
-    "id": "tree5",
-    "kind": "tree",
-    "x": 22,
-    "y": 0,
-    "w": 1,
-    "h": 1,
-    "label": "a tree"
-   }
-  ],
-  "spots": {
-   "leos_table": [
-    8,
-    9
-   ],
-   "window_table": [
-    20,
-    11
-   ],
-   "coffee_bar": [
-    18,
-    7
-   ],
-   "pastry_case": [
-    23,
-    7
-   ],
-   "restroom": [
-    7,
-    15
-   ],
-   "patio": [
-    12,
-    20
-   ],
-   "sidewalk": [
-    16,
-    22
-   ],
-   "door": [
-    15,
-    16
-   ],
-   "exit": [
-    3,
-    22
-   ]
-  }
- },
- "characters": [
-  {
-   "id": "you",
-   "name": "You",
-   "role": "Leo's friend",
-   "color": "#4f8cff",
-   "is_player": true,
-   "pos": [
-    15,
-    15
-   ]
-  },
-  {
-   "id": "leo",
-   "name": "Leo",
-   "role": "your friend, founder",
-   "color": "#e0884f",
-   "traits": [
-    "optimistic",
-    "persuasive",
-    "doesn't hear no the first time"
-   ],
-   "private": "You quit your job two months ago to start a company and have been asking the player, your friend, to join as technical cofounder. You're meeting them this morning to hear their answer. You've already told two investors the player is your cofounder. The pitch meeting is Monday. Without a technical cofounder, the meeting will go badly.",
-   "base_mood": 70,
-   "opinion_base": {
-    "you": 55,
-    "kim": 10
-   },
-   "thoughts": [
+  "characters": [
     {
-     "label": "Pitch on Monday",
-     "mood": 5,
-     "minutes_left": 600
+      "id": "you",
+      "name": "You",
+      "role": "Leo's friend",
+      "color": "#4f8cff",
+      "is_player": true,
+      "pos": [
+        15,
+        15
+      ]
+    },
+    {
+      "id": "leo",
+      "name": "Leo",
+      "role": "your friend, founder",
+      "color": "#e0884f",
+      "traits": [
+        "optimistic",
+        "persuasive",
+        "doesn't hear no the first time"
+      ],
+      "private": "You quit your job two months ago to start a company and have been asking the player, your friend, to join as technical cofounder. You're meeting them this morning to hear their answer. You've already told two investors the player is your cofounder. The pitch meeting is Monday. Without a technical cofounder, the meeting will go badly.",
+      "base_mood": 70,
+      "opinion_base": {
+        "you": 55,
+        "kim": 10
+      },
+      "thoughts": [
+        {
+          "label": "Pitch on Monday",
+          "mood": 5,
+          "minutes_left": 600
+        }
+      ],
+      "pos": [
+        8,
+        9
+      ],
+      "activity": "waiting at the table, two coffees, laptop open",
+      "looks": {
+        "presentation": "masc"
+      }
+    },
+    {
+      "id": "kim",
+      "name": "Kim",
+      "role": "barista",
+      "color": "#b36bd4",
+      "traits": [
+        "observant",
+        "dry humour",
+        "busy"
+      ],
+      "private": "Leo is a regular. He talks about his 'cofounder' every day; you assume it's the person he's meeting.",
+      "base_mood": 60,
+      "opinion_base": {
+        "you": 0,
+        "leo": 20
+      },
+      "pos": [
+        18,
+        5
+      ],
+      "activity": "making drinks"
+    },
+    {
+      "id": "ben",
+      "name": "Ben",
+      "role": "stranger with a laptop",
+      "color": "#58b368",
+      "traits": [
+        "nosy",
+        "polite",
+        "quiet"
+      ],
+      "private": "You're a junior associate at a venture firm. Leo's pitch deck is in your inbox for Monday. You recognize Leo and you're listening.",
+      "base_mood": 55,
+      "opinion_base": {
+        "you": 0,
+        "leo": 0,
+        "kim": 5
+      },
+      "pos": [
+        12,
+        11
+      ],
+      "activity": "typing on a laptop, one earbud in"
     }
-   ],
-   "pos": [
-    8,
-    9
-   ],
-   "activity": "waiting at the table, two coffees, laptop open"
-  },
-  {
-   "id": "kim",
-   "name": "Kim",
-   "role": "barista",
-   "color": "#b36bd4",
-   "traits": [
-    "observant",
-    "dry humour",
-    "busy"
-   ],
-   "private": "Leo is a regular. He talks about his 'cofounder' every day; you assume it's the person he's meeting.",
-   "base_mood": 60,
-   "opinion_base": {
-    "you": 0,
-    "leo": 20
-   },
-   "pos": [
-    18,
-    5
-   ],
-   "activity": "making drinks"
-  },
-  {
-   "id": "ben",
-   "name": "Ben",
-   "role": "stranger with a laptop",
-   "color": "#58b368",
-   "traits": [
-    "nosy",
-    "polite",
-    "quiet"
-   ],
-   "private": "You're a junior associate at a venture firm. Leo's pitch deck is in your inbox for Monday. You recognize Leo and you're listening.",
-   "base_mood": 55,
-   "opinion_base": {
-    "you": 0,
-    "leo": 0,
-    "kim": 5
-   },
-   "pos": [
-    12,
-    11
-   ],
-   "activity": "typing on a laptop, one earbud in"
-  }
- ],
- "events": [
-  {
-   "id": "order",
-   "earliest_minute": 1,
-   "text": "The espresso machine screams. Kim calls out: \"Oat latte for... Leo's friend?\"",
-   "thoughts": {
-    "kim": {
-     "label": "Morning rush",
-     "mood": -2,
-     "minutes_left": 20
+  ],
+  "events": [
+    {
+      "id": "order",
+      "earliest_minute": 1,
+      "text": "The espresso machine screams. Kim calls out: \"Oat latte for... Leo's friend?\"",
+      "thoughts": {
+        "kim": {
+          "label": "Morning rush",
+          "mood": -2,
+          "minutes_left": 20
+        }
+      }
+    },
+    {
+      "id": "investor_email",
+      "earliest_minute": 6,
+      "needs": [
+        "leo"
+      ],
+      "text": "Leo's phone lights up with an email: \"Looking forward to meeting you and your cofounder on Monday.\"",
+      "thoughts": {
+        "leo": {
+          "label": "Investor excited",
+          "mood": 6,
+          "minutes_left": 60
+        }
+      }
+    },
+    {
+      "id": "rain",
+      "earliest_minute": 12,
+      "everyone": true,
+      "text": "It starts to rain hard. People on the patio grab their things and crowd inside."
     }
-   }
-  },
-  {
-   "id": "investor_email",
-   "earliest_minute": 6,
-   "needs": [
-    "leo"
-   ],
-   "text": "Leo's phone lights up with an email: \"Looking forward to meeting you and your cofounder on Monday.\"",
-   "thoughts": {
-    "leo": {
-     "label": "Investor excited",
-     "mood": 6,
-     "minutes_left": 60
-    }
-   }
-  },
-  {
-   "id": "rain",
-   "earliest_minute": 12,
-   "everyone": true,
-   "text": "It starts to rain hard. People on the patio grab their things and crowd inside."
-  }
- ]
+  ]
 }

@@ -4,3 +4,7 @@ dist/
 __pycache__/
 .pytest_cache/
 backend/sessions/
+backend/scenarios/mine/
+backend/characters/
+playthrough/
+backend/leaks/

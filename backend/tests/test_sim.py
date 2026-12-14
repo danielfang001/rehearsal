@@ -1,3 +1,4 @@
+import json
 """Offline tests: mock director only, no model calls."""
 
 import random
@@ -150,6 +151,22 @@ def test_breaking_in_keeps_only_what_happened_before():
     assert "Curious" in labels and "Suspects you're leaving" not in labels
     assert [l.text for l in cut.log if l.kind == "speech"] == ["So what's going on?"]
     assert cut.clips[-1].cut_at == 5 and cut.clock == before.clock + 5
+
+
+def test_a_walk_goes_on_the_line_that_follows_it():
+    """The map plays a turn in order: someone walks over, then speaks. So each line carries the walk before it."""
+    w = world()
+    m = w.char("marcus")
+    start = tuple(m.pos)
+    beats = [
+        Beat(at=2, character="marcus", says="", action="", move_to="near:you", causes=[]),
+        Beat(at=5, character="marcus", says="Got a minute?", action="", move_to="", causes=[]),
+    ]
+    clip = make_clip(w, ["you", "marcus"], scene_out(beats=beats), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    line = next(l for l in w.log if l.text == "Got a minute?")
+    assert line.walk and tuple(line.walk[0]) == start and tuple(line.walk[-1]) == tuple(m.pos) != start
 
 
 # ---------------------------------------------------------------- turns
@@ -359,7 +376,7 @@ def test_api_plan_and_menu(client):
 
 def test_every_door_can_be_reached_from_both_sides():
     from rehearsal.world_map import walkable
-    for sid in [p.stem for p in server.SCENARIOS.glob("*.json")]:
+    for sid in [p.stem for p in server.scenario_files()]:
         w = server.load_scenario(sid)
         for d in (f for f in w.room.furniture if f.kind == "door"):
             free = [t for t in ((d.x + 1, d.y), (d.x - 1, d.y), (d.x, d.y + 1), (d.x, d.y - 1)) if walkable(w.room, t)]
@@ -409,7 +426,417 @@ def test_repeated_thoughts_count_less_and_stack_to_three():
 
 def test_characters_never_see_the_premise_or_title():
     from rehearsal.scenes import _blocks
-    for sid in [p.stem for p in server.SCENARIOS.glob("*.json")]:
+    for sid in [p.stem for p in server.scenario_files()]:
         w = server.load_scenario(sid)
         text = _blocks(w, [c.id for c in w.characters])
         assert w.premise not in text and w.title not in text and w.setting in text
+
+
+# ---------------------------------------------------------------- layouts
+
+OFFICE_LAYOUT = {
+    "rows": [
+        {"height": 8, "rooms": [{"name": "open office", "width": 16, "floor": "carpet"},
+                                {"name": "meeting room", "width": 6, "floor": "carpet"}]},
+        {"height": 5, "rooms": [{"name": "kitchen", "width": 8, "floor": "tile"}, {"name": "hallway", "width": 14}]},
+    ],
+    "doors": [{"between": ["open office", "meeting room"], "id": "meeting_door", "state": "closed"},
+              {"between": ["hallway", "sidewalk"], "id": "front_door"},
+              {"between": ["kitchen", "hallway"], "id": "kitchen_door"}],
+    "open_between": [["open office", "hallway"]],
+    "outside": [{"side": "south", "name": "sidewalk", "depth": 3, "kind": "sidewalk"}],
+    "furniture": [{"kind": "desk", "room": "open office", "place": "rows", "count": 8, "chairs": 1},
+                  {"kind": "table", "room": "meeting room", "place": "center", "size": [3, 2], "chairs": 3},
+                  {"kind": "counter", "room": "kitchen", "place": "north wall", "size": [5, 1], "landmark": "coffee_machine"}],
+}
+
+
+def test_every_scenario_map_passes_the_checks():
+    from rehearsal.layout import resolve_scenario
+    for path in server.scenario_files():
+        _, problems = resolve_scenario(json.loads(path.read_text()))
+        assert problems == [], f"{path.stem}: {problems}"
+
+
+def test_a_layout_becomes_a_working_map():
+    from rehearsal.layout import Layout, build, check_map
+    room, warnings = build(Layout.model_validate(OFFICE_LAYOUT))
+    assert warnings == [] and check_map(room) == []
+    assert sum(f.kind == "desk" for f in room.furniture) == 9  # 8 desks and the meeting table
+    assert {"meeting_door", "front_door", "kitchen_door"} <= {f.id for f in room.furniture if f.kind == "door"}
+    assert area_of(room, tuple(room.spots["coffee_machine"])) == "kitchen"
+
+
+def test_a_scenario_with_only_a_layout_loads_and_plays(tmp_path, monkeypatch):
+    d = {"scenario_id": "office_test", "title": "t", "premise": "p", "setting": "an office", "player_goal": "g",
+         "start_time": "10:00", "layout": OFFICE_LAYOUT, "events": [],
+         "characters": [{"id": "you", "name": "You", "role": "you", "color": "#4f8cff", "is_player": True, "start": "hallway"},
+                        {"id": "sam", "name": "Sam", "role": "boss", "color": "#e0884f", "start": "coffee_machine"}]}
+    (tmp_path / "office_test.json").write_text(json.dumps(d))
+    monkeypatch.setattr(server, "SCENARIOS", tmp_path)
+    monkeypatch.setattr(server, "MINE", tmp_path / "mine")
+    w = server.load_scenario("office_test")
+    assert area_of(w.room, tuple(w.char("sam").pos)) == "kitchen"
+    w2 = take_turn(w, MockDirector(), say("Morning, Sam."))
+    assert w2.turn == 1
+
+
+def test_the_checks_catch_a_blocked_door():
+    from rehearsal.layout import Layout, build, check_map
+    room, _ = build(Layout.model_validate(OFFICE_LAYOUT))
+    door = next(f for f in room.furniture if f.id == "kitchen_door")
+    from rehearsal.state import Furniture
+    room.furniture.append(Furniture(id="box", kind="shelf", x=door.x - 1, y=door.y))
+    assert any("kitchen_door" in p or "blocked" in p for p in check_map(room))
+
+
+# ---------------------------------------------------------------- builder
+
+def test_edit_operations_check_their_input_and_undo():
+    from rehearsal.builder import MOCK_LAYOUT, MOCK_PEOPLE
+    from rehearsal.draft import Draft
+    d = Draft()
+    assert d.run("set_layout", MOCK_LAYOUT)[1]
+    assert d.run("set_story", MOCK_PEOPLE["story"])[1]
+    assert d.run("set_person", MOCK_PEOPLE["people"][0])[1]
+    w, problems = d.world()
+    assert problems == [] and {c.id for c in w.characters} == {"you", "sam"}
+    before = d.data
+    text, ok = d.run("add_door", {"between": ["kitchen", "street that isn't there"]})
+    assert not ok and d.data == before  # a failed edit changes nothing
+    desk = next(f for f in d.room().furniture if f.id == "sams_desk")
+    assert d.run("change_furniture", {"id": "sams_desk", "tile": [desk.x + 1, desk.y - 1]})[1]
+    d.undo()
+    assert next(f for f in d.room().furniture if f.id == "sams_desk").x == desk.x
+    assert "no person" in d.run("view_from", {"person": "nobody"})[0]
+    assert "manager's office" in d.run("view_from", {"person": "sam"})[0]
+
+
+def test_the_builder_offline_builds_and_saves_a_playable_scenario(client, tmp_path, monkeypatch):
+    import time
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    monkeypatch.setattr(server, "builder", None)
+    monkeypatch.setattr(server, "DRAFT", tmp_path / "draft.json")
+    client.post("/api/build/new", json={})
+    client.post("/api/build/say", json={"text": "asking my manager for a raise"})
+    for _ in range(100):
+        s = client.get("/api/build").json()
+        if not s["running"]:
+            break
+        time.sleep(0.02)
+    assert s["world"] and s["problems"] == [] and s["steps"]
+    p = client.post("/api/build/save").json()
+    assert p["world"]["scenario_id"] == "asking_sam_for_a_raise" and (tmp_path / "asking_sam_for_a_raise.json").exists()
+    assert any(c["id"] == "sam" for c in p["world"]["characters"])
+
+
+def test_creative_mode_paints_any_shape():
+    from rehearsal.draft import Draft
+    from rehearsal.world_map import area_of, blocked, inside, path
+    d = Draft()
+    assert d.run("resize_map", {"east": 20, "south": 14})[1] is False  # no map yet
+    d.data["room"] = {"width": 4, "height": 4, "tiles": ["...."] * 4, "furniture": [], "spots": {}}
+    assert d.run("resize_map", {"east": 20, "south": 14})[1]
+    assert d.room().width == 24 and d.room().height == 18
+    # an L-shaped living room: two rectangles with the same name, then a kitchen sharing a wall
+    assert d.run("draw_room", {"name": "living room", "rect": [2, 2, 10, 5]})[1]
+    assert d.run("draw_room", {"name": "living room", "rect": [2, 7, 4, 4]})[1]
+    assert d.run("draw_room", {"name": "kitchen", "rect": [7, 8, 5, 3], "floor": "tile"})[1]
+    room = d.room()
+    assert area_of(room, (3, 9)) == "living room" and area_of(room, (8, 9)) == "kitchen"
+    assert (6, 9) in blocked(room) and (4, 7) not in blocked(room)  # a wall between them; the L has no inner wall
+    # doors: between two areas, and out to the grass
+    assert d.run("add_door", {"between": ["living room", "kitchen"]})[1]
+    assert d.run("add_door", {"between": ["living room", "lawn"], "id": "front_door", "state": "open"})[1]
+    room = d.room()
+    assert path(room, (3, 3), (9, 9)) and path(room, (9, 9), (20, 15))
+    assert inside(room, (3, 3)) and not inside(room, (20, 15))
+    # paint: knock out a wall tile, then put it back; erase a corner to grass
+    assert d.run("paint", {"tiles": [[6, 8]], "wall": False, "area": "kitchen", "floor": "tile"})[1]
+    assert (6, 8) not in blocked(d.room())
+    assert d.run("paint", {"tiles": [[6, 8]], "wall": True})[1]
+    assert (6, 8) in blocked(d.room())
+    # furniture: exact tiles, refused in a wall; moved, turned, removed
+    assert d.run("place_furniture", {"kind": "sofa", "tile": [3, 3], "landmark": "couch"})[1]
+    assert not d.run("place_furniture", {"kind": "plant", "tile": [6, 9]})[1]  # a wall
+    assert d.run("place_furniture", {"kind": "table", "room": "kitchen", "chairs": 2})[1]
+    assert d.run("change_furniture", {"id": "sofa", "turn": True})[1]
+    sofa = next(f for f in d.room().furniture if f.id == "sofa")
+    assert (sofa.w, sofa.h) == (1, 3) and "couch" in d.room().spots
+    assert d.run("change_furniture", {"id": "sofa", "remove": True})[1]
+    assert "couch" not in d.room().spots
+    # areas: rename and remove
+    assert d.run("change_area", {"name": "kitchen", "new_name": "galley"})[1]
+    assert area_of(d.room(), (8, 9)) == "galley"
+    # growing the map west moves everything with the ground
+    assert d.run("resize_map", {"west": 3})[1]
+    assert area_of(d.room(), (11, 9)) == "galley"
+    n = len(d.undo_stack)
+    d.undo()
+    assert len(d.undo_stack) == n - 1 and area_of(d.room(), (8, 9)) == "galley"
+
+
+def test_old_maps_and_layouts_turn_into_tiles():
+    from rehearsal.draft import Draft
+    from rehearsal.builder import MOCK_LAYOUT
+    d = Draft({"title": "x", "layout": MOCK_LAYOUT, "characters": []})
+    assert "layout" not in d.data and d.room().tiles
+    w = world()  # an old scenario file: rooms as rectangles
+    assert w.room.tiles and not any(f.kind == "wall" for f in w.room.furniture)
+    assert {a.name: a.outside for a in w.room.areas}["street"] is True
+
+
+def test_every_person_gets_a_face_that_stays_the_same():
+    from rehearsal.looks import Looks, fill
+    a, b = fill(None, "sam"), fill(None, "sam")
+    assert a == b and a.hair and a.skin_hex.startswith("#")
+    assert fill(None, "x").beard == ""  # no beard unless presentation is "masc"
+    # setting one part keeps the rest as they were
+    c = fill(Looks(hair="bun"), "sam")
+    assert c.hair == "bun" and c.skin == a.skin and c.hair_color == a.hair_color
+    for s in ["cafe", "party", "resignation", "roommates"]:
+        w = server.load_scenario(s)
+        assert all(ch.looks and ch.looks.hair for ch in w.characters)
+
+
+def test_animals_never_speak_words():
+    from rehearsal.looks import Looks, fill
+    from rehearsal.scenes import _blocks
+    w = world()
+    m = w.char("marcus")
+    m.looks = fill(Looks(species="dog", breed="golden retriever"), "marcus")
+    assert m.is_animal and m.looks.hair_hex == "#d9a043" and m.looks.size == "large"
+    assert "is an ANIMAL (golden retriever dog)" in _blocks(w, ["you", "marcus"])
+    beats = [Beat(at=1, character="marcus", says="Woof! Woof!", action="", move_to="", causes=[]),
+             Beat(at=2, character="marcus", says="I missed you", action="", move_to="", causes=[])]
+    clip = make_clip(w, ["you", "marcus"], scene_out(beats=beats), 0, 0)
+    apply_clip(w, clip)
+    assert [l.text for l in w.log if l.kind == "speech" and l.speaker == "marcus"] == ["Woof! Woof!"]
+    assert any(l.kind == "action" and "I missed you" in l.text for l in w.log)
+    # any animal works, with or without a known breed
+    assert fill(Looks(species="axolotl"), "a").hair_hex.startswith("#")
+
+
+def test_a_room_can_sit_in_the_middle_of_its_row_and_pieces_stay_on_their_wall():
+    from rehearsal.layout import Layout, build, check_map
+    L = Layout(rows=[{"height": 6, "rooms": [{"name": "living room", "width": 20}]},
+                     {"height": 5, "rooms": [{"name": "kitchen", "width": 8, "gap_before": 6, "keep_width": True}]}],
+               doors=[{"between": ["living room", "kitchen"]}, {"between": ["kitchen", "yard"], "id": "back_door"}],
+               outside=[{"side": "south", "name": "yard", "depth": 3, "kind": "yard"}],
+               furniture=[{"kind": "counter", "room": "kitchen", "place": "south wall", "id": "counter"}])
+    room, warnings = build(L)
+    k = next(a for a in room.areas if a.name == "kitchen")
+    living = next(a for a in room.areas if a.name == "living room")
+    assert k.x == living.x + 6 and k.w == 8
+    c = next(f for f in room.furniture if f.id == "counter")
+    assert c.y + c.h == k.y + k.h  # still on the south wall, moved along it past the back door
+    assert not check_map(room) and not warnings
+    # the space west and east of the kitchen is outside ground, not wall
+    from rehearsal.world_map import blocked
+    west = (living.x + 1, k.y + 2)
+    assert room.cell(west).area == "" and not room.cell(west).wall and west not in blocked(room)
+    assert (k.x - 1, k.y + 2) in blocked(room)  # the kitchen still has its own wall
+
+
+def test_starting_on_a_sofa_sits_on_it():
+    """A start that names a sofa, or the landmark beside it with the same name, puts people on the sofa."""
+    from rehearsal.layout import start_tile
+    from rehearsal.state import Furniture, Room
+    room = Room(width=12, height=8, furniture=[], spots={})
+    room.paint([(x, y) for x in range(12) for y in range(8)], floor="#c8a882", area="den")
+    room.furniture.append(Furniture(id="couch", kind="sofa", x=4, y=3, w=3, h=1, landmark="couch"))
+    room.spots["couch"] = [5, 4]
+    taken: set = set()
+    a = start_tile(room, "couch", taken); taken.add(a)
+    b = start_tile(room, "couch", taken)
+    assert a == (4, 3) and b == (5, 3)
+    assert start_tile(room, "tile:6,3", set()) == (6, 3)
+
+
+def test_a_library_character_fills_in_who_they_are_in_every_scenario():
+    """Who someone is comes from their character file; their part in the scene stays with the scenario."""
+    from rehearsal import library
+    from rehearsal.scenes import _blocks
+    library.save(library.Profile(id="mom", name="Linda", looks={"hair": "bun", "glasses": True},
+                                 about="retired nurse, practical", voice="short sentences", traits=["warm"],
+                                 relationships=[library.Relationship(who="you", text="her son")],
+                                 memories=[library.PastMemory(date="2026-12-13", text="You said you're moving out.")]))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    sam = next(c for c in d["characters"] if c["id"] == "sam")
+    sam["profile"] = "mom"
+    w = server.World.model_validate(_scenario(d))
+    c = w.char("sam")
+    assert c.name == "Linda" and c.looks.hair == "bun" and c.looks.glasses
+    assert c.traits[0] == "warm" and "proud" in c.traits  # lasting traits first, then the scene's own
+    assert c.role == sam["role"] and c.private == sam["private"]  # the scene part is untouched
+    prompt = _blocks(w, ["sam"])
+    assert "retired nurse" in prompt and "short sentences" in prompt and "her son" in prompt and "moving out" in prompt
+    # the file is gone: the scenario still works with its own copy
+    library.delete("mom")
+    assert server.World.model_validate(_scenario(d)).char("sam").name == "Sam"
+
+
+def _scenario(d):
+    from rehearsal.layout import resolve_scenario
+    return resolve_scenario(d)[0]
+
+
+def test_the_builder_saves_people_to_the_library_and_reuses_them(client, tmp_path, monkeypatch):
+    import time
+    from rehearsal import library
+    from rehearsal.draft import Draft
+    from rehearsal.builder import MOCK_LAYOUT, MOCK_PEOPLE
+    d = Draft()
+    d.run("set_layout", MOCK_LAYOUT)
+    d.run("set_story", MOCK_PEOPLE["story"])
+    d.run("set_person", MOCK_PEOPLE["people"][0])
+    text, ok = d.run("save_to_library", {"person": "sam", "about": "your manager for six years", "voice": "dry"})
+    assert ok and library.get("sam").about == "your manager for six years"
+    assert next(c for c in d.data["characters"] if c["id"] == "sam")["profile"] == "sam"
+    assert "LIBRARY" in d.run("look", {})[0] and "sam: Sam" in d.run("look", {})[0]
+    # changing their looks in a scenario changes the file too
+    d.run("change_person", {"id": "sam", "looks": {"glasses": True}})
+    assert library.get("sam").looks["glasses"] is True
+    # Save and play puts everyone not yet in the library there
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    monkeypatch.setattr(server, "builder", None)
+    monkeypatch.setattr(server, "DRAFT", tmp_path / "draft.json")
+    client.post("/api/build/new", json={})
+    client.post("/api/build/say", json={"text": "asking my manager for a raise"})
+    for _ in range(100):
+        if not client.get("/api/build").json()["running"]:
+            break
+        time.sleep(0.02)
+    client.post("/api/build/save")
+    lib = client.get("/api/characters").json()
+    assert lib and all(p["scenarios"] for p in lib if p["id"] != "sam")
+    # the API edits and deletes files
+    linked = lib[-1]["id"]
+    assert client.put(f"/api/characters/{linked}", json={**lib[-1], "about": "new"}).json()["about"] == "new"
+    assert client.delete(f"/api/characters/{linked}").json()["ok"]
+    assert client.get(f"/api/characters/{linked}").status_code == 404
+
+
+def test_the_characters_tab_api(client):
+    """The form's field list follows the character model, new ids are free, and the face comes filled in."""
+    fields = client.get("/api/characters/fields").json()
+    by = {f["name"]: f for f in fields}
+    assert by["about"]["ui"] == "long" and by["looks"]["ui"] == "face" and by["id"]["ui"] == "hidden"
+    assert [s["name"] for s in by["relationships"]["fields"]] == ["who", "text"]
+    a = client.post("/api/characters", json={"name": "Grandma"}).json()
+    b = client.post("/api/characters", json={"name": "Grandma"}).json()
+    assert (a["id"], b["id"]) == ("grandma", "grandma_2") and a["face"]["skin_hex"]
+    # unknown fields survive a save, and the face sent back isn't stored
+    r = client.put("/api/characters/grandma", json={**a, "hobbies": "bridge"}).json()
+    assert r["hobbies"] == "bridge"
+    from rehearsal import library
+    assert "face" not in json.loads((library.DIR / "grandma.json").read_text())
+    # offline mode can't edit by chat, and says so
+    assert client.post("/api/characters/grandma/ask", json={"text": "make her deaf"}).status_code == 400
+
+
+def test_schemas_sent_to_claude_drop_display_hints_but_keep_fields_named_label():
+    from rehearsal import library
+    from rehearsal.llm import strict_schema
+    text = json.dumps(strict_schema(library.Edit))
+    assert '"ui"' not in text and '"hint"' not in text
+    from rehearsal.builder import StartThought
+    assert "label" in strict_schema(StartThought)["properties"]
+
+
+def test_ending_a_rehearsal_proposes_memories_and_keeps_the_ones_you_choose(client, tmp_path, monkeypatch):
+    """Only people with a character file can keep memories; each remembers only what they heard."""
+    from rehearsal import library
+    library.save(library.Profile(id="sam_file", name="Sam"))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    next(c for c in d["characters"] if c["id"] == "sam")["profile"] = "sam_file"
+    monkeypatch.setattr(server, "MINE", tmp_path)
+    (tmp_path / "linked_test.json").write_text(json.dumps({**d, "scenario_id": "linked_test"}))
+    from rehearsal.state import LogLine
+    client.post("/api/reset", json={"scenario": "linked_test"})
+    w = server.session.world
+    sam = w.char("sam")
+    w.log.append(LogLine(turn=1, time=w.clock, kind="speech", speaker="you", text="I'm moving out in March.",
+                                witnesses={"sam": "clear"}))
+    p = client.post("/api/memories/propose").json()
+    assert [x["character"] for x in p["people"]] == ["sam"] and p["people"][0]["memories"]
+    assert "March" in p["people"][0]["memories"][0]
+    assert any(s["name"] == "Jordan" for s in p["skipped"])  # no character file
+    r = client.post("/api/memories/keep", json={"items": [{"profile": "sam_file", "text": "You told me about March."},
+                                                          {"profile": "sam_file", "text": "  "}]}).json()
+    assert r["added"] == 1 and library.get("sam_file").memories[0].text == "You told me about March."
+    # the next scenario with Sam puts it in the prompt
+    from rehearsal.scenes import _blocks
+    client.post("/api/reset", json={"scenario": "linked_test"})
+    assert "You told me about March." in _blocks(server.session.world, ["sam"])
+
+
+def test_memory_prompt_marks_their_own_lines_as_theirs():
+    """'you' in a memory means the player, so a person's own lines can't be shown as 'You ...'."""
+    from rehearsal.memories import _block
+    from rehearsal.state import LogLine
+    w = server.load_scenario("roommates")
+    w.log.append(LogLine(turn=1, time=w.clock, kind="speech", speaker="sam", text="Made too much pasta.", witnesses={"sam": "clear"}))
+    b = _block(w, w.char("sam"))
+    assert 'Me (Sam): "Made too much pasta."' in b and 'You: "Made too much' not in b
+
+
+def test_how_a_person_really_behaves_reaches_the_prompt_and_the_engine():
+    """Sayings, upset habits, what they never say, habits and their day all reach the scene prompt, with a short
+    reminder after the log; a grudge-holder's bad opinion memories last much longer."""
+    from rehearsal import library
+    from rehearsal.engine import MEMORY_MINUTES, _apply_effect
+    from rehearsal.scenes import _blocks
+    from rehearsal.state import ClipEffect
+    library.save(library.Profile(id="mom", name="Mom", voice="short, practical", sayings=["Did you eat?"],
+                                 when_upset="goes quiet and starts cleaning", unsaid="that she's lonely",
+                                 lets_go="holds on for years", habits=["waters the plants at six"]))
+    d = json.loads((server.SCENARIOS / "roommates.json").read_text())
+    sam = next(c for c in d["characters"] if c["id"] == "sam")
+    sam.update(profile="mom", today="tired after a double shift")
+    w = server.World.model_validate(_scenario(d))
+    b = _blocks(w, ["sam"])
+    for bit in ['"Did you eat?"', "goes quiet and starts cleaning", "never say out loud: that she's lonely",
+                "waters the plants at six", "their day: tired after a double shift", "holds on for years"]:
+        assert bit in b, bit
+    assert b.index("(remember, Mom:") > b.index("waters the plants")  # the reminder comes after the log
+    c = w.char("sam")
+    _apply_effect(w, ClipEffect(id="o1", kind="opinion", character="sam", about="you", delta=-8, label="lied"))
+    _apply_effect(w, ClipEffect(id="o2", kind="opinion", character="sam", about="you", delta=5, label="apologised"))
+    hurt, warm = c.memories[-2], c.memories[-1]
+    assert hurt.minutes_left == MEMORY_MINUTES * 30 and warm.minutes_left == MEMORY_MINUTES
+    # the editor shows "gets over things" as a choice
+    by = {f["name"]: f for f in library.fields()}
+    assert by["lets_go"]["ui"] == "choice" and "holds on for years" in by["lets_go"]["options"]
+
+
+def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatch):
+    """With the setting on, a scene whose lines use something the speaker couldn't know is written again, with a
+    note saying what leaked. With it off, there's no extra call."""
+    from rehearsal import llm, scenes
+    w = world()
+    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[])])
+    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[])])
+    calls = []
+
+    def fake(backend, system, prompt, schema, effort="low"):
+        calls.append((schema.__name__, prompt))
+        if schema is scenes.LeakOut:
+            return scenes.LeakOut(leaks=[scenes.Leak(character="marcus", line="So you're leaving for that new job?",
+                                                    why="nobody told him about the job")])
+        return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
+
+    monkeypatch.setattr(llm, "ask_json", fake)
+    d = scenes.LLMDirector("api")
+    import random as r
+    assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
+    calls.clear()
+    d.leak_check = True
+    out = d.scene(w, ["you", "marcus"], True, r.Random(1))
+    assert out is clean and [c[0] for c in calls] == ["SceneOut", "LeakOut", "SceneOut"]
+    assert "nobody told him about the job" in calls[2][1] and "Marcus's lines in the draft" in calls[1][1]
+    assert d.leaks_fixed[0].character == "marcus"
+    # the catch is saved, with what Marcus was shown, so the cause can be found later
+    saved = [json.loads(x) for f in scenes.LEAKS_DIR.glob("*.jsonl") for x in f.read_text().splitlines()]
+    assert len(saved) == 1 and saved[0]["leaks"][0]["why"] == "nobody told him about the job"
+    assert "ONLY MARCUS KNOWS" in saved[0]["blocks"]["marcus"] and saved[0]["still_there"] == []
