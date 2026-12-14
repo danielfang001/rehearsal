@@ -1,0 +1,166 @@
+# Everything is an object, including what's in your hands (design)
+
+Status: design, nothing built yet.
+
+## The problem
+
+Objects on the map are real: a dishwasher has states, a menu of uses, and its uses change the world. Things in
+someone's hands are only text: `holding: ["a piece of fruit"]`. Text has no uses, so every new way to change it
+needed its own field on a scene line or a Do step:
+
+| Field | Why it was added |
+|-------|------------------|
+| `door` | opening and closing doors |
+| `give` | handing the apple to Grandma |
+| `done_with` | Grandma finished her fruit and kept holding it |
+
+The next ones would be pouring, breaking, charging, filling. Each costs a new field, new prompt rules and new
+engine code, and each is found only when someone notices it go wrong.
+
+## The idea
+
+There is one kind of thing: an **object**. A fruit bowl, an apple, a mug, a door and a lawn mower are all objects
+with a kind in the catalog, states and uses. What changes between them is only **where** they are:
+
+| Where | Example | Stored as |
+|-------|---------|-----------|
+| on the floor | a sofa, a cart | `x`, `y` (today) |
+| on a surface | the bowl on the kitchen table | `x`, `y` of the table (today's `on_top`) |
+| inside another object | three apples in the bowl, a mug in the dishwasher | `in: "bowl1"` |
+| in someone's hands | Grandma's apple | `held_by: "grandma"` |
+
+`Character.holding` stops being stored. It's worked out from the objects with `held_by` that person, and still
+shows as "holding an apple" in prompts and on the cards.
+
+A scene line or a Do step then needs only two things to change the world: where they go (`move_to`) and what
+they use (`use`). Everything else is a use of some object:
+
+| Today | Becomes |
+|-------|---------|
+| `door: "door_jordan:open"` | `use: "door_jordan:Open {the}"` |
+| `give: "the apple@grandma"` | `use: "apple_2:Give {the} to {name}@grandma"` |
+| `done_with: "the fruit"` | `use: "apple_2:Eat {the}"` |
+| "puts the mug down" (no way today) | `use: "mug_1:Put {the} down"` |
+
+A new verb is then a catalog entry (a use on a kind), which the builder can already write, and not new code.
+
+## Example: the fruit bowl
+
+When the builder makes a fruit bowl, it also makes what's in it:
+
+```
+apple:  small, portable. Uses: Eat {the} (it's gone, leaves an apple core).
+orange: small, portable. Uses: Peel {the} (state peeled), Eat {the} (if peeled; leaves peel).
+banana: small, portable. Uses: Eat {the} (leaves a banana peel).
+fruit bowl: on_top. contains: {apple: 3, orange: 2, banana: 2}.
+```
+
+Placing the bowl puts 7 real objects in it (`apple_1` … `banana_2`, each `in: bowl1`). Then:
+
+1. Grandma right-clicks the bowl: "Take an apple", "Take an orange", "Take a banana". Taking one moves `apple_1`
+   into her hands (`held_by: grandma`). The bowl now holds 6. When the last apple is taken, "Take an apple" goes
+   away.
+2. She now holds `apple_1`. Its menu (and the scene's list of uses for her) has "Eat the apple", "Put the apple
+   down", "Give the apple to {name}", "Throw the apple away".
+3. A scene line "finishes the fruit" picks `apple_1:Eat {the}`. The apple is gone; an apple core is in her hand.
+   She can throw the core in the bin, or put it down on the table, where you'll see it.
+
+Nothing about eating is special in the engine. "Eat" is just a use on the apple kind.
+
+## Uses every portable thing gets for free
+
+A kind marked `portable` gets these without writing them:
+
+- **Take {the}**: from the floor, a surface or a container, into your hands (you walk there).
+- **Put {the} down**: onto the nearest surface beside you, or the floor.
+- **Give {the} to {name}**: one per person within 2 tiles; it goes into their hands.
+- **Throw {the} away**: into a bin within reach (you walk there); the bin holds it. Without a bin, put it down.
+- **Put {the} in {container}**: into a container beside you that takes this kind (the mug into the dishwasher).
+
+Kinds add their own: Eat, Drink, Peel, Read, Light, Charge.
+
+Hands: two things at most. Taking a third needs putting one down first, which the planner does ("put the mug
+down, then take an apple").
+
+## New building blocks (effects)
+
+| Effect | Does |
+|--------|------|
+| `take` | the object goes into the person's hands |
+| `put` | the object goes onto a surface or the floor beside them |
+| `put_in: <kind or id>` | the object goes into a container |
+| `hand_to: person` | the object goes into another person's hands |
+| `gone` | the object is used up (eaten, drunk to nothing): off the map |
+| `becomes: <kind>` | the object turns into another kind where it is (apple → apple core; a full mug → an empty mug; a vase → broken vase) |
+| `make: <kind>` | a new object of that kind, into the person's hands (the coffee machine makes a coffee) |
+
+`hold`, `drop` and `give` (text) go away. `add` (a new object beside this one) stays.
+
+Two kinds of source:
+- **Containers with real things** (the fruit bowl, a fridge with 4 beers): finite. Empty is empty, and someone may
+  notice the last beer is gone.
+- **Makers** (the coffee machine, a tap): `make` a new object each time.
+
+A use can need something in hand by kind: `if_holding: "lighter"` (any object of the lighter kind in their hands),
+replacing today's text match.
+
+## The model's side
+
+The scene prompt and the Do planner already get a list of OBJECT USES near each person. That list adds what each
+person holds, by id:
+
+```
+Grandma holds apple_1: Eat the apple · Put the apple down · Give the apple to <name> · Throw the apple away
+```
+
+The line picks one with `use`. The fields `door`, `give` and `done_with` are removed from lines and Do steps.
+
+## Catching what still slips through
+
+Even with uses, the model may write "finishes the fruit" and forget the use. After each scene, a cheap check
+reads the lines next to what changed ("Grandma: finishes the fruit. Changed: nothing about her apple") and
+lists mismatches. Each goes in the gap log automatically, like the leak check does for what people couldn't
+know, and the line is fixed by applying the use it names when that's clear. You don't have to notice it.
+
+## The builder
+
+- `make_object` gets `portable` and `contains` (kinds and counts). Making a container, the builder makes the kinds
+  that go in it if the catalog doesn't have them (apple, orange, banana), each with a small look and its own uses.
+- `look` shows what's in containers and in hands: `bowl1 (fruit bowl): 3 apples, 2 oranges, 2 bananas`.
+- change_person `holding` takes kinds ("lighter") and creates the objects in their hands.
+
+## Drawing
+
+- In a hand: the object's look, drawn small at the person's side, and listed on their card as now.
+- In a container: the container's look shows how full it is when its kind says how (a bowl draws a few fruit
+  shapes while it has any); otherwise just the count in its menu and the inspector.
+- On a surface: as today.
+
+## Old saves and scenarios
+
+When a world loads, each text holding ("a coffee") becomes an object: of the catalog kind with that name if
+there is one, otherwise a plain `thing` kind with that label, which still gets the free uses (put down, give,
+throw away). Old `hold` effects in catalog entries become `make` of the kind with that name. `give` and
+`done_with` on old lines are read as the matching uses.
+
+## Build order
+
+1. **Objects can be held and contained**: `held_by` and `in` on objects; `holding` worked out from them; old
+   saves converted; the free uses for portable kinds; the new effects; drawing in hands. `give` and `done_with`
+   still work, now as uses underneath.
+2. **Containers**: `contains` in the catalog, filled when placed; "Take a …" per kind inside; the fruit bowl,
+   fridge and bin in base.json.
+3. **The model's side**: held things in the OBJECT USES lists; lines and Do steps lose `door`, `give`,
+   `done_with`; the prompt rules get shorter.
+4. **The builder**: `portable`, `contains`, making the kinds a container needs, `look` showing contents.
+5. **The mismatch check** after each scene, into the gap log.
+
+## Open questions
+
+- How fine should eating be? One "Eat" that finishes it is simplest. A half-eaten apple (state "bitten") is
+  more real, but every food would need it.
+- Two hands, or count by size (a tray takes both hands; a phone and a mug fit)?
+- Should liquids be objects of their own (pour coffee from the pot into a mug), or states of a container
+  (the mug is "full" or "empty")? States are much simpler; my guess is states.
+- Should the check in "Catching what still slips through" run after every scene (one more model call each) or
+  only now and then?
