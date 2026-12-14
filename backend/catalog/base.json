@@ -1,9 +1,18 @@
 {
   "_about": "Every kind of object the game knows: how it looks and how it behaves. Design: docs/WORKSHOP.md. Looks are shapes drawn in order. Numbers can be formulas (strings) using w and h (the object's size in pixels), fw and fh (its size in tiles), T (one tile in pixels, 48) and i (the count in a repeat); + - * / %, brackets and floor() are allowed.",
   "objects": {
+    "door": {
+      "_about": "Still drawn and placed by code until doors move into the catalog (docs/WORKSHOP.md, step 3).",
+      "size": [1, 1], "letter": "+", "default_state": "open", "color": "#6b4a2e",
+      "uses": [
+        { "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "door": "open" }, { "wait": 0.1 }] },
+        { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "door": "closed" }, { "wait": 0.1 }] }
+      ]
+    },
     "desk": {
       "aliases": ["table"],
       "size": [2, 1], "letter": "d", "solid": true, "see_through": true, "color": "#8a5a3b",
+      "uses": [{ "label": "Wait by {the}", "effects": [{ "go": "here" }, { "wait": 1 }] }, { "label": "Leave a note on {the}…", "prefill": "leave a note on {the} that says: " }],
       "look": [
         { "rrect": [6, 8, "w-4", "h-4"], "r": 2, "fill": "#000000", "alpha": 0.18 },
         { "rrect": [2, 2, "w-4", "h-4"], "r": 2, "fill": "#8a5a3b" },
@@ -15,11 +24,13 @@
     "chair": {
       "aliases": ["armchair", "stool"],
       "size": [1, 1], "letter": "c", "seat": true, "see_through": true, "color": "#5b4636",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
       "look": [{ "rrect": [10, 10, "T-20", "T-20"], "r": 2, "fill": "#5b4636" }]
     },
     "counter": {
       "aliases": ["fridge", "stove", "sink"],
       "size": [4, 1], "letter": "k", "solid": true, "see_through": true, "color": "#8f969e",
+      "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }] }, { "label": "Make a coffee for {name}", "say": "make a coffee and bring it to {name}", "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "person" }, { "wait": 3 }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
         { "rect": [0, 4, "w", "h-8"], "fill": "#8f969e" },
         { "rect": [0, 4, "w", "h-8"], "stroke": "#6f767e", "width": 2 },
@@ -30,6 +41,7 @@
     "board": {
       "aliases": ["whiteboard"],
       "size": [3, 1], "letter": "w", "solid": true, "see_through": true, "color": "#f2f2f2",
+      "uses": [{ "label": "Write on the whiteboard…", "prefill": "write on the whiteboard: " }],
       "look": [
         { "rect": [12, 0, "w-24", "h"], "fill": "#ffffff" },
         { "rect": [12, 0, "w-24", "h"], "stroke": "#9aa1a8", "width": 3 },
@@ -39,6 +51,7 @@
     },
     "window": {
       "size": [3, 1], "letter": "g", "solid": true, "see_through": true, "color": "#a9d6f5",
+      "uses": [{ "label": "Look out the window", "say": "look out the window for a moment", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
         { "rect": [0, 14, "w", "h-28"], "fill": "#a9d6f5" },
         { "line": [10, 20, 50, 20], "stroke": "#ffffff", "width": 2, "alpha": 0.7 }
@@ -66,6 +79,7 @@
     },
     "bed": {
       "size": [2, 3], "letter": "b", "solid": true, "color": "#6c8ebf",
+      "uses": [{ "label": "Lie down for a few minutes", "say": "lie down on {the} for a few minutes", "effects": [{ "go": "here" }, { "wait": 5 }] }],
       "look": [
         { "rrect": [6, 8, "w-6", "h-6"], "r": 2, "fill": "#000000", "alpha": 0.18 },
         { "rrect": [3, 3, "w-6", "h-6"], "r": 2, "fill": "#e8e4dc" },
@@ -76,6 +90,7 @@
     "sofa": {
       "aliases": ["couch"],
       "size": [3, 1], "letter": "s", "solid": true, "seat": true, "color": "#7a5c8f",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
       "look": [
         { "rrect": [4, 10, "w-4", "h-8"], "r": 2, "fill": "#000000", "alpha": 0.18 },
         { "rrect": [2, 6, "w-4", "h-10"], "r": 2, "fill": "#7a5c8f" },
@@ -85,6 +100,7 @@
     "tv": {
       "aliases": ["television"],
       "size": [3, 1], "letter": "t", "solid": true, "color": "#30343c",
+      "uses": [{ "label": "Turn the TV on", "effects": [{ "go": "here" }, { "wait": 0.2 }] }, { "label": "Turn the TV off", "effects": [{ "go": "here" }, { "wait": 0.2 }] }],
       "look": [
         { "rect": [4, 6, "w-8", 12], "fill": "#1b1d22" },
         { "rect": [8, 8, "w-16", 7], "fill": "#3a5a7a" }
@@ -101,6 +117,7 @@
     },
     "tree": {
       "size": [1, 1], "letter": "T", "solid": true, "color": "#3d7a3a",
+      "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
         { "ellipse": [28, 40, 44, 14], "fill": "#000000", "alpha": 0.18 },
         { "circle": [24, 22, 21], "fill": "#3d7a3a" },
@@ -109,6 +126,7 @@
     },
     "bench": {
       "size": [3, 1], "letter": "n", "solid": true, "seat": true, "see_through": true, "color": "#7a5232",
+      "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
       "look": [
         { "rect": [4, 18, "w-4", 20], "fill": "#000000", "alpha": 0.18 },
         { "rect": [2, 12, "w-4", 22], "fill": "#7a5232" },
@@ -118,6 +136,7 @@
     "bin": {
       "aliases": ["trash"],
       "size": [1, 1], "letter": "o", "solid": true, "see_through": true, "color": "#55595f",
+      "uses": [{ "label": "Have a smoke", "say": "light a cigarette by the ashtray and smoke it", "effects": [{ "go": "here" }, { "wait": 5 }] }],
       "look": [
         { "circle": [24, 26, 12], "fill": "#55595f" },
         { "circle": [24, 26, 7], "fill": "#2f3236" }
@@ -125,6 +144,7 @@
     },
     "car": {
       "size": [4, 2], "letter": "C", "solid": true, "see_through": true, "color": "#c0504d",
+      "uses": [{ "label": "Lean on the car", "say": "lean on the parked car", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
         { "rrect": [6, 10, "w-8", "h-10"], "r": 2, "fill": "#000000", "alpha": 0.2 },
         { "rrect": [2, 6, "w-8", "h-12"], "r": 2, "fill": "#b8423b" },
@@ -135,6 +155,7 @@
     "plant": {
       "aliases": ["potted plant"],
       "size": [1, 1], "letter": "p", "solid": true, "see_through": true, "color": "#4f9a4a",
+      "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
         { "rect": [14, 28, 20, 16], "fill": "#8b5a2b" },
         { "circle": [24, 22, 14], "fill": "#3f8f4a" },

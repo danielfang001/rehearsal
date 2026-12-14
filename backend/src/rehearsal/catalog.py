@@ -15,6 +15,8 @@ import ast
 import json
 from pathlib import Path
 
+from typing import Literal
+
 from pydantic import BaseModel, model_validator
 
 FILE = Path(__file__).resolve().parents[2] / "catalog" / "base.json"
@@ -86,6 +88,40 @@ class Shape(BaseModel):
         return self
 
 
+class Effect(BaseModel):
+    """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
+    go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
+    wait: float | None = None  # take this many minutes
+    door: Literal["open", "closed"] | None = None  # open or close the object (doors)
+
+    @model_validator(mode="after")
+    def _one(self):
+        if len(self.model_dump(exclude_none=True)) != 1:
+            raise ValueError("an effect is exactly one of: go, wait, door")
+        return self
+
+
+class Use(BaseModel):
+    """Something you can do with an object: an item in its right-click menu, and an action people can take."""
+    label: str  # the menu text; {the} is the object ("the fridge"), {name} a person (with for_each_person)
+    say: str = ""  # the action as written down, no subject: "make a coffee and bring it to {name}"; "" = the label
+    for_each_person: bool = False  # one menu item per person here: "Make a coffee for Priya"
+    when: When | None = None  # only for objects with this label or shape
+    if_state: str = ""  # only when the object is in this state
+    prefill: str = ""  # instead of effects: put this text in the Do box, for the player to finish
+    effects: list[Effect] = []
+
+    @model_validator(mode="after")
+    def _does_something(self):
+        if not self.effects and not self.prefill:
+            raise ValueError(f"use {self.label!r}: needs effects or a prefill")
+        if sum(1 for e in self.effects if e.go) > 1:
+            raise ValueError(f"use {self.label!r}: one go at most (for now)")
+        if any(e.go == "person" for e in self.effects) and not self.for_each_person:
+            raise ValueError(f"use {self.label!r}: go person needs for_each_person")
+        return self
+
+
 class Kind(BaseModel):
     aliases: list[str] = []  # other names for it: "couch" for a sofa
     size: tuple[int, int] = (1, 1)  # default size in tiles
@@ -94,7 +130,9 @@ class Kind(BaseModel):
     seat: bool = False  # people can end a walk on it and sit
     see_through: bool = False  # it doesn't block sight
     color: str = "#8a6a4a"  # one colour for it: the builder's picture and the palette chip
+    default_state: str = ""  # the state of one with no state set (doors: "open")
     look: list[Shape] = []
+    uses: list[Use] = []
 
 
 class PaletteItem(BaseModel):

@@ -360,6 +360,7 @@ class Beat(BaseModel):
     action: str
     move_to: str
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
+    use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
 
 

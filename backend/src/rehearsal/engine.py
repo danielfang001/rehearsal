@@ -19,7 +19,7 @@ import random
 import re
 from concurrent.futures import ThreadPoolExecutor
 
-from rehearsal import storyteller
+from rehearsal import uses, storyteller
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import has_news, scenes, update_last_seen, visible_people, witnesses
 from rehearsal.scenes import Director, SceneOut
@@ -97,12 +97,29 @@ def watchers(w: World) -> set[str]:
     return visible_people(w, w.player()) & {c.id for c in w.npcs()}
 
 
+def _fill_from_use(w: World, x) -> None:
+    """A step or beat that names a use ("fridge:Get a drink") gets where to go and any door from the catalog,
+    unless it already says. Unknown uses are ignored (the free text still happens)."""
+    if not getattr(x, "use", ""):
+        return
+    found = uses.find(w, x.use)
+    if not found:
+        log_.warning("unknown use %r", x.use)
+        return
+    p = uses.plan(*found)
+    if not x.move_to and not x.door:
+        x.move_to = p.move_to
+    if not x.door and p.door:
+        x.door = p.door
+
+
 def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
     """Do the player's steps one by one, moving the clock. Each step is logged with who saw it from
     where the player was at that moment. With checkpoints, stop right after a step that brings the
     player into a new person's view, so they can react. Returns the steps not done yet."""
     p = w.player()
     for i, step in enumerate(steps):
+        _fill_from_use(w, step)
         door = next((f for f in w.room.furniture if f.kind == "door" and f.id == step.door.partition(":")[0]), None)
         if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
             if dist((door.x, door.y), tuple(p.pos)) > 1.5:
@@ -264,6 +281,12 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
+            _fill_from_use(w, b)
+            if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
+                # using a door: stop beside it, not in the doorway it's about to close
+                d = next(f for f in w.room.furniture if f.id == b.door.partition(":")[0])
+                route = path(w.room, tuple(c.pos), (d.x, d.y)) if dist((d.x, d.y), tuple(c.pos)) > 1.5 else []
+                b.move_to = f"tile:{route[-2][0]},{route[-2][1]}" if len(route) >= 2 else ""
             t = clip.start + b.at
             if b.move_to:
                 start, n = tuple(c.pos), len(c.path)

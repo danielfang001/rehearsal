@@ -865,7 +865,7 @@ def test_catalog_drives_walking_sight_and_names():
     import pytest
     from rehearsal import catalog
     from rehearsal.catalog import Kind
-    assert len(catalog.KINDS) == 17 and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
+    assert len(catalog.KINDS) == 18 and catalog.kind_of("Couch") == "sofa" and catalog.kind_of("rocket") == "rocket"
     assert "sofa" in catalog.BLOCKING and "sofa" in catalog.SEATS and "chair" not in catalog.BLOCKING
     assert "window" in catalog.SEE_THROUGH and "shelf" not in catalog.SEE_THROUGH
     Kind.model_validate({"look": [{"rect": [0, 0, "w-4", "floor(h/2)"], "fill": "#ffffff"}]})
@@ -875,3 +875,25 @@ def test_catalog_drives_walking_sight_and_names():
                 {"rect": [0, 0, "w", "h"], "circle": [1, 2, 3], "fill": "#fff"}]:  # two shapes
         with pytest.raises(ValueError):
             Kind.model_validate({"look": [bad]})
+
+
+def test_a_beat_that_names_a_use_walks_there_and_does_it():
+    """Uses come from the catalog: a beat naming "<door id>:Open {the}" walks the person up beside the door and
+    opens it; a beat naming a seat's use sits them on it; the menu lists the same uses."""
+    from rehearsal import uses
+    from rehearsal.actions import menu
+    w = server.load_scenario("roommates")
+    door = next(f for f in w.room.furniture if f.kind == "door")
+    door.state = "closed"
+    assert [u.label for u in uses.uses_of(door)] == ["Open {the}"]
+    assert any(m.label.startswith("Open ") and m.plan.steps[0].use == f"{door.id}:Open {{the}}" for m in menu(w, door.x, door.y))
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    beats = [Beat(at=1, character="sam", says="", action="gets up to open the door", move_to="", use=f"{door.id}:Open {{the}}", causes=[]),
+             Beat(at=9, character="jordan", says="", action="flops onto the sofa", move_to="", use=f"{sofa.id}:Sit on {{the}}", causes=[])]
+    clip = make_clip(w, ["you", "sam", "jordan"], scene_out(beats=beats), 0, 0)
+    w.clips.append(clip)
+    apply_clip(w, clip)
+    sam, jordan = w.char("sam"), w.char("jordan")
+    d = next(f for f in w.room.furniture if f.id == door.id)
+    assert d.state == "open" and abs(sam.pos[0] - d.x) + abs(sam.pos[1] - d.y) == 1  # beside it, not in it
+    assert sofa.x <= jordan.pos[0] < sofa.x + sofa.w and sofa.y <= jordan.pos[1] < sofa.y + sofa.h

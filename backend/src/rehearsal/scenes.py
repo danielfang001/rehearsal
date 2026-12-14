@@ -21,7 +21,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-from rehearsal import llm
+from rehearsal import llm, uses
 from rehearsal.perception import perceive
 from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, Moment, World
 from rehearsal.world_map import SEATS, area_of
@@ -153,7 +153,8 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
-  "<door id>:closed" if they open or close a door, else ""), and `causes`: the ids of the
+  "<door id>:closed" if they open or close a door, else ""), `use` ("<object id>:<use label>" if the beat is
+  one of the OBJECT USES, so the simulator walks them there and does it; else ""), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
@@ -241,6 +242,7 @@ def _blocks(w: World, members: list[str]) -> str:
     out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
     out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
         f"{f.id} ({f.label or 'door'}, {f.state or 'open'}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if f.kind == "door"))
+    out.append("OBJECT USES (<object id> (name): use | use): " + uses.listing(w, w.room.furniture))
     out.append("SEATS (sit with at:<seat id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, in the {area_of(w.room, (f.x, f.y))})" for f in w.room.furniture if f.kind in SEATS and f.label) )
     return "\n".join(out)

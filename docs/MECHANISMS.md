@@ -367,6 +367,9 @@ you watch the map.
 `backend/catalog/base.json`, `catalog.py`, `web/src/catalog.ts`. Every kind of object is an entry: its look
 (shapes), default size, other names, whether it blocks walking or sight, and whether you can sit on it. The rest of
 the game reads these from the catalog instead of keeping its own lists. Plan for the rest: docs/WORKSHOP.md.
+- Each kind's `uses` (made of `go`, `wait`, `door`) make its right-click menu. An action step or a scene beat can
+  name one (`use: "<object id>:<use label>"`); the engine then walks the person there (beside a door, onto a
+  seat) and opens or closes the door. `uses.py`.
 
 ## 14. Faces
 

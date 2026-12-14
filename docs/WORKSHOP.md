@@ -1,6 +1,7 @@
 # The workshop: objects and tiles as data
 
-Status: step 1 built (the catalog, and drawing from it). Steps 2 to 6 are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
+Status: steps 1 and 2 built (the catalog, drawing from it, and uses with today's building blocks). Steps 3 to 6
+are designed, not built. How the game works today: [MECHANISMS.md](MECHANISMS.md).
 
 ## The problem
 
@@ -216,8 +217,14 @@ gaps, and say in the log entry's scenario when a gap is fixed. Later, self-evolu
    only change is a few edge pixels of the plants' circles. Doors are still drawn by code (they open and close),
    and tiles aren't in the catalog yet (step 4). Looks use formulas (`"w-4"`) and conditions (`label`, `wide`) so
    the old drawings could be copied exactly; simple new objects don't need them.
-2. **Uses with today's blocks.** Menu from uses; `PlanStep` and `Beat` can name a use; `go`, `sit`, `wait`,
-   `door` run from data. Remove the hand-written menu code.
+2. **Uses with today's blocks.** (Done.) Each kind has `uses` made of `go` (here, onto a seat, or to a person),
+   `wait` and `door`; `uses.py` works out which apply now (by label, shape and state) and what they mean. The
+   right-click menu is built from them; the old hand-written menu is gone, and all 184 object menus in the four
+   built-in scenarios came out exactly as before. Action steps and scene beats can name a use
+   (`"door_patio:Close {the}"`), and the engine fills in where to go and the door. The planner and scene prompts
+   list each object's uses. With real Claude, the planner named a use for every step of "close my door, sit on
+   the couch, turn on the TV", and Sam's beats named the patio door and the sofa, and both really happened.
+   `door` is a catalog kind now for its uses, but still drawn and placed by code (step 3).
 3. **State and holding.** `hold`, `drop`, `give`, `state`, `add`, `remove`; the prompt shows states and what
    people hold. States that change behaviour and `in_wall`, with doors moved into the catalog (and a double door
    as the test).
