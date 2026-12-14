@@ -71,7 +71,7 @@ violently, and a real user would tell the builder the same.
 Each step is done by an agent or a script, so a new episode only needs a line in `cases.json`:
 
 ```
-transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► variants ─► review ─► play ─► judge ─► report
+transcript ─► extract ─► photos ─► describe ─► build ─► branches ─► beats ─► variants ─► review ─► play ─► judge ─► report ─► insights ─► validate
  (script)     (Claude)   (Claude    (Claude    (game's   (Claude)    (game's     (Claude)  (game's  (Claude)
                          + web)     + Read)    builder)              builder)              engine)
 ```
@@ -94,6 +94,9 @@ transcript ─► extract ─► photos ─► describe ─► build ─► bran
   one **variant** per known reaction: a change to the person's situation that could plausibly lead there.
 - **variants**: for each variant, the builder gets the base setup plus the change as a normal follow-up request
   ("she's had an even worse day than usual…"). Each variant is saved as its own scenario.
+- **beats**: splits each known reaction into its moves, in order, with the words from the transcript and when
+  each came (after which of the player's lines). The real Tricia: asks "Really?", plays it down ("It's still
+  pretty impressive"), says it's normal, compares it to her sister's GED, calls him brave, says "Me too", stays.
 - **review**: compares the built map with the photos, checks where each fact about the people went, and checks
   that each variant changed only her situation (see below).
 - **play**: plays the script through `engine.take_turn`, several runs per setup, all at once. It records every
@@ -101,7 +104,31 @@ transcript ─► extract ─► photos ─► describe ─► build ─► bran
 - **judge**: for each run, Claude says how believable it is (1 to 5), whether it's in character, and which known
   reaction it's closest to. A run that matches none of them is a **new** reaction, with a short label. New isn't
   wrong: if it's believable, it's a branch the show didn't film.
+  It also goes **beat by beat**: for every beat of every known reaction, it names the line of the try that
+  matches it best, and how closely (same words, same meaning, same move in other words, or none). See
+  "Beat by beat" below.
 - **report**: brings it together (below).
+- **insights**: Claude reads the report, the counted facts per try (start and end mood, who left by the walkout
+  rule, opinion changes, the effects the director sent), the character files the builder wrote, and one full try.
+  It writes what the results say about the game and what to change, in `insights.json`. Each proposal has:
+  - what we saw, with numbers, and the likely cause (which rule, prompt or field)
+  - where the change goes: builder, engine rules, director, character fields, or replay itself
+  - the change, made concrete on this moment (what it says now, what it would say)
+  - **why it's general**, and 2–3 other everyday situations where the same problem would show up (telling a boss
+    you're quitting, admitting you dented the car). A change that only fixes this moment is a patch, not a fix.
+  - how a later replay run would show it worked, a confidence, and the evidence (quotes, fields, numbers)
+
+  For character fields it describes what couldn't be stored and never proposes a new field: a person decides.
+  These are proposals for a person to review. Nothing changes the game automatically.
+- **validate**: checks that each problem is general by testing it in our game. Each other situation comes as a
+  small scene: who the player is, who they talk to, where they start, 3–6 lines the player says, what would go
+  wrong, and the signs to look for. For each proposal (except "replay itself" ones), replay builds up to 2 of
+  them with the builder, plays each 3 times, and has Claude say per try whether the problem showed up, using
+  counted numbers (who left by the walkout rule, opinion changes). The page shows "showed up in 2 of 2 other
+  situations" next to the proposal, with every try readable. The situations are picked so a person would *not*
+  obviously react the way the problem predicts; otherwise the test means nothing.
+  This is the expensive stage: each situation is a full build. `EXAMPLES_PER_INSIGHT` in `stages.py` sets how
+  many.
 
 Each stage skips work already done, and any stage can be redone on its own.
 
@@ -150,6 +177,38 @@ From that:
    follow the change.
 
 The map gets the same treatment: what matches the photos, what's different, and what the map can't show at all.
+
+## Beat by beat
+
+The overall label hides a lot. In the first Kor runs, six tries opened with Tricia saying "A fraud? What does that
+even mean?". That's the same move as the actress's "What?": she stops at the word and asks what he means. But
+those tries then turned angry, so the overall label was "furious" and the "What?" path looked untouched.
+
+So each try is also compared move by move:
+
+- **A beat matches** if a line in the try does what the beat does: the same words ("Really?"), the same meaning
+  ("Wait, seriously?"), or the same move in other words ("What does that even mean?" for "What?").
+- **It has to come at about the same point** in the conversation. The player's lines are the same in every try
+  and in the show, so they work as a clock: each beat is marked with how many of the player's lines came before
+  it, and each line of a try too. A match counts if it's within one player line of the show's (`WINDOW` in
+  `stages.py`). "What?" right after "kind of a fraud" counts; the same "What?" ten lines later doesn't.
+- **The tone has to match too.** Each beat has a tone: warm, neutral, confused or hostile. "Do you have a master's
+  or not? Yes or no." is the same move as the real Tricia's "Really?" (asks if it's true), but hostile where hers
+  was warm, so it doesn't count.
+- **Both judging passes have to agree.** Each try is judged twice, separately (`PASSES` in `stages.py`). A beat
+  counts only if both passes find it, at the right time and in the right tone. The first pass gives the try's
+  label and scores; the page shows how often the two passes agreed.
+- **A try crosses a reaction** if it hits any of its beats this way, wherever the try ends up.
+- **How far it followed** a reaction: how many of its beats the try hit in order, from the first, before it
+  missed one. "Followed the real path for 2 beats" means it asked "Really?" and played it down, then went
+  elsewhere.
+
+On the page, each beat lists our matching lines next to the show's line, with where they came and how close
+they are. Lines that matched but didn't count (wrong time, wrong tone, or the passes disagree) are folded
+underneath, with the reason. Inside each try's conversation, a line that matches a show line is marked with ↔.
+
+This is a sliding window over the conversation, anchored on the player's lines rather than on clock time or line
+numbers. Line numbers would drift: one try has three lines of small talk where another has none.
 
 ## Tolerance
 
@@ -220,6 +279,8 @@ The page uses plain words. Some of them have a different name in the code and da
   - **REAL** is what really happened.
   - The others (source *rehearsal*) are how the actors played it in Nathan's rehearsals.
   - **NEW** is a reaction the game came up with that the show never filmed. That's fine if it's believable.
+- **Beat by beat**: each reaction split into its moves. A number under a beat is how many tries made that move, in
+  the same tone, at about the same point as in the show, with both judging passes agreeing. **Crossed** means a try made at least one of a reaction's moves.
 - **Dots**: one per try, under the reaction it looked most like (the judge's *closest*). A boxed cell is the
   reaction that row was aiming for.
 - **Believable**: could a real person in that situation have reacted this way? Claude scores it 1 to 5, and 3 or

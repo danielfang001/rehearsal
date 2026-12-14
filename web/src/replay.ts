@@ -158,8 +158,16 @@ function headline(r: any, others: string): string {
   const topName = top.startsWith("new: ") ? newName(top) : reactionName(r, top);
   const real = r.reactions.find((x: any) => x.source === "real");
   return `In ${n} of ${all.length} tries, ${esc(others)} reacted like this: <b>${esc(topName.toLowerCase())}</b>. `
-    + (real ? (s.real_reached ? `The real reaction (${esc(real.label.toLowerCase())}) came up too. ` : `The real reaction (${esc(real.label.toLowerCase())}) <span class="neg">never came up</span>. `) : "")
+    + (real ? (s.real_reached ? `The real reaction (${esc(real.label.toLowerCase())}) came up too. `
+      : `No try ended like the real one (${esc(real.label.toLowerCase())})${realBeats(r)}. `) : "")
     + (s.variants ? `Changing the situation made her react the intended way in ${s.steered} of ${s.variants} setups.` : "");
+}
+
+// ", though 3 tries made one of its moves" from the beat-by-beat rows
+function realBeats(r: any): string {
+  const row = r.beats?.find((b: any) => b.source === "real");
+  if (!row) return "";
+  return row.crossed ? `, though ${row.crossed} made at least one of its moves (see beat by beat)` : `, and <span class="neg">none made any of its moves</span>`;
 }
 
 function summaryLine(r: any): string {
@@ -209,7 +217,9 @@ function momentPage(m: any): string {
         ${fold("How to read this page", HOWTO, "howto")}` : ""}
       ${runBar(mo.id)}
     </section>
+    ${m.insights ? insightsHTML(m.insights, m.validate) : ""}
     ${r ? landedHTML(m, r) : stepsHTML(m)}
+    ${r?.beats?.length ? beatsHTML(r, mo.player) : ""}
     ${r ? failuresHTML(r) : ""}
     <section class="folds">
       ${fold("The moment: what the builder was told, and the script", momentHTML(mo), "moment")}
@@ -230,6 +240,7 @@ const HOWTO = `<ul>
   <li><b>Believable</b>: could a real person in that situation have reacted like this? Scored 1 to 5 by Claude; 3 or more passes.</li>
   <li><b>In character</b>: did it still sound like this person (how they talk, what they care about)?</li>
   <li><b>Landed where aimed</b>: how many of a row's tries reached the reaction it aimed at.</li>
+  <li><b>Beat by beat</b>: each show reaction split into its moves (“asks if it's true”, “plays it down”). A try <b>crosses</b> a reaction if it makes one of those moves in the same tone (warm, neutral, confused, hostile), at about the same point in the conversation (within one of the player's lines), even if it ends somewhere else. Matches can be the same words, the same meaning, or the same move in different words. Each try is judged twice, and a move only counts if both passes find it. Inside a try's conversation, a line that matches a show line is marked with ↔.</li>
   <li><b>Numbers disagree</b>: the words fit a reaction, but the game's numbers (mood, opinion of the player, whether they left) don't. For example, she sounds betrayed but her opinion of him didn't move.</li>
 </ul>`;
 
@@ -267,6 +278,122 @@ function landedHTML(m: any, r: any): string {
     ${open ? runsHTML(m, open) : ""}</section>`;
 }
 
+const STRENGTH: Record<string, string> = { same_words: "same words", same_meaning: "same meaning", same_move: "same move" };
+
+// each known reaction as its beats in order: how many tries hit each beat, inside the window
+function beatsHTML(r: any, player: string): string {
+  const name = (id: string) => setupName(r.setups.find((st: any) => st.id === id) ?? { id });
+  const rows = r.beats.map((x: any) => {
+    const tag = x.source === "real" ? "<span class='real'>REAL</span> " : "";
+    const strip = x.beats.map((b: any) => `<span class="bt ${b.hits ? "hit" : ""}" title="${esc(b.what)}">${b.hits || "·"}</span>`).join("");
+    const deepest = Math.max(0, ...x.followed);
+    const body = x.beats.map((b: any) => {
+      const hit = b.found.filter((f: any) => f.hit);
+      const near = b.found.filter((f: any) => !f.hit);
+      const row = (f: any) => `<tr><td>${esc(f.line.who)}: “${esc(f.line.text)}”</td>
+        <td class="muted">${esc(name(f.setup))}, try ${f.run + 1}, after line ${f.step}</td>
+        <td><span class="chip">${esc(STRENGTH[f.strength] ?? f.strength)}</span>${f.tone ? ` ${esc(f.tone)}` : ""}${f.hit ? "" : `<div class="muted small">${esc(why({ ...f, in_window: f.in_window, tone_ok: f.tone_ok }, b))}</div>`}</td></tr>`;
+      return `<div class="beat"><div><b>${esc(b.id.replace(/^.*_/, ""))}. ${esc(b.what)}</b>
+        <span class="${hit.length ? "pos" : "muted"}"> · ${hit.length} of ${x.tries} tries</span></div>
+        <table class="pairs"><tr><th>In the show</th><th>Our line</th><th>Where</th><th>Match</th></tr>
+          ${hit.length ? hit.map((f: any, i: number) => `<tr>${i === 0 ? `<td rowspan="${hit.length}" class="show">${b.words ? `“${esc(b.words)}”` : `<i>${esc(b.what)}</i>`}<div class="muted small">${esc(b.tone ?? "")}, after ${esc(player)}'s line ${esc(b.after_step)}</div></td>` : ""}${row(f).slice(4)}`).join("")
+            : `<tr><td class="show">${b.words ? `“${esc(b.words)}”` : `<i>${esc(b.what)}</i>`}<div class="muted small">${esc(b.tone ?? "")}, after ${esc(player)}'s line ${esc(b.after_step)}</div></td><td colspan="3" class="muted">no try made this move</td></tr>`}
+        </table>
+        ${near.length ? fold(`${near.length} close but not counted (wrong time, wrong tone, or the passes disagree)`, `<table class="pairs">${near.map(row).join("")}</table>`) : ""}</div>`;
+    }).join("");
+    return `<details data-key="beats-${esc(x.reaction)}"><summary>${tag}<b>${esc(x.label)}</b>
+      <span class="${x.crossed ? "pos" : "neg"}">crossed in ${x.crossed} of ${x.tries} tries</span>${deepest ? `<span class="muted">, followed in order for up to ${deepest} of ${x.beats.length} beats</span>` : ""}
+      <span class="strip">${strip}</span></summary><div class="fb">${body}</div></details>`;
+  }).join("");
+  return `<section><h3>Beat by beat</h3>
+    <p class="muted small">Each reaction from the show, split into its moves in order. A number is how many tries made that move,
+    in the same tone, within ${r.window} of ${esc(player)}'s lines of when it came in the show, even if the try ended up somewhere else.
+    Open a reaction to see each of our lines next to the show's line it matches.</p>
+    ${agreeHTML(r.summary.agreement)}
+    <div class="beats">${rows}</div></section>`;
+}
+
+// line number (1-based) -> the show beats that line was matched with
+function lineMatches(m: any, r: any): Map<number, any[]> {
+  const out = new Map<number, any[]>();
+  for (const row of m.report?.beats ?? []) {
+    const hits = r.beats?.[row.reaction]?.hits ?? [];
+    row.beats.forEach((b: any, i: number) => {
+      const h = hits[i];
+      if (!h || h.strength === "none" || !h.line) return;
+      out.set(h.line, [...(out.get(h.line) ?? []), { row, b, h }]);
+    });
+  }
+  return out;
+}
+
+function why(h: any, b: any): string {
+  if (h.hit) return "";
+  const r: string[] = [];
+  if (h.in_window === false) r.push(`wrong time: after line ${h.step}, the show's after line ${b.after_step}`);
+  if (h.tone_ok === false) r.push(`wrong tone: ${h.tone}, the show's was ${b.tone}`);
+  if (!r.length && h.passes_agree === false) r.push("the two judging passes disagree");
+  return r.join("; ");
+}
+
+function matchTag(x: any): string {
+  const { row, b, h } = x;
+  return `<div class="mt ${h.hit ? "hit" : "miss"}">↔ ${row.source === "real" ? "<span class='real'>REAL</span> " : ""}${esc(row.label)}: <b>${esc(b.what)}</b>${b.words ? ` “${esc(b.words)}”` : ""}
+    <span class="muted">· ${esc(STRENGTH[h.strength] ?? h.strength)}${h.tone ? `, ${esc(h.tone)}` : ""}${h.hit ? "" : ` · doesn't count: ${esc(why(h, b))}`}</span></div>`;
+}
+
+// what the runs say about the game, and what to change: each proposal folded, its title visible
+function insightsHTML(x: any, val: any): string {
+  const ev = (e: any) => `<li>${e.setup ? `<span class="muted">${esc(e.setup === "base" ? "as it really was" : e.setup)}${e.run ? `, try ${e.run}` : ""}:</span> ` : ""}“${esc(e.quote)}”</li>`;
+  const tested = (n: number) => {
+    const v = Object.values(val?.[n] ?? {}) as any[];
+    if (!v.length) return "";
+    const ok = v.filter((e) => e.tries.length && e.showed * 2 >= e.tries.length).length;
+    return ` <span class="${ok ? "pos" : "neg"} small">showed up in ${ok} of ${v.length} other situations</span>`;
+  };
+  const items = x.insights.map((i: any, n: number) => `<details data-key="insight-${n}"><summary>
+      <b>${n + 1}. ${esc(i.title)}</b>${tested(n)} <span class="chip">${esc(i.where)}</span> <span class="muted small">${esc(i.confidence)} confidence</span></summary>
+    <div class="fb insight">
+      <p><b>What we saw:</b> ${esc(i.seen)}</p>
+      <p><b>Likely cause:</b> ${esc(i.cause)}</p>
+      <p><b>Change to try:</b> ${esc(i.change)}</p>
+      <p><b>On this moment:</b> ${esc(i.change_example)}</p>
+      <p><b>Why it's general:</b> ${esc(i.why_general)}</p>
+      ${i.other_examples.length ? `<p><b>Where else it would show up</b>, built and played in our game to check:</p>
+        ${i.other_examples.map((o: any, k: number) => exampleHTML(o, val?.[n]?.[k])).join("")}` : ""}
+      <p><b>How we'd know it worked:</b> ${esc(i.check)}</p>
+      ${fold(`Evidence (${i.evidence.length})`, `<ul class="small">${i.evidence.map(ev).join("")}</ul>`)}
+    </div></details>`).join("");
+  return `<section class="insights"><h3>What this says about the game</h3>
+    <p class="headline">${esc(x.headline)}</p>
+    <p class="muted small">Written by Claude from the results below. Each is a proposal for a person to review, not a decision.</p>
+    ${items}</section>`;
+}
+
+// one other situation: what it is, and, once validated, whether the problem showed up in our game
+function exampleHTML(o: any, v: any): string {
+  if (typeof o === "string") return `<div class="ex">${esc(o)}</div>`;  // insights written before examples were built
+  const res = !v ? `<span class="muted">not tested yet</span>`
+    : !v.built ? `<span class="neg">the build failed</span>`
+    : `<span class="${v.showed * 2 >= v.tries.length ? "pos" : "neg"}">the problem showed up in ${v.showed} of ${v.tries.length} tries</span>`;
+  const tries = v?.tries?.map((t: any, k: number) => fold(`Try ${k + 1}: ${t.showed ? "showed up" : "didn't show up"} · ${esc(t.how)}`,
+    `<ul class="small">${t.quotes.map((q: string) => `<li>“${esc(q)}”</li>`).join("")}</ul>
+     <div class="lines">${t.lines.map((l: any) => l.kind === "event" ? `<div class="ev">${esc(l.text)}</div>`
+       : `<div class="${l.player ? "you" : ""}"><b>${esc(l.who)}</b> ${l.kind === "action" ? `<i>${esc(l.text)}</i>` : esc(l.text)}</div>`).join("")}</div>`)).join("") ?? "";
+  return `<div class="ex"><b>${esc(o.title)}</b> · ${res}
+    <div class="muted small">${esc(o.problem)}</div>
+    ${fold("The scene and the lines", `<p class="small">${esc(o.situation)}</p><ol class="small">${o.script.map((t: string) => `<li>${esc(o.player)}: “${esc(t)}”</li>`).join("")}</ol>
+      <p class="small"><b>Signs:</b> ${o.signs.map(esc).join("; ")}</p>`)}
+    ${tries}</div>`;
+}
+
+function agreeHTML(a: any): string {
+  if (!a?.tries) return "";
+  return `<p class="small">Each try was judged twice, separately. The two passes gave the same closest reaction for
+    <b>${a.closest_same} of ${a.tries}</b> tries, believability differed by <b>${a.believable_gap}</b> on average, and they agreed on
+    <b>${a.beats_same} of ${a.beats}</b> beat matches. A beat only counts when both passes find it.</p>`;
+}
+
 function runsHTML(m: any, s: any): string {
   const runs = (m.runs ?? []).filter((r: any) => r.setup === s.id);
   return `<div class="setup-open">
@@ -280,8 +407,9 @@ function runsHTML(m: any, s: any): string {
         ${j.in_character === false ? `<span class="neg">out of character</span>` : ""}
         ${bad.length ? `<span class="gold" title="The words fit this reaction, but the game's numbers (mood, opinion, whether they left) don't">numbers disagree</span>` : ""}
         <div class="muted small">${esc(j.note ?? "")}</div></summary>
-        <div class="lines">${r.lines.map((l: any) => l.kind === "event" ? `<div class="ev">${esc(l.text)}</div>`
-          : `<div class="${l.player ? "you" : ""}"><b>${esc(l.who)}</b> ${l.kind === "action" ? `<i>${esc(l.text)}</i>` : esc(l.text)}</div>`).join("")}</div>
+        <div class="lines">${(() => { const mm = lineMatches(m, r); return r.lines.map((l: any, i: number) => (l.kind === "event" ? `<div class="ev">${esc(l.text)}</div>`
+          : `<div class="${l.player ? "you" : ""}"><b>${esc(l.who)}</b> ${l.kind === "action" ? `<i>${esc(l.text)}</i>` : esc(l.text)}</div>`)
+          + (mm.get(i + 1) ?? []).map(matchTag).join("")).join(""); })()}</div>
         <div class="ends">${Object.entries(r.end).map(([name, e]: [string, any]) => { const st = r.start[name];
           return `<div><b>${esc(name)}</b> mood ${sign(e.mood - st.mood)} · ${Object.entries(e.opinion).map(([o, v]: [string, any]) => `opinion of ${esc(o)} ${sign(v - st.opinion[o])}`).join(", ")} · ${esc(e.status)}</div>`; }).join("")}</div>
         ${j.believable_why ? `<p class="small"><b>Believable:</b> ${esc(j.believable_why)}</p><p class="small"><b>In character:</b> ${esc(j.character_note)}</p>` : ""}

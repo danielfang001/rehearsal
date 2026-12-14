@@ -522,6 +522,65 @@ def branches(case: dict, folder: Path, moment: "Moment") -> None:
         + f"; {len(out.variants)} variants")
 
 
+class Beat(BaseModel):
+    id: str  # "1", "2"... in order within its reaction
+    what: str  # the move, in a few words: "asks if it's true"
+    words: str  # what they really said, word for word from the transcript ("Really?"), or "" if it's an action
+    after_step: int  # how many of the player's script steps had happened when it came (0 = before the first); -1 if unknown
+    tone: Literal["warm", "neutral", "confused", "hostile"]  # how it was said
+    lines: str
+
+
+class ReactionBeats(BaseModel):
+    reaction: str  # a reaction id
+    beats: list[Beat]
+
+
+class BeatsOut(BaseModel):
+    reactions: list[ReactionBeats]
+
+
+BEATS_SYSTEM = """You break reactions from a TV episode into beats, so a simulated conversation can be compared
+with the real one moment by moment, not only by its overall mood.
+
+A beat is one move the person makes: asks if it's true, plays it down, compares it to someone they know,
+praises the player, walks out, talks over him. For each known reaction, list its beats in the order they happen,
+3 to 8 of them, from the transcript lines given:
+- `what`: the move, in a few plain words
+- `words`: what they said, word for word from the transcript (short), or "" for an action
+- `tone`: how it was said: warm, neutral, confused or hostile. "Really?" said with wide eyes and a smile is warm;
+  "Really? Yes or no." is hostile.
+- `after_step`: how many of the player's script steps had happened when the beat came. The script is numbered;
+  each step lists the transcript lines it comes from, so compare line numbers. 0 = before the player's first
+  step. In a rehearsal take the player's lines may differ from the script: match them to the closest step by
+  meaning. -1 only if you can't tell."""
+
+
+def beats(case: dict, folder: Path, moment: "Moment") -> None:
+    br = Branches.model_validate(read(folder / moment.id / "branches.json"))
+    script = "\n".join(f"{i}. ({s.kind}, lines {s.lines}) {s.text}" for i, s in enumerate(moment.script, 1))
+    known = "\n".join(f"- {r.id} ({r.source}, lines {r.lines}): {r.label}. {r.description}" for r in br.reactions)
+    out = ask(BEATS_SYSTEM, f"THE PLAYER: {moment.player}\n\nTHE PLAYER'S SCRIPT:\n{script}\n\nKNOWN REACTIONS:\n{known}\n\n"
+              f"TRANSCRIPT:\n{numbered(folder)}", BeatsOut, effort="high")
+    write(folder / moment.id / "beats.json", {r.reaction: [b.model_dump() for b in r.beats] for r in out.reactions})
+    say(f"beats: {moment.id}: " + ", ".join(f"{r.reaction} {len(r.beats)}" for r in out.reactions))
+
+
+def step_of_lines(lines: list[dict], script: list["Step"]) -> list[int]:
+    """For each line of a try, how many of the player's script steps had happened by then (the step's own line
+    counts as that step). The player's lines are the same in every try, so they line tries up with the real one."""
+    out, k = [], 0
+    for l in lines:
+        if k < len(script):
+            st = script[k]
+            if (st.kind == "say" and l["player"] and l["kind"] == "speech" and l["text"] == st.text) or \
+               (st.kind == "wait" and l["player"] and l["kind"] == "action" and l["text"].startswith("wait for")) or \
+               (st.kind == "event" and l["kind"] == "event" and l["text"] == st.text):
+                k += 1
+        out.append(k)
+    return out
+
+
 def setups(folder: Path, moment: "Moment") -> list[dict]:
     """The base setup, then each variant: id, label, change, aims_at, and the folder it's built in."""
     out = [{"id": "base", "label": "As it was", "change": "", "aims_at": "", "dir": folder / moment.id / "built"}]
@@ -738,6 +797,15 @@ def play(case: dict, folder: Path, moment: "Moment", runs: int, director=None) -
 
 # ================================================================ judge
 
+class BeatMatch(BaseModel):
+    reaction: str
+    beat: str
+    line: int  # the number of the try's line that matches it best; 0 if none
+    strength: Literal["same_words", "same_meaning", "same_move", "none"]
+    tone: Literal["warm", "neutral", "confused", "hostile", "none"]  # how the simulated line was said; "none" if no line
+    note: str  # a few words on why, or ""
+
+
 class Verdict(BaseModel):
     believable: int  # 1-5
     believable_why: str
@@ -746,6 +814,7 @@ class Verdict(BaseModel):
     closest: str  # a known reaction's id, or "new"
     new_label: str  # if new: a few words naming the reaction; else ""
     note: str  # one or two plain sentences on how the reaction went
+    matches: list[BeatMatch]  # one per known beat
 
 
 JUDGE_SYSTEM = """You judge one simulated reaction in a rehearsal simulator. The simulator played the people in a
@@ -758,36 +827,129 @@ Judge:
   couldn't, acts out of nowhere). Be strict: real people are messier than simulations.
 - `in_character`: is it still recognisably this person: how they talk, what they care about, how they handle
   trouble? A person can be angry or kind and still be themselves.
-- `closest`: which known reaction it's closest to (its id), or "new" if it's none of them. New is fine; name it
-  in `new_label`."""
+- `closest`: which known reaction it's closest to overall (its id), or "new" if it's none of them. New is fine;
+  name it in `new_label`.
+- `matches`: compare moment by moment, not only the overall mood. For EVERY beat of every known reaction, give
+  the number of the simulated line that matches it best, and how closely:
+  - same_words: they say the same thing ("Really?" / "Really?")
+  - same_meaning: different words, same thing said ("Really?" / "Wait, seriously?")
+  - same_move: different words, but the line does the same job in the conversation ("What?" / "A fraud? What
+    does that even mean?": both stop at what he said and ask what he means)
+  - none: no line does this (line 0)
+  Also give the `tone` of the simulated line (warm, neutral, confused, hostile). Judge the move and the tone
+  separately: "Do you have a master's or not? Yes or no." is the same move as a warm "Really?" (asks if it's
+  true) but a hostile tone.
+  A beat can match even if the try as a whole went another way. Each simulated line is marked with how many of
+  the player's steps had happened; the beat says when it came in the show. Pick the best line anywhere; timing
+  is checked separately."""
+
+
+WINDOW = 1  # a beat matches only within this many of the player's steps of when it came in the show
+PASSES = 2  # each try is judged this many times, separately; a beat counts only if every pass finds it
+
+
+def passes(r: dict) -> list[dict]:
+    return r.get("judges") or ([r["judge"]] if r.get("judge") else [])
+
+
+def beat_hits(r: dict, known_beats: dict, script: list["Step"], window: int = WINDOW) -> dict:
+    """Which known beats a judged try hit, and how far it followed each reaction's beats in order.
+
+    A beat is hit when a line makes the same move, in the same tone, within `window` of the player's steps of
+    when it came in the show, and every judging pass says so. The line shown is the first pass's."""
+    steps = step_of_lines(r["lines"], script)
+    ps = [{(m["reaction"], m["beat"]): m for m in p.get("matches", [])} for p in passes(r)]
+    out = {}
+    for rid, bs in known_beats.items():
+        hits, followed, last, going = [], 0, 0, True
+        for b in bs:
+            def look(by: dict) -> dict:
+                m = by.get((rid, b["id"]))
+                found = bool(m) and m["strength"] != "none" and 1 <= m["line"] <= len(r["lines"])
+                step = steps[m["line"] - 1] if found else None
+                timed = found and (b["after_step"] < 0 or abs(step - b["after_step"]) <= window)
+                toned = found and (not b.get("tone") or m.get("tone") == b["tone"])
+                return {"m": m, "found": found, "step": step, "timed": timed, "toned": toned}
+            seen = [look(by) for by in ps] or [look({})]
+            first = seen[0]
+            m = first["m"]
+            hit = all(x["timed"] and x["toned"] for x in seen)
+            hits.append({"beat": b["id"], "strength": m["strength"] if first["found"] else "none",
+                         "tone": m.get("tone", "") if first["found"] else "", "line": m["line"] if first["found"] else 0,
+                         "step": first["step"], "in_window": first["timed"], "tone_ok": first["toned"], "hit": hit,
+                         "passes_agree": len({x["timed"] and x["toned"] for x in seen}) == 1,
+                         "note": m.get("note", "") if m else ""})
+            if going and hit and m["line"] >= last:
+                followed, last = followed + 1, m["line"]
+            else:
+                going = False
+        out[rid] = {"hits": hits, "followed": followed, "crossed": any(h["hit"] for h in hits)}
+    return out
+
+
+def agreement(results: list[dict]) -> dict:
+    """How much the judging passes agree, over tries judged more than once."""
+    multi = [r for r in results if len(passes(r)) > 1]
+    if not multi:
+        return {}
+    same = sum(1 for r in multi if len({p["closest"] for p in passes(r)}) == 1)
+    gap = [max(p["believable"] for p in passes(r)) - min(p["believable"] for p in passes(r)) for r in multi]
+    calls = [h["passes_agree"] for r in multi for v in r.get("beats", {}).values() for h in v["hits"]]
+    return {"tries": len(multi), "closest_same": same, "believable_gap": round(sum(gap) / len(gap), 2),
+            "beats_same": sum(calls), "beats": len(calls)}
 
 
 def judge(case: dict, folder: Path, moment: "Moment") -> None:
     path = folder / moment.id / "runs.json"
     results = read(path)
     br = Branches.model_validate(read(folder / moment.id / "branches.json"))
+    kb = read(folder / moment.id / "beats.json") if (folder / moment.id / "beats.json").exists() else {}
     by_id = {s["id"]: s for s in setups(folder, moment)}
-    known = "\n".join(f"- {r.id} ({r.source}): {r.label}. {r.description} Signs: {'; '.join(r.signs)}" for r in br.reactions)
+    known = "\n".join(
+        f"- {r.id} ({r.source}): {r.label}. {r.description}\n" + "\n".join(
+            f"    beat {b['id']}: {b['what']}{' — \"' + b['words'] + '\"' if b['words'] else ''} ({b.get('tone', '?')}; in the show: after the player's step {b['after_step']})"
+            for b in kb.get(r.id, []))
+        for r in br.reactions)
     player = moment.player
+
+    def numbered_try(r: dict) -> str:
+        steps = step_of_lines(r["lines"], moment.script)
+        return "\n".join(f"{i}. [after step {k}] " + (f"(event) {l['text']}" if l["kind"] == "event" else
+                          f"{'[player] ' if l['player'] else ''}{l['who']}: {l['text']}")
+                          for i, (l, k) in enumerate(zip(r["lines"], steps), 1))
 
     def one(r: dict) -> dict:
         s = by_id.get(r["setup"], {})
         return ask(JUDGE_SYSTEM, f"WHO THEY ARE AND WHAT WAS KNOWN BEFORE:\n{moment.before}\n\n"
-                   f"THIS SETUP: {s.get('change') or 'as it really was'}\n\nKNOWN REACTIONS:\n{known}\n\n"
-                   f"THE SIMULATED MOMENT:\n{_text(r['lines'])}", Verdict, effort="medium").model_dump()
+                   f"THIS SETUP: {s.get('change') or 'as it really was'}\n\nKNOWN REACTIONS AND THEIR BEATS:\n{known}\n\n"
+                   f"THE SIMULATED MOMENT (numbered lines):\n{numbered_try(r)}", Verdict, effort="medium").model_dump()
 
-    todo = [r for r in results if not r.get("judge")]
-    say(f"judge: {moment.id}: {len(todo)} runs")
+    def stale(p: dict) -> bool:  # judged before beats, or before tones
+        return bool(kb) and ("matches" not in p or any("tone" not in m for m in p["matches"]))
+
+    for r in results:
+        r["judges"] = [p for p in passes(r) if not stale(p)]
+    todo = [r for r in results for _ in range(PASSES - len(r["judges"]))]
+    say(f"judge: {moment.id}: {len(todo)} passes for {len(results)} tries")
     with ThreadPoolExecutor(max_workers=min(8, max(1, len(todo)))) as pool:
         for r, v in zip(todo, pool.map(one, todo)):
-            r["judge"] = v
+            r["judges"].append(v)
+    for r in results:
+        # the first pass gives the label and the scores; the other passes only show how much they'd differ
+        r["judge"] = r["judges"][0]
     for r in results:
         reaction = next((x for x in br.reactions if x.id == r["judge"]["closest"]), None)
         # the builder may name the player differently ("You" for Kor): checks name the real person
         sim_player = next((c["name"] for c in read(by_id[r["setup"]]["dir"] / "scenario.json")["characters"] if c.get("is_player")), player)
         checks = [c.model_copy(update={"of": sim_player if c.of.lower() == player.lower() else c.of}) for c in reaction.checks] if reaction else []
         r["fits"] = check(checks, r, sim_player)
-        say(f"judge: {r['setup']} run {r['run'] + 1}: {r['judge']['closest']}, believable {r['judge']['believable']}/5")
+        r["beats"] = beat_hits(r, kb, moment.script) if kb else {}
+        crossed = [k for k, v in r["beats"].items() if v["crossed"]]
+        others = [p["closest"] for p in r["judges"][1:] if p["closest"] != r["judge"]["closest"]]
+        say(f"judge: {r['setup']} try {r['run'] + 1}: {r['judge']['closest']}"
+            + (f" (other pass: {', '.join(others)})" if others else "")
+            + f", believable {'/'.join(str(p['believable']) for p in r['judges'])} of 5"
+            + (f", crossed: {', '.join(crossed)}" if kb else ""))
     write(path, results)
 
 
@@ -840,7 +1002,260 @@ def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3
     }
     ok = bool(runs) and summary["believable"] / n >= 2 / 3 - 1e-9 and summary["in_character"] / n >= 2 / 3 - 1e-9 \
         and (not steerable or summary["steered"] * 2 >= len(steerable))
-    out = {"moment": moment.id, "ok": ok, "summary": summary, "setups": rows, "failures": failures,
+    kb = read(d / "beats.json") if (d / "beats.json").exists() else {}
+    beats_rows = []
+    for x in br.reactions:
+        tried = [r for r in runs if x.id in r.get("beats", {})]
+        crossed = [r for r in tried if r["beats"][x.id]["crossed"]]
+        row = {"reaction": x.id, "label": x.label, "source": x.source, "tries": len(tried), "crossed": len(crossed),
+               "followed": [r["beats"][x.id]["followed"] for r in tried], "beats": []}
+        for i, b in enumerate(kb.get(x.id, [])):
+            found = []
+            for r in tried:
+                h = r["beats"][x.id]["hits"][i]
+                if h["strength"] != "none":
+                    found.append({"setup": r["setup"], "run": r["run"], "strength": h["strength"], "in_window": h["in_window"],
+                                  "tone": h.get("tone", ""), "tone_ok": h.get("tone_ok", True), "hit": h.get("hit", h["in_window"]),
+                                  "passes_agree": h.get("passes_agree", True),
+                                  "step": h["step"], "line": r["lines"][h["line"] - 1], "note": h["note"]})
+            row["beats"].append({**b, "hits": sum(1 for f in found if f["hit"]), "found": found})
+        beats_rows.append(row)
+    summary["crossed"] = [b["reaction"] for b in beats_rows if b["crossed"]]
+    summary["agreement"] = agreement(runs)
+    summary["real_crossed"] = any(b["crossed"] for b in beats_rows if b["source"] == "real")
+    out = {"moment": moment.id, "ok": ok, "summary": summary, "setups": rows, "failures": failures, "beats": beats_rows,
+           "window": WINDOW,
            "reactions": [{**x.model_dump(), "count": sum(1 for r in runs if r["judge"]["closest"] == x.id)} for x in br.reactions]}
     write(d / "report.json", out)
     return out
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# insights: what the runs say about the game, and what to change in it
+
+
+class Evidence(BaseModel):
+    setup: str  # a setup id, or "" if it's about the build
+    run: int  # the try number as shown on the page (1, 2, 3), or 0
+    quote: str  # a line from the try, a field from a built character file, or a number from the facts
+
+
+class OtherExample(BaseModel):
+    title: str  # a few words: "Telling her boss she's quitting"
+    player: str  # a first name for the person rehearsing
+    others: list[str]  # first names of the 1-2 people they talk to
+    situation: str  # what the builder is told, written as the player would: who everyone is, their history, the place
+    start: str  # where everyone is when it starts
+    script: list[str]  # 3-6 lines the player says, in order
+    problem: str  # what would go wrong in our game if the problem is general, in one sentence
+    signs: list[str]  # what to look for in a try: lines, actions, or numbers ("opinion of the player doesn't change")
+
+
+class Insight(BaseModel):
+    title: str  # one plain sentence: what we saw
+    seen: str  # what happened, with numbers ("11 of 12 tries ended with...")
+    cause: str  # the most likely cause in the game, as specific as possible (which rule, which prompt, which field)
+    where: Literal["builder", "engine rules", "director", "character fields", "replay itself"]
+    change: str  # the change to try. For "character fields": describe what couldn't be stored, never a new field
+    change_example: str  # the change made concrete on this moment: before and after (a prompt line, a field value, a rule)
+    why_general: str  # why this isn't only about this moment: what kind of situation sets it off
+    other_examples: list[OtherExample]  # 2-3 other everyday situations, not from this show, where it would show up
+    check: str  # how a later replay run would show the change worked
+    confidence: Literal["high", "medium", "low"]
+    evidence: list[Evidence]
+
+
+class Insights(BaseModel):
+    headline: str  # two or three plain sentences: the main thing this moment says about the game
+    insights: list[Insight]  # most important first, at most 6
+
+
+INSIGHTS_SYSTEM = """You read the results of a replay: a real moment from a TV episode, rebuilt in a conversation
+simulator and played several times. Say what the results show about the SIMULATOR, and what to change in it.
+
+How the simulator works: a builder agent turns a description into a scene and character files (fields such as
+traits, when_upset, lets_go, today, base_mood, thoughts, opinion_base). In play, a director model writes what the
+characters say and do, plus effects (mood and opinion changes). Engine rules then apply, for example: a character
+whose mood drops below 15 walks out ("X has had enough and walks out."), whatever the director wrote.
+
+The goal is NOT to match real life exactly. The simulator should be able to produce each reaction the show filmed
+(the real one and the actors' rehearsal takes), depending on the situation, while the person stays who they are.
+So the problems are: reactions it can't reach, setups that don't change the reaction, behaviour that isn't
+believable, and numbers (mood, opinion) that don't follow what was said.
+
+Rules:
+- Only claim what the facts and quotes show. Quote the evidence (a line, a field, a number) with its setup and try.
+- Name the cause as specifically as you can: which rule, which field value, which part of the build. If you're
+  unsure between causes, say so and lower the confidence, and make `check` the test that tells them apart.
+- Where a character field couldn't hold something, describe what couldn't be stored. Don't invent new fields: a
+  person reviews these and decides.
+- Every proposed change must be general, not a patch for this moment. Show it concretely on this moment
+  (`change_example`: what the prompt, field or rule says now, and what it would say), then say why it's general
+  (`why_general`), and give 2-3 other everyday situations where the same problem would show up
+  (`other_examples`): for example, someone telling their boss they're quitting, a teenager admitting a dented car,
+  a friend confessing they forgot a birthday. Each one will be BUILT AND PLAYED in the simulator to check the
+  problem really is general, so write each as a small scene: who the player is, who they talk to and their
+  history (written as the player would describe it to the builder), where everyone starts, 3-6 lines the player
+  says, what would go wrong, and the signs to look for in a try. Pick situations where a person would NOT
+  obviously react the way the problem predicts, so the test means something. For "replay itself" insights,
+  leave other_examples empty.
+  If you can't find other examples, the change is probably too specific: say so and lower the confidence.
+- Problems in the replay itself (a wrong script, a too-small sample) go under "replay itself", so they aren't
+  mistaken for problems in the game.
+- Plain words, short sentences, concrete examples. At most 6 insights, most important first."""
+
+
+def _facts(folder: Path, moment: "Moment") -> dict:
+    """Numbers the insight writer can't be trusted to count itself."""
+    return {"tries": [try_facts(r, moment.others) for r in read(folder / moment.id / "runs.json")]}
+
+
+def try_facts(r: dict, others: list[str]) -> dict:
+    others = [o.split()[0].lower() for o in others]
+    if True:
+        rows = {}
+        for name, e in r["end"].items():
+            if name.split()[0].lower() not in others:
+                continue
+            st = r["start"][name]
+            rows[name] = {
+                "mood_start": st["mood"], "mood_end": e["mood"], "status": e["status"],
+                "left_by_walkout_rule": any(l["kind"] == "event" and l["text"].startswith(f"{name} has had enough") for l in r["lines"]),
+                "opinion_change": {o: v - st["opinion"].get(o, v) for o, v in e["opinion"].items()},
+                "thoughts_at_end": e.get("thoughts", [])[:5],
+            }
+        effects = [{"who": x["who"], "kind": x["kind"], "label": x["label"], "delta": x["delta"], "about": x["about"]}
+                   for c in r.get("clips", []) for x in c.get("effects", [])
+                   if x["who"].split()[0].lower() in others]
+        return {"setup": r["setup"], "try": r["run"] + 1, "lines": len(r["lines"]), "people": rows,
+                "effects_saved": "effects" in (r.get("clips") or [{}])[0], "effects": effects[:30],
+                "judge": {k: r["judge"].get(k) for k in ("closest", "new_label", "believable", "note")} if r.get("judge") else {}}
+
+
+def _people_files(folder: Path, moment: "Moment") -> dict:
+    """Each person per setup as the engine sees them: the character file's fields over the scene's (library.apply)."""
+    out = {}
+    for s in setups(folder, moment):
+        if (s["dir"] / "scenario.json").exists():
+            out[s["id"]] = [{k: v for k, v in c.items() if k not in ("pos", "plan", "face", "looks", "color", "updated")
+                             and v not in (None, "", [], {})} for c in people(s["dir"]).values()]
+    return out
+
+
+def insights(case: dict, folder: Path, moment: "Moment") -> None:
+    d = folder / moment.id
+    rep = read(d / "report.json")
+    br = read(d / "branches.json")
+    slim = {k: rep[k] for k in ("summary", "setups", "failures")}
+    slim["beats"] = [{"reaction": b["reaction"], "source": b["source"], "crossed": b["crossed"], "tries": b["tries"],
+                      "beats": [{"what": x["what"], "words": x["words"], "tone": x.get("tone"), "after_step": x["after_step"],
+                                 "hits": x["hits"], "near": [{"why_not": ("time" if not f["in_window"] else "tone" if not f.get("tone_ok", True) else "passes"),
+                                                              "tone": f.get("tone"), "step": f["step"], "line": f["line"]["text"][:160]}
+                                                             for f in x["found"] if not f["hit"]][:3]} for x in b["beats"]]}
+                     for b in rep.get("beats", [])]
+    sample = next((r for r in read(d / "runs.json") if r["setup"] == "base"), None)
+    convo = "\n".join(f"{'(event) ' if l['kind'] == 'event' else ''}{l['who']}: {l['text']}" for l in sample["lines"][:70]) if sample else ""
+    extra = {k: read(d / f"{k}.json") for k in ("coverage", "identity") if (d / f"{k}.json").exists()}
+    prompt = (f"THE MOMENT: {moment.title}\nPLAYER (lines fixed, from the show): {moment.player}\n\n"
+              f"WHAT WAS KNOWN BEFORE:\n{moment.before}\n\nWHAT REALLY HAPPENED:\n{moment.outcome}\n\n"
+              f"THE PLAYER'S SCRIPT:\n" + "\n".join(f"{i}. ({s.kind}) {s.text}" for i, s in enumerate(moment.script, 1)) +
+              f"\n\nKNOWN REACTIONS AND SETUPS:\n{json.dumps(br, indent=1)[:12000]}\n\n"
+              f"THE REPORT:\n{json.dumps(slim, indent=1)[:20000]}\n\n"
+              f"FACTS PER TRY (counted by code):\n{json.dumps(_facts(folder, moment), indent=1)[:20000]}\n\n"
+              f"EACH PERSON AS THE ENGINE SEES THEM, PER SETUP (character file fields over the scene's own; an empty scene\n"
+              f"field is filled from the character file at load time, so it isn't lost):\n{json.dumps(_people_files(folder, moment), indent=1)[:40000]}\n\n"
+              f"WHERE EACH KNOWN FACT WENT, AND WHAT EACH VARIANT CHANGED:\n{json.dumps(extra, indent=1)[:8000]}\n\n"
+              f"ONE TRY OF THE REAL SETUP, IN FULL:\n{convo}")
+    out = ask(INSIGHTS_SYSTEM, prompt, Insights, effort="high")
+    write(d / "insights.json", out.model_dump())
+    say(f"insights: {moment.id}: {out.headline}")
+    for i in out.insights:
+        say(f"  [{i.where}, {i.confidence}] {i.title}")
+
+
+# ---------------------------------------------------------------------------------------------------------------
+# validate: build and play each insight's other examples, to see whether the problem really is general
+
+
+class ProblemVerdict(BaseModel):
+    showed: bool  # did the predicted problem show up in this try?
+    how: str  # one or two plain sentences: what happened
+    quotes: list[str]  # the lines or numbers that show it (or that show it didn't)
+
+
+VALIDATE_SYSTEM = """A replay of a real moment suggested a problem in a conversation simulator. To check that the
+problem is general and not about that one moment, a different everyday situation was built and played in the
+simulator. Say whether the predicted problem showed up in this try.
+
+Be fair both ways: the problem showed up only if the try shows the signs given (or clearly the same thing in other
+words). If the people reacted in a believable way that doesn't have the problem, it didn't show up. Use the counted
+facts for numbers (moods, who left and whether the walkout rule made them, opinion changes): don't count yourself."""
+
+EXAMPLES_PER_INSIGHT = 2  # each one is a full build, so this sets the cost
+VALIDATE_TRIES = 3
+
+
+def _example_moment(ex: "OtherExample", mid: str) -> "Moment":
+    return Moment(id=mid, title=ex.title, usable=True, why_not="", player=ex.player, others=ex.others, place="",
+                  start=ex.start, before=ex.situation, before_lines="", outcome="", outcome_lines="",
+                  rehearsed_prediction="", prediction_lines="",
+                  script=[Step(kind="say", text=t, minutes=0, lines="") for t in ex.script], checks=[], rubric=[])
+
+
+def validate(case: dict, folder: Path, moment: "Moment", director=None) -> None:
+    from rehearsal import llm
+    from rehearsal.scenes import LLMDirector, MockDirector
+
+    d = folder / moment.id
+    ins = Insights.model_validate(read(d / "insights.json"))
+    todo = [(i, j, ex) for i, x in enumerate(ins.insights) if x.where != "replay itself"
+            for j, ex in enumerate(x.other_examples[:EXAMPLES_PER_INSIGHT])]
+    say(f"validate: {moment.id}: {len(todo)} other situations, {VALIDATE_TRIES} tries each")
+
+    def built(job: tuple) -> tuple:
+        i, j, ex = job
+        out = d / "validate" / f"{i + 1}-{j + 1}" / "built"
+        m = _example_moment(ex, f"{moment.id}-check-{i + 1}-{j + 1}")
+        if not (out / "scenario.json").exists():
+            shutil.rmtree(out, ignore_errors=True)
+            out.mkdir(parents=True)
+            request = (f"I'm {ex.player}, and I'm the player. I want to rehearse this.\n\n{ex.situation}\n\n"
+                       f"The people there: me ({ex.player}) and {', '.join(ex.others)}, plus anyone else the place needs.\n"
+                       f"Where everyone is when it starts: {ex.start}")
+            try:
+                _builder(out, request, m)
+            except Exception as e:  # one failed build shouldn't stop the others
+                say(f"validate: {i + 1}-{j + 1}: the build failed: {e}")
+                return job, m, None
+        return job, m, out
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        builds = list(pool.map(built, todo))
+    backend = llm.choose_backend()
+    director = director or (MockDirector() if backend == "mock" else LLMDirector(backend))
+    jobs = [(job, m, _resolve(out), k) for job, m, out in builds if out for k in range(VALIDATE_TRIES)]
+    with ThreadPoolExecutor(max_workers=min(8, max(1, len(jobs)))) as pool:
+        tries = list(pool.map(lambda x: (x[0], x[1], play_once(x[2], x[1], director, x[3], "check")), jobs))
+
+    def verdict(x: tuple) -> dict:
+        (i, j, ex), m, r = x
+        convo = "\n".join(f"{'(event) ' if l['kind'] == 'event' else ''}{'[player] ' if l['player'] else ''}{l['who']}: {l['text']}"
+                          for l in r["lines"])
+        v = ask(VALIDATE_SYSTEM, f"THE PROBLEM: {ins.insights[i].title}\n{ins.insights[i].cause}\n\n"
+                f"THE SITUATION: {ex.situation}\n\nWHAT WOULD GO WRONG: {ex.problem}\nSIGNS: {'; '.join(ex.signs)}\n\n"
+                f"COUNTED FACTS:\n{json.dumps(try_facts(r, ex.others), indent=1)}\n\nTHE TRY:\n{convo}", ProblemVerdict, effort="medium")
+        return {**v.model_dump(), "lines": r["lines"], "facts": try_facts(r, ex.others)}
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        verdicts = list(pool.map(verdict, tries))
+    out: dict = {}
+    for ((i, j, ex), m, r), v in zip(tries, verdicts):
+        e = out.setdefault(str(i), {}).setdefault(str(j), {"example": ex.title, "tries": []})
+        e["tries"].append(v)
+    for (i, j, ex), m, o in builds:
+        e = out.setdefault(str(i), {}).setdefault(str(j), {"example": ex.title, "tries": []})
+        e["built"] = bool(o)
+        e["showed"] = sum(t["showed"] for t in e["tries"])
+        say(f"validate: insight {i + 1}, {ex.title}: the problem showed up in {e['showed']} of {len(e['tries'])} tries"
+            + ("" if o else " (the build failed)"))
+    write(d / "validate.json", out)
