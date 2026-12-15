@@ -30,7 +30,8 @@ The order of items says nothing about priority.
 
 - Keep talking to the builder: treat a new scenario like a coding agent I build with and keep talking to.
 
-- Sound effects: not needed for now. Music only.
+- Sound effects: listen to them in the game. They were picked by file name, not by ear (`web/src/sfx.ts`).
+  Maybe add sounds for the builder.
 
 - Speed: game feels slow, the latency is high, this is big friction in a game (e.g. loading screen games)
   Measured and two fixes done (about 2 to 3 s a turn): docs/SPEED.md. Next: show lines as they're written.

@@ -16,7 +16,7 @@ const FADE_MS = 1500;
 let current: HTMLAudioElement | null = null;
 let currentName = "";
 let on = localStorage.getItem("music") !== "off";
-let level = Number(localStorage.getItem("musicVolume") ?? 0.3);
+let level = Number(localStorage.getItem("musicVolume") ?? 0.5);
 let waiting = false; // a track is waiting for the first click
 
 /** Which track suits a scenario: by words in its title, setting and area names. */

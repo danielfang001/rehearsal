@@ -1,5 +1,6 @@
 import { loadCatalog } from "./catalog";
 import * as music from "./music";
+import * as sfx from "./sfx";
 import { CharactersTab } from "./characters";
 import { openRemember } from "./remember";
 import Phaser from "phaser";
@@ -40,6 +41,8 @@ let openClip = ""; // the clip shown in the clip card
 let revealed = Infinity; // how many log lines are visible
 let lastShown: LogLine | null = null; // the newest line played so far
 let playing = false;
+let moodCue: "moodUp" | "moodDown" | null = null; // someone's mood moved this turn: played when the lines finish
+const MOOD_STEP = 5; // smaller moves happen most turns and would make the sound meaningless
 
 const scene = new RoomScene();
 scene.onSelect = (id) => select(id, false);
@@ -52,7 +55,10 @@ scene.onLineShown = (line) => {
   if (line.clip) lastShown = line;
   renderLog(state.world);
 };
-scene.onPlaybackDone = () => {
+scene.onPlaybackDone = (ended) => {
+  // the lines played out: a mood sound if someone's mood moved, otherwise a chime that it's your turn
+  if (ended && playing) sfx.play(moodCue ?? "yourTurn");
+  moodCue = null;
   playing = false;
   revealed = Infinity;
   $("interrupt").hidden = true;
@@ -61,6 +67,7 @@ scene.onPlaybackDone = () => {
 if (import.meta.env.DEV) (window as unknown as { scene: RoomScene }).scene = scene; // for test scripts
 
 function select(id: string, focus: boolean) {
+  if (id !== selected) sfx.play("select");
   selected = id;
   scene.select(id);
   if (focus) scene.focus(id);
@@ -94,9 +101,18 @@ async function boot() {
 
 // Draw a new state. Lines from the current turn play as speech bubbles if the turn is new.
 function apply(p: Payload, prevTurn: number) {
+  const before = new Map(state?.world.characters.map((c) => [c.id, c.mood_now]));
   state = p;
   const w = p.world;
   const fresh = w.log.filter((l) => l.turn > prevTurn && l.turn === w.turn);
+  // the biggest mood move this turn, if it's big enough to notice
+  let biggest = 0;
+  if (prevTurn >= 0) for (const c of w.characters) {
+    const d = c.is_player ? 0 : c.mood_now - (before.get(c.id) ?? c.mood_now);
+    if (Math.abs(d) > Math.abs(biggest)) biggest = d;
+  }
+  moodCue = biggest >= MOOD_STEP ? "moodUp" : biggest <= -MOOD_STEP ? "moodDown" : null;
+  if (fresh.some((l) => l.kind === "event")) sfx.play("notify");
   revealed = fresh.length ? w.log.length - fresh.length : Infinity;
   lastShown = null;
   playing = fresh.length > 0;
@@ -138,6 +154,7 @@ function interrupt() {
   // nothing seen yet: stop before the first line
   const at = lastShown && beat ? beat.at : Math.max(0, (clip.beats[0]?.at ?? 0) - 0.01);
   scene.stopPlayback();
+  sfx.play("cancel");
   run(() => api.breakIn(clip.id, at), "Stopping the scene…");
 }
 
@@ -151,6 +168,7 @@ async function run(fn: () => Promise<Payload>, label: string) {
     apply(p, p.world.turn < prev ? -1 : prev);
   } catch (e) {
     $("notice").textContent = String(e);
+    sfx.play("error");
   } finally {
     busy = false;
     setBusy(false);
@@ -218,6 +236,7 @@ async function submit() {
   if (text.startsWith("*")) { setMode("do"); text = text.replace(/^\*+|\*+$/g, "").trim(); }
   if (mode === "say") {
     input.value = "";
+    sfx.play("confirm");
     return act({ say: text }, "They're reacting…");
   }
   // Do: ask for a plan first, show it, and wait for you to confirm
@@ -251,7 +270,8 @@ function showPreview(p: ActionPlan, editing = false) {
     pending = null;
     el.innerHTML = `<div class="summary neg">Can't do that here</div><div>${esc(p.why_not)}</div>
       <div class="buttons"><button id="pvCancel" class="small">OK</button></div>`;
-    $("pvCancel").onclick = clearPreview;
+    $("pvCancel").onclick = () => { sfx.play("cancel"); clearPreview(); };
+    sfx.play("error");
     return;
   }
   pending = p;
@@ -273,7 +293,7 @@ function showPreview(p: ActionPlan, editing = false) {
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
     <div class="buttons"><button id="pvGo">${reworded ? "Update the plan (Enter)" : "Do it (Enter)"}</button><button id="pvCancel" class="small">${editing ? "Cancel" : "Retype"}</button></div>`;
   $("pvGo").onclick = confirmPlan;
-  $("pvCancel").onclick = () => { clearPreview(); $("input").focus(); };
+  $("pvCancel").onclick = () => { sfx.play("cancel"); clearPreview(); $("input").focus(); };
   const enter = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmPlan(); } };
   el.querySelectorAll<HTMLInputElement>("input.stext").forEach((t) => {
     t.oninput = () => {
@@ -329,6 +349,7 @@ async function confirmPlan() {
   }
   clearPreview();
   $<HTMLInputElement>("input").value = "";
+  sfx.play("confirm");
   act({ plan }, "Doing it…");
 }
 
@@ -358,12 +379,14 @@ async function openMenu(tile: Tile, x: number, y: number) {
     ? items.map((m, i) => `<div class="item" data-i="${i}">${esc(m.label)}${m.plan && planMinutes(m.plan) >= 1 ? `<span class="tag">${planMinutes(m.plan)} min</span>` : ""}</div>`).join("")
     : `<div class="empty">Nothing to do here</div>`;
   el.hidden = false;
+  sfx.play("open", 0.6);
   el.style.left = `${Math.min(x, window.innerWidth - 220)}px`;
   el.style.top = `${Math.min(y, window.innerHeight - el.offsetHeight - 10)}px`;
   for (const node of el.querySelectorAll<HTMLElement>(".item"))
     node.onclick = () => {
       const m = items[Number(node.dataset.i)];
       el.hidden = true;
+      sfx.play("click");
       if (m.plan) return act({ plan: m.plan }, `${m.label}…`);
       setMode(m.mode);
       const input = $<HTMLInputElement>("input");
@@ -479,7 +502,7 @@ function clockAt(w: World, seconds: number) {
 function renderTimelinePanel() {
   renderTimeline($("timeline"), state, openClip, {
     onClip: showClip,
-    onRewind: (t) => run(() => api.rewind(t), "Rewinding…"),
+    onRewind: (t) => { sfx.play("rewind"); run(() => api.rewind(t), "Rewinding…"); },
   });
 }
 
@@ -598,10 +621,10 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 
 $("say").onclick = submit;
 $("interrupt").onclick = interrupt;
-$("suggest").onclick = followSuggestion;
+$("suggest").onclick = () => { sfx.play("click"); followSuggestion(); };
 $("editPlan").onclick = editLeftover;
-$("silent").onclick = () => act({}, "You stay silent…");
-$("waitBtn").onclick = () => act({ wait_minutes: 5 }, "Waiting…");
+$("silent").onclick = () => { sfx.play("click"); act({}, "You stay silent…"); };
+$("waitBtn").onclick = () => { sfx.play("click"); act({ wait_minutes: 5 }, "Waiting…"); };
 $("modeBtn").onclick = () => { setMode(mode === "say" ? "do" : "say"); $("input").focus(); };
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submit();
@@ -683,7 +706,7 @@ function renderStart() {
     if (s) drawPreview(c, s.map, s.cast);
   }
   for (const el of $("startList").querySelectorAll<HTMLElement>(".lvl")) {
-    el.onclick = () => { picked = el.dataset.id!; renderStart(); };
+    el.onclick = () => { if (picked !== el.dataset.id) sfx.play("select"); picked = el.dataset.id!; renderStart(); };
     el.ondblclick = () => startPicked();
   }
   $("startList").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
@@ -727,6 +750,7 @@ function renderDetail() {
 }
 
 function startPicked() {
+  sfx.play("confirm");
   if (picked === "new" || picked === "draft") return openBuilder(picked === "new");
   $("start").hidden = true;
   inGame = true;
@@ -770,12 +794,15 @@ window.addEventListener("keydown", (e) => {
 function openPause() {
   $("menu").hidden = true;
   clearPreview();
+  sfx.play("open");
   $<HTMLInputElement>("setMusic").checked = music.isOn();
   $<HTMLInputElement>("setVolume").value = String(Math.round(music.volume() * 100));
+  $<HTMLInputElement>("setSfx").checked = sfx.isOn();
+  $<HTMLInputElement>("setSfxVolume").value = String(Math.round(sfx.volume() * 100));
   for (const el of document.querySelectorAll<HTMLElement>("#pauseMenu .ingame")) el.hidden = !inGame;
   $("pauseMenu").hidden = false;
 }
-const closePause = () => { $("pauseMenu").hidden = true; };
+const closePause = () => { sfx.play("close"); $("pauseMenu").hidden = true; };
 $("menuBtn").onclick = openPause;
 $("pzResume").onclick = closePause;
 $("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); }; // click outside the box
@@ -787,6 +814,10 @@ $("pzScenarios").onclick = () => {
 };
 $<HTMLInputElement>("setMusic").onchange = (e) => music.setOn((e.target as HTMLInputElement).checked);
 $<HTMLInputElement>("setVolume").oninput = (e) => music.setVolume(Number((e.target as HTMLInputElement).value) / 100);
+$<HTMLInputElement>("setSfx").onchange = (e) => { sfx.setOn((e.target as HTMLInputElement).checked); sfx.play("click"); };
+// play a click when you let go of the slider, so you hear the new volume
+$<HTMLInputElement>("setSfxVolume").oninput = (e) => sfx.setVolume(Number((e.target as HTMLInputElement).value) / 100);
+$<HTMLInputElement>("setSfxVolume").onchange = () => sfx.play("click");
 // Esc: close a popup first; otherwise open or close the pause menu. The builder uses Esc first to drop
 // a tool or a pick (it marks the key as used).
 window.addEventListener("keydown", (e) => {

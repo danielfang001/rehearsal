@@ -8,6 +8,7 @@ import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catal
 import Phaser from "phaser";
 import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
+import * as sfx from "./sfx";
 
 export const TILE = 48;
 export const DPR = Math.min(window.devicePixelRatio || 1, 3);
@@ -91,7 +92,8 @@ export class RoomScene extends Phaser.Scene {
   onMenu: (tile: Tile, screenX: number, screenY: number) => void = () => {};
   onReady: () => void = () => {};
   onLineShown: (line: LogLine) => void = () => {};
-  onPlaybackDone: () => void = () => {};
+  /** ended=true when the lines played to the end, false when they were cut short. */
+  onPlaybackDone: (ended: boolean) => void = () => {};
   private timers: { at: number; run: () => void; t: Phaser.Time.TimerEvent }[] = [];
 
   constructor() {
@@ -754,11 +756,15 @@ export class RoomScene extends Phaser.Scene {
       let text = line.kind === "speech" ? line.text : line.text === "stays silent." ? "…" : `*${line.text}*`;
       // your own long lines get shortened so they don't cover the people you're talking to
       if (line.speaker === this.playerId && text.length > 70) text = text.slice(0, 67).trimEnd() + "…";
-      schedule(() => { this.bubble(p!, text, line.kind === "action"); this.onLineShown(line); });
+      schedule(() => {
+        this.bubble(p!, text, line.kind === "action");
+        sfx.play(line.speaker === this.playerId ? "blipYou" : "blip", line.kind === "action" ? 0.5 : 1);
+        this.onLineShown(line);
+      });
       // long enough to read, and to see who reacts to whom
       delay += line.kind === "speech" ? Math.min(4500, 1400 + text.length * 45) : 1400;
     }
-    schedule(() => { this.settle(); this.onPlaybackDone(); });
+    schedule(() => { this.settle(); this.onPlaybackDone(true); });
   }
 
   /** Stop playing this turn's lines. finish=true shows the rest at once (as text, not bubbles). */
@@ -768,7 +774,7 @@ export class RoomScene extends Phaser.Scene {
     for (const e of rest) e.t.remove(false);
     if (finish) {
       this.settle();
-      this.onPlaybackDone();
+      this.onPlaybackDone(false);
     }
   }
 
