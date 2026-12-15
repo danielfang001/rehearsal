@@ -270,7 +270,7 @@ model happens to notice. Ideas:
   reason. (Each block shows opinions today; a per-pair line is easier for the model to act on.)
 - For the 1,000-run plan, code could roll for small incidents before the call ("Theo will needle Sam this
   scene"), weighted by opinion and traits, and put it in the prompt. The model writes it; the dice decide if.
-  That gives variation that follows from the characters, which is what replay wants (replay/DESIGN.md).
+  That gives variation that follows from the characters, which is what replay wants (eval/replay/DESIGN.md).
 
 ## 8. Jobs, errands and who does what
 

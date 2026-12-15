@@ -25,7 +25,7 @@ export default defineConfig({
     // REHEARSAL_API points a test copy of the web app at a test backend (see scripts/playthrough.sh)
     proxy: {
       "/api": process.env.REHEARSAL_API ?? "http://localhost:8000",
-      // the replay page talks to its own server: replay/server.py
+      // the replay page talks to its own server: eval/replay/server.py
       "/replay-api": process.env.REPLAY_API ?? "http://localhost:8200",
     },
   },

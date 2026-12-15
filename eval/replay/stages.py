@@ -42,7 +42,7 @@ from pydantic import BaseModel
 from ask_claude import ask
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
+ROOT = HERE.parent.parent
 DATA = Path(os.environ.get("REPLAY_DATA") or HERE / "data")
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Safari/537.36"
 

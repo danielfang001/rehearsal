@@ -1,7 +1,7 @@
 """Offline checks of the replay stages that don't need Claude: playing a script, the number checks, what a
 variant changed, and the report.
 
-    cd backend && REHEARSAL_BACKEND=mock uv run pytest ../replay/test_replay.py -q
+    cd backend && REHEARSAL_BACKEND=mock uv run pytest ../eval/replay/test_replay.py -q
 """
 
 import json
@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import stages  # noqa: E402
 from rehearsal.scenes import MockDirector  # noqa: E402
 
-CAFE = HERE.parent / "backend" / "scenarios" / "cafe.json"
+CAFE = HERE.parent.parent / "backend" / "scenarios" / "cafe.json"
 
 
 def moment() -> stages.Moment:
