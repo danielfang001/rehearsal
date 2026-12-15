@@ -65,7 +65,8 @@ def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) 
 
 
 def _free(f: Furniture, k, w: World | None) -> list[Use]:
-    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it."""
+    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it, or put
+    it in any container here (the beer back in the cooler, an apple in the bowl)."""
     from rehearsal.catalog import Effect
     if f.filled and w is not None:  # a container: take one of each kind that's in it
         from rehearsal import things
@@ -76,9 +77,17 @@ def _free(f: Furniture, k, w: World | None) -> list[Use]:
         return []
     if not f.held_by:
         return [Use(label="Take {the}", effects=[Effect(go="here"), Effect(take=True)])]
-    return [Use(label="Put {the} down", effects=[Effect(put=True)]),
-            Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
-            Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    out = [Use(label="Put {the} down", effects=[Effect(put=True)]),
+           Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
+           Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    if w is not None:  # one for each container here but bins (Throw away), by name: "Put the beer in the beer cooler"
+        from rehearsal.catalog import in_category
+        seen = set()
+        for c in w.room.furniture:
+            if in_category(c.kind, "containers") and c.kind != "bin" and the(c) not in seen:
+                seen.add(the(c))
+                out.append(Use(label=f"Put {{the}} in {the(c)}", effects=[Effect(put_in=c.id)]))
+    return out
 
 
 def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:

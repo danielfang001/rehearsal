@@ -118,9 +118,12 @@ def watchers(w: World) -> set[str]:
 
 
 def _fill_from_use(w: World, x, who) -> tuple | None:
-    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog,
-    unless it already says. Returns the use, looked up now (before a door it opens changes what applies), for
-    uses.apply after the walk. Unknown uses are ignored: the free text still happens."""
+    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog.
+    When the use walks somewhere (to the cooler, onto the sofa), its walk wins: a use done from the wrong spot
+    isn't done. The step's own `move_to` then only picks which part: on a seat, the free spot nearest it ("sit next
+    to Nani" sits on the sofa beside her). A use that doesn't walk (drinking what you hold) keeps the step's walk.
+    Returns the use, looked up now (before a door it opens changes what applies), for uses.apply after the walk.
+    Unknown uses are ignored: the free text still happens."""
     if not getattr(x, "use", ""):
         return None
     if x.use.startswith(uses.HELD):  # a scene's beat or an errand naming what's in hand by kind: the one held now
@@ -134,8 +137,10 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
         log_.warning("unknown use %r", x.use)
         return None
     p = uses.plan_of(w, x.use, who)
-    if not x.move_to and not x.door:
-        x.move_to = p.move_to
+    if p.move_to and not x.door and x.move_to != p.move_to and not x.move_to.startswith(p.move_to + "|"):
+        other = next((c for c in w.characters if x.move_to == f"near:{c.id}"), None)
+        toward = tuple(other.pos) if other else resolve(w, x.move_to, who.id) if x.move_to else None
+        x.move_to = p.move_to + (f"|toward:{toward[0]},{toward[1]}" if toward and p.move_to.startswith("at:") else "")
     if not x.door and p.door:
         x.door = p.door
     return found

@@ -66,7 +66,10 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   tile in front of the sofa (row y=7), though her activity says "on the big sofa". Dad too.
 - **Proposed fix:** a step whose use is a Sit goes to the seat (the spot nearest the person named), whatever
   `move_to` says; and put Nani and Dad on the sofa in thanksgiving.json.
-- **Status:** open
+- **Status:** fixed, more generally than proposed: when a use walks (onto the sofa, to the cooler),
+  its walk wins and the step's target only picks the spot (`engine._fill_from_use`); "sit next to X" points at
+  the seat beside X (`actions.check_plan`); Nani and Dad start on the sofa. Freedom test 3 of 3. The first try
+  sat you at the sofa's far end next to Dad: the planner wrote "at the sofa" with no target.
 
 ### "Hand him the lighter" and you still hold it
 - **Seen:** 2026-12-15, freedom test `test_bring_dad_his_lighter` (Thanksgiving), 3 of 3 runs.
@@ -90,7 +93,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   cooler and the cooler stays at 5.
 - **Proposed fix:** a held use "Put {the} in {container}" for every container nearby, done with
   `things.put_in`, as Throw away already does for bins.
-- **Status:** open
+- **Status:** fixed as proposed: anything held gets "Put {the} in <container>" for each container
+  here but bins (`uses._free`). Freedom test 3 of 3.
 
 ### Local calls went through the Mac's proxy and came back 503
 - **Seen:** 2026-12-15, a gate test: each account's game answered 503.

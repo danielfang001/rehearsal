@@ -45,6 +45,13 @@ A scene's beat naming `held:` gets the object held then; with nothing held the u
   `checks`.
 - Scene beats: `engine._fill_from_use`.
 
+## Where a step with a use goes
+
+When a step's use walks somewhere (onto the sofa, to the cooler), its walk wins: a use done from the wrong spot
+isn't done. The step's own `move_to` only picks which part: on a seat, the free spot nearest it
+("at:sofa14|toward:7,7"). "Sit next to Nani" points at the seat beside her (`actions.check_plan`). A use that
+doesn't walk (drinking what you hold) keeps the step's walk.
+
 ## Steps that are only words
 
 A step with no use, door or condition changes nothing but where you stand. When its words do something to an

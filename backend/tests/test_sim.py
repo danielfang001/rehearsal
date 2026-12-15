@@ -2523,3 +2523,43 @@ def test_a_planned_step_that_does_something_gets_its_use(monkeypatch):
     assert p.steps[0].use == "" and "HELD USES" in asked[0]
     walk = ActionPlan(summary="go to the kitchen", feasible=True, why_not="", steps=[_step("head to the kitchen")])
     assert actions.check_things("cli", w, walk) == [] and len(asked) == 1
+
+
+def test_a_use_that_walks_goes_where_the_use_says():
+    """"Sit next to Nani": the step says near Nani and uses the sofa's Sit. The use's walk wins (onto the sofa),
+    and the step's target picks the spot: the free seat beside her. Before, the step walked next to her and you
+    stood."""
+    from rehearsal.world_map import dist
+    step = _step("sit down on the sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "near:nani"
+    w, left = _thanksgiving_steps(step)
+    me, nani = w.player(), w.char("nani")
+    sofa = next(f for f in w.room.furniture if f.id == "sofa14")
+    assert sofa.y == me.pos[1] and sofa.x <= me.pos[0] < sofa.x + sofa.w, me.pos  # on the sofa
+    assert dist(tuple(me.pos), tuple(nani.pos)) <= 1, (me.pos, nani.pos)  # beside her
+
+
+def test_what_you_hold_can_go_back_in_a_container():
+    """"Put the beer back in the cooler": anything held can go into any container here (not only the bin)."""
+    from rehearsal import things
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("put the beer back in the cooler", "held:beer:Put {the} in the beer cooler"))
+    assert w.player().holding == [] and len(things.inside(w, things.find(w, "cooler"))) == 6 and left == []
+
+
+def test_sit_next_to_someone_takes_the_seat_beside_them():
+    """The planner wrote "at:sofa14" for "sit on the big sofa next to Nani": check_plan points it at the spot
+    beside her, not the far end next to Dad."""
+    from rehearsal import actions
+    from rehearsal.actions import ActionPlan
+    from rehearsal.world_map import dist
+    w = server.load_scenario("thanksgiving")
+    step = _step("sit on the big sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "at:sofa14"
+    w.player().pos = (12, 8)  # coming from Dad's side
+    p = actions.check_plan(w, ActionPlan(summary="sit next to Nani", feasible=True, why_not="", steps=[step]))
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, p.steps, set(), checkpoints=False)
+    assert dist(tuple(w.player().pos), tuple(w.char("nani").pos)) <= 1, (w.player().pos, p.steps[0].move_to)

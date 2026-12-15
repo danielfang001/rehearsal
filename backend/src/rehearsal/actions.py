@@ -188,7 +188,9 @@ def check_plan(w: World, p: ActionPlan) -> ActionPlan:
             goal = resolve(w, s.move_to, w.player().id) if s.move_to else tuple(w.player().pos)
             if goal is None or dist(goal, tuple(c.pos)) > 2:
                 seat = seat_at(w.room, tuple(c.pos))
-                s.move_to = f"at:{seat.id}" if seat and re.search(r"\bsit", s.text, re.I) else f"near:{c.id}"
+                # on their seat, the spot beside them (a sofa's far end next to someone else isn't "next to")
+                s.move_to = (f"at:{seat.id}|toward:{c.pos[0]},{c.pos[1]}" if seat and re.search(r"\bsit", s.text, re.I)
+                             else f"near:{c.id}")
             break
     return p
 
