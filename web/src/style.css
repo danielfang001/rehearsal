@@ -529,3 +529,4 @@ body:not(.building) #bPeople { display: none; }
 #startDetail .opic { flex: none; height: 180px; display: flex; align-items: center; justify-content: center; background: #2e2b26; border-bottom: 1px solid #000; }
 #startDetail .orow { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
 #startDetail .orow > span { color: #cfc4a8; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.need { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }

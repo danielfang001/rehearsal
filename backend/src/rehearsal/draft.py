@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, Routine, World
+from rehearsal.state import Need, Room, Routine, Situation, World
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -213,6 +213,7 @@ def look(d: Draft) -> str:
                 f"{f.name} (level {f.level}) is the block [{f.x}, {f.y}] to [{f.x + f.w - 1}, {f.y + f.h - 1}]; its tile "
                 f"[{f.x}, {f.y}] is over ground tile [{f.over[0]}, {f.over[1]}]" for f in w.room.floors)
                 + ". STAIRS: " + (", ".join(f"{f.id} at [{f.x}, {f.y}] goes to {f.link}" for f in stairs) or "none"))
+    missing_upset = []
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -222,6 +223,20 @@ def look(d: Draft) -> str:
         prof = library.get(c["profile"]) if c.get("profile") else None
         if prof and prof.habits:
             out.append(f"  habits (library): {'; '.join(prof.habits)}")
+        upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
+        if not c.get("is_player"):
+            out.append(f"  when upset: {upset or '(unknown)'}")
+            if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
+                missing_upset.append(c["name"])
+        for n in c.get("needs", []):
+            need = Need(**n)
+            fed = [r["what"] for r in c.get("routines", []) if r.get("need") == need.name]
+            out.append(f"  need {need.name}: starts {need.level:.0f}, -{need.per_hour:g}/h, low below {need.low:g}"
+                       f" ({need.feeling or 'no feeling'}); filled by uses with {need.filled_by or 'nothing'}"
+                       + (f" and routine {', '.join(fed)}" if fed else ""))
+        for b in c.get("bothers", []):
+            when = ", ".join(f"{k} {v}" for k, v in b.items() if k not in ("label", "mood") and v)
+            out.append(f"  mood while {when}: {b['label']} ({b['mood']:+d})")
         for r in c.get("routines", []):
             when = ", ".join(x for x in (f"every {r['every']:g} min" if r.get("every") else "",
                                          f"from {r['start']}" if r.get("start") else "", f"until {r['end']}" if r.get("end") else "",
@@ -233,6 +248,9 @@ def look(d: Draft) -> str:
     lib = library.all_profiles()
     out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
         f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
+    if missing_upset:
+        problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
+                    "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
 
@@ -784,7 +802,9 @@ class PersonChange(BaseModel):
     profile: str = ""  # link this person to a character in the library
     holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
-    clear: list[Literal["role", "private", "activity", "traits", "holding"]] = []  # fields to empty (an empty value above keeps)
+    when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
+    unsaid: str = ""  # ...and what they never say out loud
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -799,7 +819,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
             raise ValueError("the player can't be removed")
         d.data["characters"] = [x for x in chars if x["id"] != a.id]
         return f"Removed {c['name']}. " + _summary(d)
-    for k in ("name", "role", "private", "activity", "start", "profile"):
+    for k in ("name", "role", "private", "activity", "start", "profile", "when_upset", "unsaid"):
         if getattr(a, k):
             c[k] = getattr(a, k)
     if a.traits:
@@ -836,7 +856,7 @@ class RoutinesSet(BaseModel):
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
+      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
       "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
       "routines out by itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
@@ -865,6 +885,74 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
         raise ValueError("; ".join(problems))
     c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
     return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
+
+
+
+class BothersSet(BaseModel):
+    person: str
+    bothers: list[Situation]  # replaces all of theirs; [] removes them
+
+
+@tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
+      "Each: `label` (the thought, as they'd feel it: \"TV blaring during dinner\"), `mood` (-10..10; small things "
+      "-2 to -4 or +2 to +4), and one or more conditions that must all hold: `near` (an object id or kind within 5 "
+      "tiles or in their area) with optional `state` (\"on\"), `person` (a person id who is around, sees or hears "
+      "them), `area` (they're in it), `crowd` (at least this many others in their area), `alone` (nobody around). "
+      "The game checks them as time passes, with no model call: the thought is there while it's true and goes "
+      "when it isn't. Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
+      "at dinner; Dad relaxes in the garden; Sam tenses up when Jordan is around if they're fighting).")
+def set_bothers(d: Draft, a: BothersSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's mood isn't simulated")
+    w, _ = d.world()
+    ids = {x["id"] for x in d.data.get("characters", [])}
+    areas = {x.name for x in w.room.areas}
+    things_ = {f.id for f in w.room.furniture} | {f.kind for f in w.room.furniture}
+    problems = []
+    for b in a.bothers:
+        if not (b.near or b.person or b.area or b.crowd or b.alone):
+            problems.append(f"{b.label}: give at least one condition")
+        if b.near and b.near not in things_:
+            problems.append(f"{b.label}: no object or kind {b.near!r} on the map")
+        if b.person and (b.person not in ids or b.person == a.person):
+            problems.append(f"{b.label}: no other person {b.person!r}")
+        if b.area and b.area not in areas:
+            problems.append(f"{b.label}: no area {b.area!r} (areas: {', '.join(sorted(areas))})")
+        if b.state and not b.near:
+            problems.append(f"{b.label}: `state` needs `near`")
+    if problems:
+        raise ValueError("; ".join(problems))
+    c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
+                    for b in a.bothers]
+    return f"{c['name']}'s mood now changes with: " + ("; ".join(f"{b.label} ({b.mood:+d})" for b in a.bothers) or "nothing")
+
+class NeedsSet(BaseModel):
+    person: str
+    needs: list[Need]  # replaces all of theirs; [] removes them
+
+
+@tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
+      "a smoke, some quiet. Each: `name` (\"hunger\"), `level` at the start (100 full, 0 empty; skipped lunch: "
+      "30), `per_hour` (how much it drops each game hour: hunger ~8, a smoker's smoke ~15), `low` (below this they "
+      "feel it, default 30), `feeling` (the thought while low: \"Starving\"), `mood` (-2 to -8) and `filled_by` "
+      "(words of uses that fill it: [\"Eat\"], [\"Drink\"]). A routine with `need` set starts when it's low and "
+      "fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
+      "people need none.")
+def set_needs(d: Draft, a: NeedsSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's needs aren't simulated")
+    names = [n.name for n in a.needs]
+    if len(set(names)) < len(names):
+        raise ValueError("two needs with the same name")
+    c["needs"] = [n.model_copy(update={"level": max(0, min(100, n.level)), "low": max(1, min(99, n.low))})
+                  .model_dump(exclude_defaults=True) | {"name": n.name} for n in a.needs]
+    return f"{c['name']} now has needs: " + (", ".join(f"{n.name} (starts {n.level:.0f}, -{n.per_hour:g}/h)" for n in a.needs) or "none")
 
 
 class LibrarySave(BaseModel):

@@ -121,7 +121,7 @@ def case(cid: str):
                         "people": stages.people(d / "built") if base else {},
                         "branches": _get(d / "branches.json"), "identity": _get(d / "identity.json"),
                         "map_review": _get(d / "map_review.json"), "coverage": _get(d / "coverage.json"),
-                        "runs": _get(d / "runs.json"), "report": _get(d / "report.json")})
+                        "runs": _get(d / "runs.json"), "report": _get(d / "report.json"), "insights": _get(d / "insights.json"), "validate": _get(d / "validate.json")})
     return {"case": c, "status": _status(cid), "log": log, "source": _get(f / "source.json"), "extract": ex,
             "places": places, "moments": moments, "stages": ORDER}
 

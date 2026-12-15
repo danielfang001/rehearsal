@@ -4,7 +4,7 @@ import type { CastMember, MapPreview } from "./preview";
 
 export type Tile = [number, number];
 
-export interface Thought { label: string; mood: number; minutes_left: number }
+export interface Thought { label: string; mood: number; minutes_left: number; situational?: boolean } // situational: while something around them is true
 export interface Memory { about: string; delta: number; reason: string; minutes_left: number }
 
 export interface Character {
@@ -31,6 +31,8 @@ export interface Character {
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
+  needs?: Need[]; // what runs down and gets filled: hunger, a smoke
+  breaking?: { tier: "minor" | "major" | "extreme"; since: number } | null; // at their limit: the next scene plays the break
   opinions: Record<string, number>;
   area: string;
 }
@@ -176,7 +178,17 @@ export interface DraftPerson {
   id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
   activity?: string; start?: string; color: string; base_mood?: number;
   routines?: Routine[]; // what they do on their own now and then
+  bothers?: Situation[]; // what around them changes their mood while it's true
+  needs?: Partial<Need>[]; // what runs down and gets filled
+  when_upset?: string;
 }
+
+/** Something that runs down over time and gets filled (backend state.Need). */
+export interface Need { name: string; level: number; per_hour: number; low: number; feeling: string; mood: number; filled_by: string[] }
+
+/** Something around a person that changes their mood while it's true (backend state.Situation). */
+export interface Situation { label: string; mood: number; near?: string; state?: string; person?: string; area?: string;
+  crowd?: number; alone?: boolean }
 
 export interface BuildState {
   draft: { title: string; premise: string; setting: string; player_goal: string; start_time: string;

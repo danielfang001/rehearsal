@@ -155,8 +155,8 @@ def apply(d: dict) -> dict:
         c["about"] = p.about or c.get("about", "")
         c["voice"] = p.voice or c.get("voice", "")
         c["sayings"] = p.sayings
-        c["when_upset"] = p.when_upset
-        c["unsaid"] = p.unsaid
+        c["when_upset"] = p.when_upset or c.get("when_upset", "")
+        c["unsaid"] = p.unsaid or c.get("unsaid", "")
         c["lets_go"] = p.lets_go
         c["habits"] = p.habits
         c["relationships"] = [f"{r.who}: {r.text}" for r in p.relationships]
@@ -210,8 +210,9 @@ The fields:
 - `sayings`: things they really say, in their own words ("Did you eat?", "Ask your father"). Use the user's exact
   quotes when they give them.
 - `traits`: short lasting traits.
-- `when_upset`: what they usually do when upset or cornered ("goes quiet and starts cleaning; brings it up again
-  the next day").
+- `when_upset`: what they do when upset, a little and a lot ("a bit upset: goes quiet and starts cleaning; really
+  upset: leaves the room and calls her sister; brings it up again the next day"). The game uses it to play how
+  they break when their mood gets low, so get both levels if you can.
 - `unsaid`: what they never say out loud ("never admits she's lonely").
 - `lets_go`: how long a hurt stays: "", "in minutes", "in a few days" or "holds on for years".
 - `habits`: what they do on their own ("smokes on the back step after dinner").
@@ -225,8 +226,8 @@ Rules:
 - If the user's message answers your last question, put the answer in the right field.
 - `reply`: one short sentence on what you changed (or "Nothing changed" and why). Then, if any of `sayings`,
   `when_upset`, `unsaid`, `lets_go`, `habits` or `about` is still empty, ask ONE plain question to fill the next
-  empty one, the way a friend would ask: "What does she always say to you?", "What does she do when she's upset
-  with you?", "Is there anything she'd never say out loud?", "Does she hold grudges, or let things go?", "What
+  empty one, `when_upset` first, the way a friend would ask: "What does she do when she's a bit upset with you?
+  And when she's really upset?", "What does she always say to you?", "Is there anything she'd never say out loud?", "Does she hold grudges, or let things go?", "What
   does her evening usually look like?". When the user asks to be interviewed, just ask the first question."""
 
 

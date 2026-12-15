@@ -24,7 +24,7 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
+from rehearsal.state import Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of, where
 
 
@@ -130,9 +130,17 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 - `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").
 - `duration_seconds`: realistic length (a short exchange 10-30, an argument 30-90, nothing much 5-15).
 - `moments`: 1-4 key moments with `at` (seconds from the start of the clip) and a short text.
-- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-240, label like "Blindsided by news")
+- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-1440, label like "Blindsided by news")
   and opinion changes (kind "opinion": `about` a character id, delta -20..20, label = the reason).
   Give each a unique id: t1, t2... for thoughts, o1, o2... for opinions. Small things +/-2 to 5, big news 10-20.
+  How long a thought lasts: a small thing 10-30 minutes, something that stings 1-2 hours, big news the rest of
+  the day (up to 1440).
+  A thought is how someone feels; an opinion is how they feel about a person. When someone feels differently
+  about a person because of what that person did or said to them, add an opinion change about that person too,
+  not only a thought: a mild jab -3, embarrassing them in front of others -8, a betrayal or a lie found out -15,
+  a kind word or real help +3, standing up for them +8. One moment often gives both: being called sloppy in
+  front of the boss is a thought (-6) and an opinion of whoever said it (-5). News that isn't done to them
+  (someone else's plans, bad luck) is a thought only.
   Don't add effects for nothing. If a new thought is another case of a thought the character already has
   (another excuse, another interruption), set `repeats` to that thought's exact label: repeats count less each
   time and only 3 of a kind stay. Otherwise `repeats` is "".
@@ -167,7 +175,14 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
 - An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
   often come back to it later. Don't resolve a conflict in one exchange.
-- Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
+- When two people want the same thing (the last apple, the bathroom, the good chair), what happens follows how
+  they feel about each other: friends joke or share, people who dislike each other bicker or keep score.
+- Breaks: the simulator decides when someone hits their limit. Their block then says BREAKING POINT, and this
+  scene shows them breaking, the way THIS person does (their "when upset", their traits). Don't make anyone
+  break without it; don't announce it as a rule. Minor: a small, visible crack (goes quiet and starts cleaning,
+  snaps at someone, leaves the room for a minute). Major: a real outburst or walking off, and this is when what
+  they never say out loud can come out. Extreme: they're done; they leave (the simulator walks them out after
+  this scene) and their last words or action show why."""
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
@@ -241,8 +256,16 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.past:
             out.append("they remember, from before today: " + " | ".join(c.past[-12:]))
         out.append(f"private: {c.private}")
-        th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
+        th = "; ".join(f"{t.label} ({t.mood:+d}, {'while it lasts' if t.situational else f'{t.minutes_left:.0f} min left'})"
+                       for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.needs:
+            out.append("needs (100 full, 0 empty): " + "; ".join(
+                f"{n.name} {n.level:.0f}" + (f" (low: {n.feeling or 'feels it'})" if n.level < n.low else "") for n in c.needs))
+        if c.breaking:
+            out.append(f"BREAKING POINT ({c.breaking.tier}): {c.name} has hit their limit. In this scene they break, "
+                       f"the way they do: {c.when_upset or 'as fits who they are'}."
+                       + (f" Maybe now they say what they never say: {c.unsaid}." if c.unsaid and c.breaking.tier != "minor" else ""))
         if c.when_upset:
             out.append(f"when upset, they usually: {c.when_upset}")
         if c.unsaid:
@@ -393,12 +416,12 @@ class LLMDirector:
         if self.backend != "cli":
             return
         from rehearsal.actions import PLAN_SYSTEM, ActionPlan
-        llm.warm_up([(SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL), SceneOut, "low"),
-                     (SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_COARSE), SceneOut, "low"),
+        llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneOut, "low"),
+                     (SYSTEM.format(beats_rule=BEATS_COARSE), SceneOut, "low"),
                      (PLAN_SYSTEM, ActionPlan, "low"), (THINGS_SYSTEM, ThingFixes, "low")])
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
-        system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
+        system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
         out = llm.ask_json(self.backend, system, prompt, SceneOut)
         if self.thing_check and detail:

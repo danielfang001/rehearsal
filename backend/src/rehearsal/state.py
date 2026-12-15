@@ -15,7 +15,10 @@ from pydantic import BaseModel, Field, model_validator
 from rehearsal.looks import Looks, fill
 
 MOOD_MIN, MOOD_MAX = 0, 100
-BREAK_MOOD = 15  # below this a character has had enough and leaves
+# RimWorld-style mental breaks: (tier, below this mood, mean game minutes before a break happens down there).
+# Lowest first. engine.check_breaks rolls the chance; the scene plays the break from the person's when_upset.
+BREAKS = [("extreme", 8, 3), ("major", 20, 10), ("minor", 35, 30)]
+RELIEF = {"minor": 4, "major": 8, "extreme": 12}  # "let it out" thought after a break, so breaks don't chain
 
 
 class Thought(BaseModel):
@@ -25,6 +28,42 @@ class Thought(BaseModel):
     mood: int
     minutes_left: float
     kind: str = ""  # thoughts of the same kind ("another excuse") stack with less effect each time
+    situational: bool = False  # true while something around them is true (the TV is on); worked out by code
+
+
+class Situation(BaseModel):
+    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The builder
+    writes these per person; engine.situations checks them whenever the clock moves, with no model call. Every
+    condition given must hold."""
+
+    label: str  # the thought, as they'd feel it: "TV blaring during dinner"
+    mood: int
+    near: str = ""  # an object id or kind within 5 tiles (or in their area): "tv", "kettle_2"
+    state: str = ""  # ...and that object is in this state: "on"
+    person: str = ""  # this person is around (they see or hear each other): a character id
+    area: str = ""  # they're in this area: "garden"
+    crowd: int = 0  # at least this many other people in their area
+    alone: bool = False  # nobody else can see or hear them
+
+
+class Need(BaseModel):
+    """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
+    `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
+
+    name: str  # "hunger"
+    level: float = 80  # 0 empty, 100 full; the scenario's start (skipped lunch: 30)
+    per_hour: float = 10  # how much it drops each game hour
+    low: float = 30  # below this they feel it
+    feeling: str = ""  # the thought while low: "Starving"
+    mood: int = -4
+    filled_by: list[str] = []  # uses that fill it, by a word in their label: ["Eat", "Drink"]
+
+
+class Break(BaseModel):
+    """A mental break about to happen: the next scene with this person plays it."""
+
+    tier: Literal["minor", "major", "extreme"]
+    since: int  # clock
 
 
 class Memory(BaseModel):
@@ -62,6 +101,9 @@ class Character(BaseModel):
     plan: "Commitment | None" = None  # something they agreed to do with the player
     errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
     routines: "list[Routine]" = []  # what they do on their own now and then, on this map
+    bothers: list[Situation] = []  # what around them changes their mood while it's true (written by the builder)
+    needs: list[Need] = []  # what runs down and gets filled: hunger, tiredness, a smoke
+    breaking: Break | None = None  # at their limit: the next scene with them plays the break
     free_since: int = 0  # clock when their last errand ended
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
     # from their character file in the library (see library.py), when the scenario links one
@@ -133,6 +175,7 @@ class Routine(BaseModel):
     end: str = ""  # not after this clock time
     at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
     mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
+    need: str = ""  # only when this need is low ("hunger"); finishing it fills the need
     last: int = -1  # clock when it last started (-1 never)
 
 

@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 
 from rehearsal import actions, server, storyteller
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
-from rehearsal.engine import apply_clip, break_in, break_in_action, check_breaks, make_clip, take_turn, tick
+from rehearsal.engine import (apply_clip, break_in, break_in_action, broke, check_breaks, make_clip, situations,
+                              take_turn, tick)
 from rehearsal.perception import as_witnessed, perceive, scenes, witnesses
 from rehearsal.scenes import MockDirector, SceneOut
-from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought, World
+from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Situation, Thought, World
 from rehearsal.world_map import area_of, blocked, hearing, path, perceives, resolve, sees
 
 YOU, MARCUS, PRIYA = (6, 7), (9, 7), (14, 7)
@@ -127,10 +128,22 @@ def test_numbers_from_the_model_are_limited():
     clip = make_clip(w, ["you", "marcus", "priya"], out, 0, 0)
     apply_clip(w, clip)
     p = w.char("priya")
-    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 240
+    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 24 * 60
     assert len(p.memories) == 1 and p.memories[0].delta == -20
     assert tuple(p.pos) == PRIYA and p.activity == "typing" and p.beliefs == ["b"]
 
+
+
+def test_opinion_about_the_player_by_any_name_is_kept():
+    """The model calls the player "player" or by name; those opinions used to be dropped (id is "you")."""
+    w = world()
+    out = scene_out(effects=[
+        ClipEffect(id="o1", character="priya", kind="opinion", label="called me out", delta=-5, about="player"),
+        ClipEffect(id="o2", character="marcus", kind="opinion", label="backed me up", delta=4, about="Priya"),
+    ])
+    apply_clip(w, make_clip(w, ["you", "marcus", "priya"], out, 0, 0))
+    assert [(m.about, m.delta) for m in w.char("priya").memories] == [("you", -5)]
+    assert [(m.about, m.delta) for m in w.char("marcus").memories] == [("priya", 4)]
 
 def test_folded_clip_is_one_summary_line_seen_by_its_members():
     w = world()
@@ -327,8 +340,10 @@ def test_mood_thoughts_fade_and_low_mood_walks_out():
     tick(w, 121)
     assert w.char("priya").thoughts == []
     w.char("marcus").thoughts.append(Thought(label="Crushed", mood=-60, minutes_left=50))
-    check_breaks(w)
-    assert w.char("marcus").status == "left"
+    check_breaks(w, random.Random(0), 60)  # an hour at the bottom: an extreme break is all but certain
+    assert w.char("marcus").breaking.tier == "extreme"
+    broke(w, w.char("marcus"))
+    assert w.char("marcus").status == "left" and w.char("marcus").breaking is None
     w.clock = 60 * 60
     w.fired_events = ["slack_ping", "priya_coffee"]
     storyteller.maybe_fire(w, random.Random(0))
@@ -1906,3 +1921,139 @@ def test_a_category_gives_its_kinds_defaults():
         assert set(tab["from_category"]) == {"portable", "on_top", "uses"}
     finally:
         catalog.KINDS.pop("croissant", None), catalog.RAW.pop("croissant", None)
+def test_breaks_come_by_chance_and_tier():
+    """Below 35 a minor break comes on average after 30 game minutes; a turn of 1 minute rarely brings one."""
+    hits = 0
+    for seed in range(200):
+        w = world()
+        c = w.char("priya")
+        c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))  # 55 + 4 - 8 - 20 = 31: minor
+        check_breaks(w, random.Random(seed), 1)
+        hits += c.breaking is not None
+        assert c.breaking is None or c.breaking.tier == "minor"
+    assert 2 <= hits <= 15  # about 1 - e^(-1/30) = 3%
+
+
+def test_a_break_plays_in_the_next_scene_then_brings_relief():
+    w = world()
+    c = w.char("priya")
+    c.when_upset = "goes quiet and reorganises her desk"
+    c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))
+    from rehearsal.state import Break
+    c.breaking = Break(tier="minor", since=0)
+    from rehearsal.scenes import _blocks
+    block = _blocks(w, ["you", "marcus", "priya"])
+    assert "BREAKING POINT (minor)" in block and "reorganises her desk" in block
+    w = take_turn(w, MockDirector(), PlayerAction())  # nothing new happened, but her break makes the scene run
+    p = w.char("priya")
+    assert p.breaking is None and any(t.label == "Let it out" for t in p.thoughts) and p.status == "present"
+
+
+def test_mood_from_surroundings_comes_and_goes():
+    w = world()
+    marcus = w.char("marcus")
+    marcus.bothers = [Situation(label="Priya's right there", mood=-3, person="priya"),
+                      Situation(label="Coffee smell", mood=2, near="coffee"),
+                      Situation(label="Packed kitchen", mood=-2, area="kitchen", crowd=2)]
+    situations(w)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" in labels and "Packed kitchen" not in labels
+    near_coffee = "Coffee smell" in labels
+    w.char("priya").status = "left"
+    tick(w, 60)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" not in labels and ("Coffee smell" in labels) == near_coffee
+    assert len([t for t in marcus.thoughts if t.label == "Coffee smell"]) <= 1  # recomputed, never piled up
+
+
+def test_builder_sets_what_bothers_people_and_asks_how_they_get_upset():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in d.data["characters"]:
+        c.pop("when_upset", None)
+        c.pop("profile", None)
+    look = d.run("look", {})[0]
+    assert "nobody knows what" in look and "Sam" in look.split("nobody knows what")[1]
+    assert d.run("change_person", {"id": "sam", "when_upset": "a bit: stirs harder; a lot: leaves the room"})[1]
+    w = d.world()[0]
+    assert w.char("sam").when_upset.startswith("a bit")
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "x", "mood": -3, "area": "nowhere"}]})[:2]
+    assert not good and "no area" in msg
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "Jordan's around", "mood": -3, "person": "jordan"}]})[:2]
+    assert good and "mood while person jordan: Jordan's around (-3)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").bothers[0].person == "jordan"
+
+
+def _one_apple_left():
+    """Roommates with a fruit bowl that has one apple, both roommates off to grab it at 10 and 11 minutes."""
+    from rehearsal import things
+    from rehearsal.state import ErrandStep, Furniture, Routine, World
+    w = server.load_scenario("roommates")
+    desk = next(f for f in w.room.furniture if f.kind == "desk")
+    w.room.furniture.append(Furniture(id="bowl", kind="fruit bowl", x=desk.x, y=desk.y))
+    w = World.model_validate(w.model_dump())
+    for t in [t for t in w.things if t.inside == "bowl"][1:]:
+        things.gone(w, t)
+    for cid, at in (("sam", 10), ("jordan", 11)):
+        c = w.char(cid)
+        c.errand = None
+        h, m = (int(v) for v in w.start_time.split(":"))
+        c.routines = [Routine(what="grab an apple", at=f"{(h + (m + at) // 60) % 24:02d}:{(m + at) % 60:02d}",
+                              steps=[ErrandStep(text="takes an apple from the fruit bowl", use="bowl:Take an apple from {the}")])]
+    return w
+
+
+def test_the_second_one_to_the_last_apple_finds_it_gone():
+    w = _one_apple_left()
+    w.clock += 15 * 60
+    tick(w, 15 * 60)
+    assert w.char("sam").holding == ["an apple"] and w.char("jordan").holding == []
+    line = next(l for l in w.log if l.speaker == "jordan")
+    assert line.text == "reaches for an apple in the fruit bowl, but there's none left: Sam has the last one."
+    assert any(t.label == "Sam took the last apple" for t in w.char("jordan").thoughts)
+    assert w.char("jordan").errand is None
+    # Sam saw it (they're both at the bowl): news for both, so they get a scene together
+    from rehearsal.perception import has_news
+    assert "sam" in line.witnesses and has_news(w, w.char("sam"))
+
+
+def test_needs_run_down_start_their_routine_and_get_filled():
+    from rehearsal import things, uses
+    from rehearsal.state import ErrandStep, Need, Routine
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    sam.errand, sam.routines = None, [Routine(what="have a smoke", need="smoke", every=1,
+                                              steps=[ErrandStep(text="goes out for a smoke", minutes=5)])]
+    sam.needs = [Need(name="smoke", level=40, per_hour=15, low=30, feeling="Needs a smoke", mood=-3),
+                 Need(name="hunger", level=90, per_hour=5, feeling="Hungry", filled_by=["Eat"])]
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 40 - 7.5: not low yet
+    assert not any(l.speaker == "sam" for l in w.log)
+    assert not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 25: low, so the routine starts
+    assert any("goes out for a smoke" in l.text for l in w.log if l.speaker == "sam")
+    w.clock += 10 * 60
+    tick(w, 10 * 60)  # the smoke is done: full again, and the feeling is gone
+    smoke = next(n for n in sam.needs if n.name == "smoke")
+    assert smoke.level > 95 and not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    # hunger: eating fills it
+    hunger = next(n for n in sam.needs if n.name == "hunger")
+    hunger.level = 10
+    tick(w, 1)
+    assert any(t.label == "Hungry" and t.situational for t in sam.thoughts)
+    apple = things.make(w, sam, "apple")
+    uses.run(w, sam, f"{apple.id}:Eat {{the}}")
+    assert hunger.level == 100
+
+
+def test_builder_sets_needs():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    msg, good = d.run("set_needs", {"person": "sam", "needs": [{"name": "hunger", "level": 30, "per_hour": 8,
+                                                               "feeling": "Starving", "filled_by": ["Eat"]}]})[:2]
+    assert good, msg
+    assert "need hunger: starts 30, -8/h, low below 30 (Starving)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").needs[0].level == 30

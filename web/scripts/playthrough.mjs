@@ -204,6 +204,10 @@ try {
     await page.keyboard.press("Tab");
     check(await until(() => fetch("/api/build").then((r) => r.json()).then((s) => s.draft.characters.some((c) => c.role === "the neighbour")), 5000),
       "changing a role in the card changes the draft");
+    check(await until(() => /Finally some quiet/.test(document.querySelector("#bPeople details[open]")?.textContent ?? ""), 5000),
+      "the card lists what changes their mood (Mood from the place)");
+    await page.evaluate(() => [...document.querySelectorAll("#bPeople details[open] [data-unbother]")].pop()?.scrollIntoView({ block: "center" }));
+    await shot("builder-card");
     await page.click("#bPeople details[open] [data-more]"); // the role is saved by now; More closes the card
     check(await until(() => !document.getElementById("bLib").hidden && !!document.querySelector("#bLibForm [data-f=voice]"), 5000),
       "More opens their character library form");
@@ -230,6 +234,11 @@ try {
   if (theirs) check(await page.$$eval("#log .fixbtn", (b) => b.length) > 0, "lines by people in the library have a 'wouldn't say that' button");
   else console.log("skip the 'wouldn't say that' button: no one in the library said or did anything this turn");
   await wait(2500);
+  // the inspector shows what someone needs (the sample's Sam needs a coffee)
+  await page.evaluate(() => [...document.querySelectorAll("#people .person")].find((e) => /Sam/.test(e.textContent ?? ""))?.click());
+  check(await until(() => /Needs\s*coffee/.test(document.getElementById("inspector")?.textContent ?? ""), 5000),
+    "the inspector shows their needs");
+  await shot("inspector-needs");
   await page.mouse.click(700, 450);
   await page.keyboard.press("Escape");
   await wait(300);

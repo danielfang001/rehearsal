@@ -140,7 +140,9 @@ A clip is written in one of two ways:
   the outcome already stored (`engine.expand`). The world before each round is kept in `snaps[turn][round]`
   so the expansion starts from the right state.
 
-Numbers are limited when a clip is applied: no change bigger than ±20, and nothing lasts longer than 4 hours.
+Numbers are limited when a clip is applied: no change bigger than ±20, and no mood thought lasts longer than a day (opinion
+memories last 4 hours, changed by `lets_go`). The prompt gives example sizes for both, and says when an opinion
+should change as well as mood: when the feeling is about what a person did to them.
 
 **Movement only happens through `move_to`.** The prompt says: any line where someone changes place must say
 where they end up (an area, a landmark, `at:<door id>` for a doorway, `at:<seat id>` to sit). Otherwise the
@@ -226,7 +228,7 @@ person stays where they are, whatever the text says. If a line's action sounds l
 
 ## 11. Mood (RimWorld-style)
 
-`state.py`, `engine.tick`, `engine.check_breaks`.
+`state.py`, `engine.tick`, `engine.situations`, `engine.check_breaks`, `engine.broke`.
 
 - Mood = base mood + active thoughts. Each thought has a value and the minutes it has left.
 - **Stacking:** when the model adds a thought that is another case of one the person already has (another
@@ -234,7 +236,32 @@ person stays where they are, whatever the text says. If a line's action sounds l
   thought of that kind still active, and only the newest 3 of a kind stay (`add_thought`). Four excuses at −6
   each used to add up to −24; now they come to about −10. This is how RimWorld's stack limits work.
 - Opinions of other people run from −100 to 100 and change with a reason.
-- Below `BREAK_MOOD` a person can have a break (they leave, snap, etc.).
+- **Mood from the place** (`Character.bothers`, written by the builder with `set_bothers`): things around a person
+  that change their mood while they're true. "TV blaring during dinner" (−4) while they're near the TV and it's on;
+  "Jordan's around" (−3) while Jordan can see or hear them. Conditions: `near` (object id or kind, within 5 tiles or
+  in their area) with `state`, `person`, `area`, `crowd` (at least n others in their area), `alone`. Code checks
+  them whenever the clock moves, with no model call. They show as thoughts marked "now" in the inspector and
+  "while it lasts" in the prompt, and go away when the condition stops being true.
+- **Breaks** (RimWorld's mental breaks), three tiers (`state.BREAKS`): minor below mood 35, major below 20, extreme
+  below 8. Under a tier, a break comes by chance at the end of each turn: on average after 30, 10 or 3 game minutes
+  down there (`1 - e^(-minutes/mean)`). So the same mood can break someone in one run and not in another, and over
+  many runs that gives "Dad walks out in 30% of runs".
+  - When a break comes, the person is `breaking`. That counts as news, so their scene gets a call even if nothing
+    else happened. Their block says BREAKING POINT and their `when_upset` (and, for major and extreme, `unsaid`),
+    and the model plays the break the way this person does it: minor is a small crack (goes quiet, snaps, steps
+    out), major an outburst or walking off, extreme they leave.
+  - After that scene: a "Let it out" thought (+4, +8 or +12 for 90 minutes) so breaks don't chain. At extreme,
+    the engine walks them out (as the old single threshold did).
+  - The inspector shows "at breaking point (minor)" next to the mood while it's waiting to play.
+- **Needs** (`Character.needs`, written by the builder with `set_needs`): things that run down and get filled, like
+  hunger or a smoker's smoke. Each has a level (100 full), how much it drops per game hour, a `low` mark, a
+  `feeling` and its mood. Below `low` the feeling is a thought ("Starving", −4) and their routines with that
+  `need` start, ahead of ordinary routines. Finishing such a routine fills it, and so does any use with one of
+  its `filled_by` words in its label ("Eat the apple" for hunger). Shown in the person's prompt block, as bars in
+  the inspector, and on the builder card.
+- **What they do when upset** (`when_upset`) is what breaks are played from, so it's collected for everyone: the
+  interview asks it first ("a bit upset? and really upset?"), the builder asks the user or writes a guess and
+  says so, `look` lists who's missing it, and a person card with no character file has a box for it.
 
 ## 12. Frontend
 
@@ -473,6 +500,11 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   first. That's worked out inside a jump of the clock, so during a 30-minute Wait people get on with things at
   the right minutes. In your view, two people don't start routines within a minute of each other. A set-up
   starts at its time whatever they're doing.
+- **Gone when they get there:** if a step's use can't happen any more (the last apple was taken), they still walk
+  there, and the step is logged as what happened: "reaches for an apple in the fruit bowl, but there's none left:
+  Sam has the last one" (`errands._cant`). The errand ends with a small thought ("Sam took the last apple", −3).
+  Whoever has the thing and sees this has news, so if they're together the next scene plays what happens between
+  them, and the prompt says that wanting the same thing goes the way they feel about each other.
 - **Needs:** an errand can list things they must hold ("a lighter"). Before the first step that takes time (the
   smoke itself), the game checks. If something's missing and it's on the map (an object whose label or kind
   matches), they go back for it, pick it up, and return. If it's nowhere, they give up with a short annoyed
