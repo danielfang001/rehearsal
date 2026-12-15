@@ -7,6 +7,9 @@ How the game works: [docs/MECHANISMS.md](docs/MECHANISMS.md). Open work: [TODO.m
 
 Object categories (adding, renaming, merging, splitting): [docs/CATEGORIES.md](docs/CATEGORIES.md).
 
+Words with a fixed meaning (kind, object, category...): [docs/GLOSSARY.md](docs/GLOSSARY.md). Use them as defined;
+add a word there when it first needs explaining.
+
 Problems found while playing, their causes, proposed fixes and patterns: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Add an entry for each new one, with the cause checked in the code and the fix proposed at the time.
 
