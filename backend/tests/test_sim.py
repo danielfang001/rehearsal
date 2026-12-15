@@ -2057,3 +2057,18 @@ def test_builder_sets_needs():
     assert good, msg
     assert "need hunger: starts 30, -8/h, low below 30 (Starving)" in d.run("look", {})[0]
     assert d.world()[0].char("sam").needs[0].level == 30
+
+
+def test_mood_from_a_nearby_object_needs_the_same_floor():
+    """Floors are drawn side by side, so the bedroom upstairs is only a few raw tiles from the living room's TV.
+    "Near the TV" must not count across floors: the kid upstairs isn't bothered, someone next to it is."""
+    from rehearsal.engine import holds
+    from rehearsal.state import Furniture, Situation
+    w = two_floors()
+    w.room.furniture.append(Furniture(id="tv", kind="tv", x=7, y=4))
+    kid = w.char("kid")
+    s = Situation(label="TV noise", mood=-3, near="tv")
+    kid.pos = (11, 4)  # upstairs, 4 raw tiles from the TV
+    assert w.room.level(tuple(kid.pos)) == 1 and not holds(w, kid, s)
+    kid.pos = (5, 4)  # downstairs by the TV
+    assert holds(w, kid, s)

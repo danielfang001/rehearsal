@@ -633,8 +633,11 @@ def holds(w: World, c: Character, s: Situation) -> bool:
     if s.alone and any(perceives(w, pos, tuple(o.pos)) for o in others):
         return False
     if s.near:
-        found = [f for f in w.room.furniture if s.near in (f.id, f.kind)
-                 and (dist(pos, (f.x, f.y)) <= 5 or area_of(w.room, (f.x, f.y)) == here)]
+        # on the same floor only: floors are drawn side by side, so a raw tile distance could put someone
+        # upstairs "near" the TV downstairs (docs/FLOORS.md)
+        r = w.room
+        found = [f for f in r.furniture if s.near in (f.id, f.kind) and r.level((f.x, f.y)) == r.level(pos)
+                 and (dist(r.on_plan(pos), r.on_plan((f.x, f.y))) <= 5 or area_of(r, (f.x, f.y)) == here)]
         if s.state:
             found = [f for f in found if catalog.state(f) == s.state]
         if not found:
