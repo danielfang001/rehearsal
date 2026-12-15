@@ -2,6 +2,8 @@ The order of items says nothing about priority.
 
 ## From me
 
+- Drawer leftovers: when the drawer makes a consumable whose leftover doesn't exist yet (a cigarette's butt, a soda's empty can), it must say it leaves nothing, because it can make only one kind at a time. Let it make the leftover too (docs/CATEGORIES.md).
+- Floors and walls as kinds with categories, states and changes: mowing's "becomes cut grass" still sits on the mower's use, not on the grass; walls are a true/false flag, so how much sound they let through is one number for all (docs/CATEGORIES.md).
 - Moving as a stat: a condition could change how fast someone walks (on crutches, a toddler, carrying something heavy), like hearing and sight do now (docs/SENSES.md).
 - Work more on character spec (mood...): current one is good enough but worth look more into
 

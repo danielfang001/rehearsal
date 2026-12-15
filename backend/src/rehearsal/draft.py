@@ -905,8 +905,8 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
                 problems.append(f"{r.what}: can't find the place {s.move_to!r}")
             if s.use.startswith(uses.HELD):
                 want = s.use[len(uses.HELD):].partition(":")[0]
-                if want not in KINDS and not any(k.category == want or k.category.startswith(want + "/")
-                                                         for k in KINDS.values()):
+                from rehearsal.catalog import is_category
+                if want not in KINDS and not is_category(want):
                     problems.append(f"{r.what}: no kind or category {want!r} for {s.use!r}")
             elif s.use and not uses.find(w, s.use):
                 problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
@@ -1109,17 +1109,24 @@ def report_gap(d: Draft, a: Gap) -> str:
 
 class MakeObject(BaseModel):
     name: str  # what it's called, lower case: "lawn mower"
-    category: str  # what it's for, the most specific that fits: "tools/yard"; "other" only if none does
+    # its home category, the most specific that fits: "tools/yard"; "other" only if none does. Categories give
+    # their kinds shared attributes first, and sort them second. More categories go in the entry's `also`.
+    category: str
     entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md); its own category is ignored
     new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
-                  "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
-                  "\"food\"); \"other\" only if none does, and then `new_category` says what category it would need (it goes "
-                  "in the gap log, so the list can grow). A category gives its kinds what's "
-                  "in [gives ...]: don't write those again, only what's different (an orange's own \"Peel and eat\" "
-                  "replaces food's Eat; any uses of its own replace the category's). Categories: "
+                  "you made before. Categories exist to give their kinds shared attributes first, and to sort them "
+                  "second. `category` is its home, the most specific one that fits (\"consumable/food/fruit\", not "
+                  "\"consumable\"); \"other\" only if none does, and then `new_category` says what category it would "
+                  "need (it goes in the gap log, so the list can grow). In the entry, `also` lists more categories it "
+                  "takes attributes from (a candle: home \"lighting\", also [\"consumable\"]). Each category, and every "
+                  "level above it, gives its kinds what's in [gives ...]: don't write those again, only what's "
+                  "different (an orange's own \"Peel and eat\" replaces food's Eat; any uses of its own replace the "
+                  "categories'). What's in [requires ...] the kind must write itself: a consumable's `leaves`, what's "
+                  "left when it's finished (\"empty bottle\"; make that kind first; \"\" for nothing). Every kind "
+                  "needs a `look`. Categories: "
                   + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "

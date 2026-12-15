@@ -4,7 +4,8 @@ Each problem found in play gets an entry: what happened, the cause (checked in t
 proposed at the time, and its status. Each entry has one or more pattern tags. When a tag collects several
 entries, look for one general fix instead of patching each case.
 
-Add new entries at the top of "Entries". Keep the proposed fix as it was written, even after a different fix is
+Status is one of: open, fixed, or predicted (found by reading code, not seen in play; wait for play before
+fixing). Add new entries at the top of "Entries". Keep the proposed fix as it was written, even after a different fix is
 made: write what was done under "Done".
 
 ## Patterns
@@ -69,7 +70,10 @@ Entries: Dad's music.
   and Put down.
 - **Proposed fix:** the object check prefers an object's own use when one fits ("finishes the beer" is Drink, not
   gone). A prompt change: test with real-model turns.
-- **Status:** open (later: small, needs real-model turns)
+- **Status:** fixed by fixing the design: what a thing becomes when finished lived on one use (Drink), so a
+  scene saying "gone" skipped it. Now a kind says what it `leaves`, the `consumable` category requires it, and
+  one function finishes things for uses, scenes and errands (docs/CATEGORIES.md). The fix proposed above (prefer
+  the use) was a patch.
 
 ### "You hand the beer to Marcus" with the beer still in your hand
 - **Seen:** 2026-12-15, Thanksgiving: "grab a beer from the cooler and hand it to Marcus".
@@ -140,7 +144,7 @@ Entries: Dad's music.
 - **Cause:** a minor break can come whenever mood is below 35 (`state.BREAKS`). Someone built glum, base mood
   30, would break about every 30 game minutes all evening. No current scenario starts anyone that low.
 - **Proposed fix:** breaks count from the person's own base mood (for example 20 below it), not fixed numbers.
-- **Status:** open
+- **Status:** predicted, not seen: found by reading the code, and no scenario starts anyone below 35. Wait for play.
 
 ### "Near the TV" counted across floors
 - **Seen:** 2026-12-14, reviewing the merge of floors and mood from the place.

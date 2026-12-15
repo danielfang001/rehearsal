@@ -1,11 +1,15 @@
 // The Objects tab on the start screen: every kind of object in the catalog, by category (docs/CATEGORIES.md).
-// Cards on the left, grouped by top category; the picked one on the right, where its category can be changed.
-// Filters show what the game drew during play and what isn't sorted yet ("other"), to review them.
+// Categories exist first to give kinds shared attributes, then to sort them: a kind shows under its home category
+// and every extra one (`also`). The tree has any depth. The picked kind is on the right, where its home category
+// can be changed. Filters show what the game drew during play, what isn't sorted yet, and what's missing a field.
 
 export interface ObjectInfo {
   name: string; category: string; aliases: string[]; size: [number, number]; source: string;
   traits: string[]; states: string[]; uses: string[]; contains: Record<string, number>;
-  from_category: string[]; // fields it gets from its category's defaults, not its own entry
+  from_category: string[]; // fields it gets from its categories' defaults, not its own entry
+  also: string[]; // more categories it takes attributes from
+  leaves: string | null; // a consumable's leftover when finished ("" nothing, null not said)
+  needs: string[]; // fields its categories require that it doesn't give
 }
 interface Category { label: string; desc: string }
 
@@ -14,7 +18,13 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** "Eat {the}" as the menu shows it for an apple: "Eat the apple". */
 const useLabel = (u: string, name: string) => u.replace("{the}", `the ${name}`).replace("{held}", "what you hold").replace("{name}", "someone");
 
-type Filter = "all" | "play" | "other";
+type Filter = "all" | "play" | "other" | "needs";
+const depth = (c: string) => c.split("/").length - 1;
+/** "consumable/drink/alcohol" -> consumable, consumable/drink, consumable/drink/alcohol */
+const ancestors = (c: string) => c.split("/").map((_, i, a) => a.slice(0, i + 1).join("/"));
+const under = (c: string, cat: string) => c === cat || c.startsWith(cat + "/");
+const matchesFilter = (o: ObjectInfo, f: Filter) =>
+  f === "all" || (f === "play" ? o.source === "made during play" : f === "other" ? o.category === "other" : o.needs.length > 0);
 
 export class ObjectsTab {
   private list: ObjectInfo[] = [];
@@ -22,7 +32,7 @@ export class ObjectsTab {
   private picked = "";
   private filter: Filter = "all";
   private query = "";
-  private cat = ""; // the category rail's pick: "" all, "food", or "food/fruit"
+  private cat = ""; // the category rail's pick: "" all, "consumable", "consumable/food/fruit"
   private version = Date.now();
   private saved = "";
 
@@ -45,19 +55,18 @@ export class ObjectsTab {
   private get cur() { return this.list.find((o) => o.name === this.picked); }
 
   private catLabel(id: string) {
-    const top = id.split("/")[0];
-    return id.includes("/") ? `${this.cats[top]?.label ?? top} · ${this.cats[id]?.label ?? id}` : this.cats[id]?.label ?? id;
+    return ancestors(id).map((c) => this.cats[c]?.label ?? c).join(" · ");
   }
 
   private shown() {
     const q = this.query.trim().toLowerCase();
-    return this.list.filter((o) => (this.filter === "all" || (this.filter === "play" ? o.source === "made during play" : o.category === "other"))
-      && (!q || o.name.includes(q) || o.aliases.some((a) => a.includes(q)) || o.category.includes(q)));
+    return this.list.filter((o) => matchesFilter(o, this.filter)
+      && (!q || o.name.includes(q) || o.aliases.some((a) => a.includes(q)) || [o.category, ...o.also].some((c) => c.includes(q))));
   }
 
   /** Shown and in the rail's category. */
   private inCat(list: ObjectInfo[], cat = this.cat) {
-    return cat ? list.filter((o) => o.category === cat || o.category.startsWith(cat + "/")) : list;
+    return cat ? list.filter((o) => [o.category, ...o.also].some((c) => under(c, cat))) : list;
   }
 
   private render() {
@@ -72,21 +81,17 @@ export class ObjectsTab {
 
   private renderList() {
     const shown = this.shown();
-    const count = (f: Filter) => f === "all" ? this.list.length
-      : this.list.filter((o) => f === "play" ? o.source === "made during play" : o.category === "other").length;
+    const count = (f: Filter) => this.list.filter((o) => matchesFilter(o, f)).length;
     const chip = (f: Filter, label: string) => `<button class="chip ${this.filter === f ? "on" : ""}" data-f="${f}">${label} <span>${count(f)}</span></button>`;
-    const tops = Object.keys(this.cats).filter((c) => !c.includes("/"));
-    const openTop = this.cat.split("/")[0];
-    // the rail: every top category with how many it holds (empty ones dimmed), the open one's sub-categories under it
+    // the rail: every top category with how many it holds (empty ones dimmed); along the picked one's path, each
+    // level's sub-categories open under it, indented by depth
+    const open = new Set(this.cat ? ancestors(this.cat) : []);
+    const visible = Object.keys(this.cats).filter((c) => depth(c) === 0 || open.has(c.slice(0, c.lastIndexOf("/"))));
     const rail = `<button class="rcat ${this.cat === "" ? "on" : ""}" data-cat="">All <span>${shown.length}</span></button>`
-      + tops.map((t) => {
-        const n = this.inCat(shown, t).length;
-        const subs = t === openTop ? Object.keys(this.cats).filter((c) => c.startsWith(t + "/")) : [];
-        return `<button class="rcat ${this.cat === t ? "on" : ""} ${n ? "" : "none"}" data-cat="${t}">${esc(this.cats[t].label)} <span>${n || ""}</span></button>`
-          + subs.map((c) => {
-            const m = this.inCat(shown, c).length;
-            return `<button class="rcat sub ${this.cat === c ? "on" : ""} ${m ? "" : "none"}" data-cat="${c}">${esc(this.cats[c].label)} <span>${m || ""}</span></button>`;
-          }).join("");
+      + visible.map((c) => {
+        const n = this.inCat(shown, c).length;
+        return `<button class="rcat ${depth(c) ? "sub" : ""} ${this.cat === c ? "on" : ""} ${n ? "" : "none"}" data-cat="${c}"
+          style="padding-left:${10 + 12 * depth(c)}px">${esc(this.cats[c].label)} <span>${n || ""}</span></button>`;
       }).join("");
     const order = Object.keys(this.cats); // the rail's order: structure, furniture, ... other
     const here = this.inCat(shown).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name));
@@ -96,12 +101,12 @@ export class ObjectsTab {
     const where = this.cat ? this.catLabel(this.cat) : "All objects";
     this.listEl.innerHTML = `<div class="inv">
       <div class="invtop"><input id="oSearch" placeholder="Find an object" value="${esc(this.query)}" />
-        ${chip("all", "All")}${chip("play", "Made during play")}${chip("other", "Not sorted")}</div>
+        ${chip("all", "All")}${chip("play", "Made during play")}${chip("other", "Not sorted")}${chip("needs", "Missing something")}</div>
       <div class="invbody"><nav class="rail">${rail}</nav>
         <div class="slots-wrap"><div class="invhead">${esc(where)} <span>${here.length}</span></div>
           ${here.length ? `<div class="slots">${here.map(slot).join("")}</div>`
             : `<p class="empty">${this.filter === "play" ? "Nothing has been drawn during play yet. When someone brings out a thing the catalog doesn't have, the game draws it and it shows up here."
-              : this.filter === "other" ? "Everything is sorted." : this.query ? "No object matches." : "Nothing in this category yet."}</p>`}</div></div></div>`;
+              : this.filter === "other" ? "Everything is sorted." : this.filter === "needs" ? "Every kind has what its categories require." : this.query ? "No object matches." : "Nothing in this category yet."}</p>`}</div></div></div>`;
     for (const el of this.listEl.querySelectorAll<HTMLElement>(".slot")) el.onclick = () => this.pick(el.dataset.id!);
     for (const el of this.listEl.querySelectorAll<HTMLElement>(".rcat")) el.onclick = () => { this.cat = el.dataset.cat!; this.renderList(); };
     for (const el of this.listEl.querySelectorAll<HTMLElement>(".chip")) el.onclick = () => { this.filter = el.dataset.f as Filter; this.renderList(); };
@@ -143,29 +148,28 @@ export class ObjectsTab {
       this.detailEl.innerHTML = `<div class="in"><h2>No objects</h2></div>`;
       return;
     }
-    const tops = Object.keys(this.cats).filter((c) => !c.includes("/"));
-    const options = tops.map((t) => {
-      const subs = Object.keys(this.cats).filter((c) => c.startsWith(t + "/"));
-      const opt = (id: string, label: string) => `<option value="${id}" ${o.category === id ? "selected" : ""}>${esc(label)}</option>`;
-      return subs.length ? `<optgroup label="${esc(this.cats[t].label)}">${opt(t, `${this.cats[t].label} (general)`)}${subs.map((s) => opt(s, this.cats[s].label)).join("")}</optgroup>`
-        : opt(t, this.cats[t].label);
-    }).join("");
+    // every category, indented by depth (a select can't nest groups more than one level)
+    const options = Object.keys(this.cats).map((c) =>
+      `<option value="${c}" ${o.category === c ? "selected" : ""}>${"\u00a0\u00a0\u00a0".repeat(depth(c))}${esc(this.cats[c].label)}</option>`).join("");
     const row = (label: string, v: string) => v ? `<div class="orow"><span>${label}</span><div>${v}</div></div>` : "";
     const contains = Object.entries(o.contains).map(([k, n]) => `${n} ${esc(k)}`).join(", ");
     const desc = this.cats[o.category]?.desc;
     this.detailEl.innerHTML = `<div class="opic" data-pic="${esc(o.name)}">${this.picture(o.name)}</div>
       <div class="in cform">
         <div><h2>${esc(cap(o.name))}</h2><div class="when">${esc(cap(o.source))} · ${o.size[0]}×${o.size[1]} tiles</div></div>
-        <label class="cf"><span>Category</span><select id="oCat">${options}</select>
+        <label class="cf"><span>Home category</span><select id="oCat">${options}</select>
           <small>${esc(desc || this.catLabel(o.category))}${o.category === "other" ? ". Not sorted: pick where it belongs, or leave it so a new category can be made for it." : ""}</small></label>
+        ${row("Also in", o.also.map((c) => esc(this.catLabel(c))).join("<br>"))}
+        ${o.traits.includes("consumable") ? row("When finished", o.leaves === null ? "" : o.leaves ? `leaves ${esc(o.leaves)}` : "leaves nothing") : ""}
+        ${o.needs.length ? row("Missing", `<span class="neg">${o.needs.map(esc).join(", ")}</span>: its categories require it`) : ""}
         ${row("Other names", o.aliases.map(esc).join(", "))}
         ${row("What it is", o.traits.map(esc).join(", "))}
         ${row("States", o.states.map(esc).join(", "))}
         ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name))).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
         ${o.traits.includes("carried") ? row("Free with carrying", "Take, Put down, Give, Throw away") : ""}
         ${row("Comes with", contains)}
-        ${o.from_category.length ? `<p class="hint">From its category: ${esc(o.from_category.map((f) => ({ portable: "carried", on_top: "stands on tables",
-          uses: "what people can do", seat: "a seat", solid: "solid", surface: "a surface", blocks_sound: "blocks sound" })[f] ?? f).join(", "))}. Moving it to another category changes these.</p>` : ""}
+        ${o.from_category.length ? `<p class="hint">From its categories: ${esc(o.from_category.map((f) => ({ portable: "carried", on_top: "stands on tables",
+          uses: "what people can do", seat: "a seat", solid: "solid", surface: "a surface", blocks_sound: "blocks sound", consumable: "consumable" })[f] ?? f).join(", "))}. Moving it to another category changes these.</p>` : ""}
       </div>
       <div class="foot"><span class="saved" id="oSaved">${esc(this.saved)}</span></div>`;
     const sel = this.detailEl.querySelector<HTMLSelectElement>("#oCat")!;

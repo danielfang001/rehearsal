@@ -1110,7 +1110,7 @@ def test_the_workshop_makes_new_objects_and_floors():
     assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "category": "furniture/seating", "entry": {"color": "#ffffff"}})[0]
     out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
     assert ok and out.endswith("Yours: none yet")
-    bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
+    bad = {**MOWER, "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}], "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
     msg, ok = d.run("make_object", {"name": "mossifier", "category": "tools/yard", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
     msg, ok = d.run("make_object", {"name": "blob", "category": "other", "new_category": "test blobs", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
@@ -1636,7 +1636,7 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     box = {"size": [1, 1], "on_top": True, "contains": {"chocolate": 6}, "look": [{"rect": [8, 14, 32, 20], "fill": "#6b3e26"}]}
     msg, ok = d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[:2]
     assert not ok and "make what goes in it first (chocolate)" in msg
-    assert d.run("make_object", {"name": "chocolate", "category": "food/snacks", "entry": {"size": [1, 1], "on_top": True, "portable": True,
+    assert d.run("make_object", {"name": "chocolate", "category": "food/snacks", "entry": {"size": [1, 1], "on_top": True, "portable": True, "leaves": "",
         "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
     assert d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[1]
     desk = next(f for f in d.room().furniture if f.kind == "desk")
@@ -1668,7 +1668,7 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
     clip = make_clip(w, ["you", "sam"], out, 0, 0)
     apply_clip(w, clip)
-    assert sam.holding == []
+    assert sam.holding == ["an apple core"]  # finished, it leaves what its kind says
     gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
     assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
 
@@ -1818,7 +1818,7 @@ def _draw_a_roll(monkeypatch, w, leo):
     drawer.queue(w, "mock")
     assert "dinner roll" not in catalog.KINDS  # offline: stays a lump
     prompts = []
-    good = {"category": "food/baked", "color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
+    good = {"category": "food/baked", "leaves": "", "color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
             "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"gone": True}]}]}
 
     def fake(backend, system, prompt, model, effort="low"):
@@ -1860,12 +1860,12 @@ def test_every_kind_has_a_category_and_other_is_logged():
     "other" goes in the gap log; a saved entry whose category no longer exists loads as "other"."""
     from rehearsal import catalog, draft
     assert all(k.category in catalog.CATEGORIES for k in catalog.CATALOG.objects.values())
-    assert catalog.CATALOG.objects["apple"].category == "food/fruit" and "other" in catalog.CATEGORIES
+    assert catalog.CATALOG.objects["apple"].category == "consumable/food/fruit" and "other" in catalog.CATEGORIES
     with pytest.raises(ValueError, match="no category"):
-        catalog.check_entry("croissant", kind={"category": "pastry", "look": []})
+        catalog.check_entry("croissant", kind={"category": "pastry", "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}]})
     try:
         look = {"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}
-        with pytest.raises(ValueError, match="give it a category"):
+        with pytest.raises(ValueError, match="give it a home category"):
             catalog.check_entry("gizmo", kind=look)
         with pytest.raises(ValueError, match="new_category"):
             catalog.check_entry("gizmo", kind={**look, "category": "other"})
@@ -1888,17 +1888,17 @@ def test_the_objects_tab_lists_kinds_and_sorts_them(tmp_path):
     client = TestClient(server.app)
     d = client.get("/api/objects").json()
     apple = next(o for o in d["objects"] if o["name"] == "apple")
-    assert apple["category"] == "food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
-    assert "carried" in apple["traits"] and d["categories"]["food/fruit"]["label"]
+    assert apple["category"] == "consumable/food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
+    assert "carried" in apple["traits"] and d["categories"]["consumable/food/fruit"]["label"] and apple["leaves"] == "apple core"
     try:
-        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200
+        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200  # an old path still works
         assert client.post("/api/objects/apple/category", json={"category": "nope"}).status_code == 400
         catalog.reload()
-        assert catalog.KINDS["apple"].category == "food/snacks"
+        assert catalog.KINDS["apple"].category == "consumable/food/snacks"
     finally:
         (catalog.MINE / "_sorted.json").unlink(missing_ok=True)
         catalog.reload()
-    assert catalog.KINDS["apple"].category == "food/fruit"
+    assert catalog.KINDS["apple"].category == "consumable/food/fruit"
 
 
 def test_a_category_gives_its_kinds_defaults():
@@ -1907,18 +1907,18 @@ def test_a_category_gives_its_kinds_defaults():
     those (the orange's Peel and eat, no plain Eat); its own fields win over the category's."""
     from rehearsal import catalog
     try:
-        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
+        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "leaves": "", "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
         catalog.save_entry("croissant", raw)
         k = catalog.KINDS["croissant"]
         assert k.portable and k.on_top and [u.label for u in k.uses] == ["Eat {the}"]
         saved = json.loads((catalog.MINE / "croissant.json").read_text())["objects"]["croissant"]
         assert "uses" not in saved and "portable" not in saved
         assert [u.label for u in catalog.KINDS["orange"].uses] == ["Peel and eat {the}"]
-        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "portable": False,
+        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "leaves": "", "portable": False,
                                                        "look": [{"circle": ["T/2", "T/2", 8], "fill": "#cc0000"}]})
         assert not catalog.resolve(fake).portable
         tab = next(o for o in catalog.listing() if o["name"] == "croissant")
-        assert set(tab["from_category"]) == {"portable", "on_top", "uses"}
+        assert set(tab["from_category"]) == {"consumable", "portable", "on_top", "uses"}  # from consumable and food
     finally:
         catalog.KINDS.pop("croissant", None), catalog.RAW.pop("croissant", None)
 def test_breaks_come_by_chance_and_tier():
@@ -2186,7 +2186,7 @@ def test_the_planner_is_shown_what_held_things_can_do():
     from rehearsal.actions import place_description
     d = place_description(server.load_scenario("thanksgiving"))
     line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
-    assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line
+    assert "beer (consumable/drink" in line and "Give {the} to {name}@<person id>" in line
 
 
 def test_a_check_that_fails_stops_the_plan_with_the_reason():
@@ -2347,3 +2347,68 @@ def test_walls_and_floors_both_add_distance_to_a_sound():
     w = server.load_scenario("thanksgiving")
     stove, me = (26, 7), (12, 6)
     assert sound_distance(w, stove, me) == dist(stove, me) + THROUGH_WALL
+
+
+# ---------------------------------------------------------------- categories share attributes (docs/CATEGORIES.md)
+
+def test_categories_of_any_depth_pass_down_defaults_and_requirements():
+    """consumable -> consumable/drink -> consumable/drink/alcohol: the beer is consumable (from the top), carried
+    and drinkable (from drink), and must say what it leaves (consumable requires it)."""
+    from rehearsal import catalog
+    assert catalog.ancestors("consumable/drink/alcohol") == ["consumable", "consumable/drink", "consumable/drink/alcohol"]
+    beer = catalog.KINDS["beer"]
+    assert beer.consumable and beer.portable and beer.leaves == "empty bottle"
+    assert catalog.in_category("beer", "drink") and catalog.in_category("beer", "consumable")
+    assert not catalog.in_category("empty bottle", "consumable")  # what's left isn't consumable: it's trash
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    with pytest.raises(ValueError, match="needs leaves"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "look": look})
+    with pytest.raises(ValueError, match="needs look"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "leaves": ""})
+    with pytest.raises(ValueError, match="isn't a kind yet"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "leaves": "cider can", "look": look})
+    assert catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "leaves": "", "look": look})
+
+
+def test_a_kind_takes_attributes_from_every_category_it_is_in():
+    """A candle's home is lighting, and it's also consumable: it gets consumable's attribute and requirement,
+    shows under both, and its home wins where two disagree."""
+    from rehearsal import catalog
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    with pytest.raises(ValueError, match="needs leaves"):
+        catalog.check_entry("candle", kind={"category": "lighting", "also": ["consumable"], "look": look})
+    k = catalog.resolve(catalog.check_entry("candle", kind={"category": "lighting", "also": ["consumable"], "leaves": "", "look": look}))
+    assert k.consumable and k.category == "lighting"
+    assert catalog.chain("lighting", ["consumable"]) == ["consumable", "lighting"]  # home last: it wins
+
+
+def test_old_category_paths_still_work():
+    """food moved under consumable: an entry, a sort or a saved kind naming "food/fruit" lands in
+    consumable/food/fruit."""
+    from rehearsal import catalog
+    assert catalog.current("food/fruit") == "consumable/food/fruit" and catalog.current("drink") == "consumable/drink"
+    assert catalog.current("furniture/seating") == "furniture/seating"
+    k = catalog.check_entry("plum", kind={"category": "food/fruit", "leaves": "", "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}]})
+    assert k.category == "consumable/food/fruit"
+
+
+def test_finishing_is_one_path_and_leaves_what_the_kind_says():
+    """The beer that vanished: a scene saying Marcus finished it now leaves an empty bottle in his hand, the same as
+    the Drink use. Something not consumable can't be finished (refused, nothing changes); a thing not drawn yet
+    just goes; partly used stays words."""
+    from rehearsal import things
+    from rehearsal.engine import _conditions
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    marcus = w.char("marcus")
+    beer = things.held(w, marcus)[0]
+    _conditions(w, [ThingCondition(thing=beer.id, condition="a few sips taken")], marcus)
+    assert marcus.holding == ["a beer (a few sips taken)"]
+    _conditions(w, [ThingCondition(thing=beer.id, condition="gone")], marcus)
+    assert marcus.holding == ["an empty bottle"]
+    assert not things.finish(w, things.held(w, marcus)[0]) and marcus.holding == ["an empty bottle"]
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    assert not things.finish(w, sofa) and sofa in w.room.furniture
+    roll = things.make(w, w.char("leo"), "a dinner roll")
+    roll.kind, roll.label = "thing", "dinner roll"  # a stand-in, not drawn yet
+    assert things.finish(w, roll) and w.char("leo").holding == []

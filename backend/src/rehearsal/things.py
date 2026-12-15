@@ -7,6 +7,7 @@ the map has to skip them. Every change to what someone holds goes through this m
 Character.holding (the words: "an apple (half-eaten)") up to date.
 """
 
+import logging
 import re
 
 from rehearsal.state import Character, Furniture, World
@@ -146,9 +147,10 @@ def hand(w: World, giver: Character, t: Furniture, to: Character) -> bool:
 
 
 def set_condition(w: World, t: Furniture, words: str) -> None:
-    """The model's words for how it is now; "gone" (eaten, drunk, used up) takes it away."""
+    """The model's words for how it is now ("a few sips taken", "gone cold"). "gone" (eaten, drunk, used up)
+    finishes it (finish)."""
     if bare(words).rstrip(".") in GONE:
-        gone(w, t)
+        finish(w, t)
         return
     t.condition = words.strip()
     refresh(w)
@@ -161,6 +163,25 @@ def gone(w: World, t: Furniture) -> None:
     for inner in [x for x in w.things if x.inside == t.id]:  # what was in it goes too
         gone(w, inner)
     refresh(w)
+
+
+def finish(w: World, t: Furniture) -> bool:
+    """The one way anything is finished, from a use, a scene or an errand: a consumable becomes what its kind
+    leaves ("empty bottle"), or is gone if it leaves nothing. Something that isn't consumable can't be finished
+    (a sofa): refused, so the log doesn't say it happened. Removing a thing for other reasons is gone()."""
+    from rehearsal import catalog
+    k = catalog.KINDS.get(t.kind)
+    if t.kind == "thing" and t.label:  # a stand-in not drawn yet (drawer.py): its kind is unknown, so it just goes
+        gone(w, t)
+        return True
+    if not k or not k.consumable:
+        logging.getLogger("rehearsal").warning("can't finish %s (%s): not consumable", t.id, t.kind)
+        return False
+    if k.leaves and k.leaves in catalog.KINDS:
+        become(w, t, k.leaves)
+    else:
+        gone(w, t)
+    return True
 
 
 def become(w: World, t: Furniture, kind: str) -> None:

@@ -3,8 +3,14 @@
 Words with a fixed meaning in this project. One line each, with an example. Add a word when it first needs
 explaining; change the entry when its meaning changes.
 
-- **Category**: a group of kinds, like a parent class. Gives its defaults (uses, portable...) to every kind in it.
-  Example: "drink" gives Drink to beer and soda. Two levels: "food/fruit". See docs/CATEGORIES.md.
+- **Category**: shared attributes for kinds first, a way to sort them second; like a parent class. Gives its
+  defaults (uses, portable...) and requirements to every kind in it, at any depth. A kind has a home category and
+  can be in more (`also`). Example: "consumable" makes beer finishable and requires it to say what it leaves;
+  "consumable/drink" gives it Drink. See docs/CATEGORIES.md.
+- **Consumable**: a kind that can be finished (eaten, drunk, smoked, burned down). Finished, it becomes what it
+  `leaves` (beer: an empty bottle). Partly used stays words ("a few sips taken").
+- **Required field**: a field a kind must write itself because a category (or the catalog) requires it: every
+  kind's `category` and `look`, a consumable's `leaves`.
 - **Kind**: one catalog entry, like a class: how a thing looks and what you can do with it. One slot in the
   Objects tab. Example: "beer".
 - **Object**: one real thing in the world, an instance of a kind. Example: one of the 6 beers in the cooler.

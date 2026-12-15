@@ -141,11 +141,11 @@ HELD = "held:"  # a reference to something in hand by kind or category: "held:be
 
 
 def matches(t: Furniture, want: str) -> bool:
-    """Is this object what a plan described: its kind, its name, or its category (or one under it)?"""
+    """Is this object what a plan described: its kind, its name, or one of its categories at any level ("drink",
+    "consumable/drink", "consumable")?"""
+    from rehearsal.catalog import in_category
     from rehearsal.things import bare, name
-    k = KINDS.get(t.kind)
-    cat = k.category if k else ""
-    return t.kind == want or bare(name(t)) == bare(want) or cat == want or cat.startswith(want + "/")
+    return t.kind == want or bare(name(t)) == bare(want) or in_category(t.kind, want)
 
 
 def bind(w: World, r: str, who: Character) -> tuple[str, str]:
@@ -335,9 +335,14 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     if e.hand_to and other and f.held_by == who.id:
         if things.hand(w, who, f, other):
             done.append(f"{other.name} holds {things.name(f)}")
-    if e.gone:
-        things.gone(w, f)
-        done.append(f"{things.name(f)} is gone")
+    if e.gone:  # a consumable is finished (it leaves what its kind says); anything else is taken away
+        was = things.name(f)
+        if KINDS.get(f.kind) and KINDS[f.kind].consumable:
+            things.finish(w, f)
+            done.append(f"{was} is finished" + (f", leaving {things.name(f)}" if f in w.things or f in w.room.furniture else ""))
+        else:
+            things.gone(w, f)
+            done.append(f"{was} is gone")
     if e.becomes:
         things.become(w, f, e.becomes)
         done.append(f"it's {things.name(f)} now")

@@ -1,97 +1,105 @@
 # Object categories
 
-Every kind of object in the catalog sits in one category: the apple in "food/fruit", the sofa in
-"furniture/seating", the lighter in "personal". The list is in `backend/catalog/base.json` under `categories`.
+**Categories exist first to give kinds shared attributes, and second to sort them.** A category says what every
+kind in it is, can do and must declare: everything consumable can be finished and must say what it leaves
+behind; everything under food is carried and can be eaten. Browsing in the Objects tab comes from the same tree,
+but a category with nothing to share is only a shelf: add one when there's something its kinds have in common.
+
+The list is in `backend/catalog/base.json` under `categories`.
+
+## The tree
+
+A category is a path of any depth: `consumable`, `consumable/drink`, `consumable/drink/alcohol`. Each level
+passes its defaults and requirements down; a parent must exist before its children.
+
+```
+consumable                    gives: consumable          requires: leaves
+├─ food                       gives: carried, on tables, Eat
+│  └─ fruit, baked, meals, snacks
+├─ drink                      gives: carried, on tables, Drink
+│  └─ alcohol, hot, soft
+└─ smoking                    gives: carried, on tables, Smoke
+```
+
+## A kind's categories
+
+- **Home** (`category`): the most specific that fits ("consumable/food/fruit", not "consumable"). Where it sits
+  in the tree, and it wins when two categories give the same field.
+- **Also** (`also`): more categories it takes attributes from. A candle's home is `lighting`, and it's also
+  `consumable`, so it can burn down and must say what it leaves. It shows in the Objects tab under each.
+- Order, weakest to strongest (`catalog.chain`): the extra categories (the first listed strongest), then the home
+  from the top down, then the kind's own fields. The kind always wins: a fake apple can say `portable: false`.
+
+## Defaults and requirements
+
+- `defaults`: fields every kind in the category gets unless it says otherwise. A croissant written as
+  `{"category": "consumable/food/baked", "leaves": "", "look": [...]}` is carried, stands on tables and can be eaten.
+- Uses are all or nothing: a kind with any uses of its own keeps only those (the orange's "Peel and eat" isn't
+  joined by food's plain "Eat").
+- `requires`: fields every kind in the category must write itself; no default can stand in. `consumable` requires
+  `leaves` ("empty bottle", or "" for nothing). The catalog itself requires `category` and `look` of every kind
+  (`requires` at the top of `base.json`).
+- `catalog.missing(kind)` lists what a kind lacks. Saving (`check_entry`) refuses it, with the same message for the
+  builder and the drawer. Built-in kinds must pass when the catalog loads. A kind of yours made before a
+  requirement loads with a warning and shows under "Missing something" in the Objects tab.
+- What's saved is the kind as written; defaults are filled in when it's loaded.
+
+| Category | Gives | Requires |
+|---|---|---|
+| consumable | consumable | leaves |
+| consumable/food | carried, stands on tables, Eat | |
+| consumable/drink | carried, stands on tables, Drink | |
+| consumable/smoking | carried, stands on tables, Smoke | |
+| trash, personal, tools/kitchen, electronics/devices | carried, stands on tables | |
+| furniture/seating | a seat, Sit on | |
+| furniture/surfaces | solid, a surface | |
+| furniture/beds | solid | |
+| structure/walls | solid, blocks sound | |
+
+## Finishing
+
+Anything consumable can be finished, through one function (`things.finish`), whether a use (Drink, Eat), a scene
+("Marcus finishes his beer": condition "gone") or an errand does it. Finished, it becomes what its kind leaves
+(the beer an empty bottle, the apple a core), or it's gone if it leaves nothing. Partly used stays in words ("a
+few sips taken"). What's left is a new kind in its own categories: an empty bottle is trash, not consumable, so it
+can't be finished again. Something not consumable can't be finished: the game refuses it. A thing not drawn yet
+(a stand-in) just goes.
 
 ## What other games do, and what we take
 
-- **The Sims (1 to 3)** sorted Buy mode "by function" (seating, surfaces, appliances, plumbing, lighting,
-  decorative) as well as by room. Players missed it when The Sims 4 sorted mostly by room. We sort by what a
-  thing is for, not where it usually stands: a mug is kitchenware whether it's on the desk or in the sink.
-- **RimWorld** keeps a tree of categories (foods, then meals and raw food) and its storage filters tick whole
-  branches. We use two levels: a top ("food") and a sub-category under it ("food/fruit"). Later, a fridge that
-  holds "food" and "drink" can name branches instead of every kind.
-- **Cataclysm: DDA** gives each category its own data (a name, a sort order, where it's stored) apart from what
-  the item does. Its catch-all OTHER hid items, because a missing category was filled in silently, and players
-  asked for a warning whenever something landed there. We keep the category written in every entry, and
-  anything saved as "other" goes in the gap log.
-- **Project Zomboid** sorts the inventory by display category (food, drink, tools, electronics...), and mods that
-  add finer ones are among its most used. The categories should be easy to add to.
-
-## The rules
-
-- One category per kind, the most specific that fits: "food/fruit", not "food".
-- A top category can stand alone when it has nothing under it ("plumbing", "containers", "personal").
-- **other** is for what fits none of them. It's never a silent default: the builder and the drawer must pick one,
-  and every entry saved as "other" adds a line to the gap log (kind "uncategorized"). When a few pile up that
-  belong together, add a category for them and move them.
-- Leftovers after a use (an apple core, an empty bottle) are "trash", not the category of what they came from.
-- A saved entry whose category was since renamed or removed loads as "other", with a warning in the log.
+- **RimWorld** keeps a tree of categories (foods, then meals and raw food); its storage filters tick whole
+  branches. Its things also carry "comps", parts that give shared behaviour across the tree: our `also`.
+- **The Sims (1 to 3)** sorted Buy mode by function (seating, surfaces, appliances), not by room. We sort by what a
+  thing is, not where it usually stands.
+- **Cataclysm: DDA** gives each category its own data apart from what the item does. Its catch-all OTHER hid
+  items, so players asked for a warning whenever something landed there: our gap log.
+- **Project Zomboid**: mods that add finer categories are among its most used. The list must be easy to grow.
 
 ## Who picks
 
 - Built-in kinds: written in `base.json`.
-- The builder's `make_object` and the in-play drawer (`drawer.py`) must give a category: a missing one or a
-  made-up name is refused, never quietly made "other".
-- Choosing "other" also needs `new_category`: the category it would need ("musical instruments"). It goes into
-  the gap log entry as `wanted`, so when several ask for the same thing, that's the next category to add.
-- Your own older entries (`catalog/mine/`) have none yet, so they show as "other" until sorted in the objects tab.
-
-## Defaults by category
-
-A category can give every kind in it some fields (`defaults` in `base.json`), so a new kind only says what's
-different. A croissant written as just `{"category": "food/baked", "look": [...]}` is carried, stands on tables,
-and can be eaten.
-
-| Category | Gives |
-|---|---|
-| food | carried, stands on tables, Eat (it's gone) |
-| drink | carried, stands on tables, Drink (it's gone) |
-| trash, personal, tools/kitchen, electronics/devices | carried, stands on tables |
-| furniture/seating | a seat, Sit on |
-| furniture/surfaces | solid, a surface |
-| furniture/beds | solid |
-| structure/walls | solid, blocks sound |
-
-The rules (`catalog.resolve`):
-- The top category's defaults, then the sub-category's, then the kind's own fields. The kind always wins: a fake
-  apple can say `portable: false`.
-- Uses are all or nothing: a kind with any uses of its own keeps only those. The orange's "Peel and eat" isn't
-  joined by food's plain "Eat".
-- What's saved is the kind as written; the defaults are filled in when it's loaded. Moving a kind to another
-  category changes what it gets, and the objects tab says which fields came from the category.
-- Adding defaults to a category must not change a built-in kind by surprise: compare every kind before and after.
-
-Physical traits (how thick a wall is, so how much sound it lets through) can be added the same way later.
+- The builder's `make_object` and the in-play drawer (`drawer.py`) must give a home category, any extra ones, and
+  what their categories require. A missing or made-up one is refused, never quietly made "other".
+- **other** is for what fits nothing. It also needs `new_category`, the category it would need ("musical
+  instruments"), which goes into the gap log (kind "uncategorized", `wanted`). Several asking for the same thing
+  is the next category to add.
 
 ## Changing the list (add, rename, merge, split)
 
-The list is the `categories` section of `backend/catalog/base.json`. Each key is an id ("food" or "food/fruit";
-a sub-category's top must exist), with a `label`, an optional `desc` and optional `defaults`. Code reads it from
-there (`catalog.CATEGORIES`); the Objects tab, the builder's make_object instructions and the drawer's prompt all
-list it on their own. No other file names a category, except the kinds that are in one.
+The list is the `categories` section of `base.json`: each key is a path with a `label`, optional `desc`,
+`defaults` and `requires`. Code reads it from there (`catalog.CATEGORIES`); the Objects tab, the builder's
+instructions and the drawer's prompt list it on their own.
 
-- **Add:** add a line. Nothing else to do.
-- **Split** ("food/baked" into "food/bread" and "food/pastry"): add the new ones, then move the kinds (their
-  `category` in `base.json`, or the Objects tab's dropdown).
-- **Rename or merge:** kinds point to a category by its id, in three places:
-  1. built-in entries: `"category"` in `backend/catalog/base.json`
-  2. the user's own entries: `backend/catalog/mine/*.json`
-  3. the Objects tab's moves: `backend/catalog/mine/_sorted.json` (`{"sorted": {kind: category}}`)
-
-  Change the id in all three. 2 and 3 are the user's private files: ask before editing them. Anything still
-  pointing at an id that no longer exists loads as "other", with a warning in the server log, so nothing breaks,
-  but those kinds lose their place and their category's defaults.
-- **After any change:** run the backend tests (`test_every_kind_has_a_category_and_other_is_logged` fails if a
-  built-in kind points at a missing category), and compare every built-in kind before and after if defaults
-  changed (see Defaults by category).
-- **What to add next:** the gap log lines with `"kind": "uncategorized"` say what each "other" object wanted
-  (`wanted`). Several asking for the same thing is a new category.
-
-Not built: redirects from old ids to new ones, the user's own categories file, and add/rename/merge controls in
-the Objects tab. Worth building when categories start being reorganized often.
+- **Add:** add a line (its parent must exist). Give it something to share; otherwise it's only a shelf.
+- **Move or rename** (food became consumable/food): add the new paths, move the built-in kinds in `base.json`,
+  and add the old path to `moved` (`{"food": "consumable/food"}`). Everything still naming the old path (your own
+  entries in `catalog/mine/`, the Objects tab's moves, the builder or drawer naming it) is read as the new one, paths
+  under it too (`catalog.current`). No private file needs editing.
+- **Split:** add the new ones, then move the kinds (`base.json`, or the Objects tab's dropdown).
+- **After any change:** run the backend tests, and compare every built-in kind before and after if defaults or
+  requirements changed.
 
 ## Next
 
-1. Physical traits as category defaults: walls and doors with a thickness that sets how much sound gets through.
-2. Storage that holds categories (a fridge holds "food" and "drink"), as RimWorld's stockpiles do.
+1. Storage that holds categories (a fridge holds consumable/food and consumable/drink), as RimWorld's stockpiles do.
+2. Floors and walls as kinds with categories (docs/SENSES.md, TODO.md).
