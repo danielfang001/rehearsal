@@ -1878,3 +1878,25 @@ def test_the_objects_tab_lists_kinds_and_sorts_them(tmp_path):
         (catalog.MINE / "_sorted.json").unlink(missing_ok=True)
         catalog.reload()
     assert catalog.KINDS["apple"].category == "food/fruit"
+
+
+def test_a_category_gives_its_kinds_defaults():
+    """A croissant written as just {category: food/baked, look} is carried, stands on tables and can be eaten,
+    from food's defaults; its saved file has only what was written. A kind with uses of its own keeps only
+    those (the orange's Peel and eat, no plain Eat); its own fields win over the category's."""
+    from rehearsal import catalog
+    try:
+        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
+        catalog.save_entry("croissant", raw)
+        k = catalog.KINDS["croissant"]
+        assert k.portable and k.on_top and [u.label for u in k.uses] == ["Eat {the}"]
+        saved = json.loads((catalog.MINE / "croissant.json").read_text())["objects"]["croissant"]
+        assert "uses" not in saved and "portable" not in saved
+        assert [u.label for u in catalog.KINDS["orange"].uses] == ["Peel and eat {the}"]
+        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "portable": False,
+                                                       "look": [{"circle": ["T/2", "T/2", 8], "fill": "#cc0000"}]})
+        assert not catalog.resolve(fake).portable
+        tab = next(o for o in catalog.listing() if o["name"] == "croissant")
+        assert set(tab["from_category"]) == {"portable", "on_top", "uses"}
+    finally:
+        catalog.KINDS.pop("croissant", None), catalog.RAW.pop("croissant", None)

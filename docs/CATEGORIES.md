@@ -35,9 +35,34 @@ Every kind of object in the catalog sits in one category: the apple in "food/fru
 - Things drawn during play (`drawer.py`): the model picks when it draws one.
 - Your own older entries (`catalog/mine/`) have none yet, so they show as "other" until sorted in the objects tab.
 
+## Defaults by category
+
+A category can give every kind in it some fields (`defaults` in `base.json`), so a new kind only says what's
+different. A croissant written as just `{"category": "food/baked", "look": [...]}` is carried, stands on tables,
+and can be eaten.
+
+| Category | Gives |
+|---|---|
+| food | carried, stands on tables, Eat (it's gone) |
+| drink | carried, stands on tables, Drink (it's gone) |
+| trash, personal, tools/kitchen, electronics/devices | carried, stands on tables |
+| furniture/seating | a seat, Sit on |
+| furniture/surfaces | solid, a surface |
+| furniture/beds | solid |
+| structure/walls | solid, blocks sound |
+
+The rules (`catalog.resolve`):
+- The top category's defaults, then the sub-category's, then the kind's own fields. The kind always wins: a fake
+  apple can say `portable: false`.
+- Uses are all or nothing: a kind with any uses of its own keeps only those. The orange's "Peel and eat" isn't
+  joined by food's plain "Eat".
+- What's saved is the kind as written; the defaults are filled in when it's loaded. Moving a kind to another
+  category changes what it gets, and the objects tab says which fields came from the category.
+- Adding defaults to a category must not change a built-in kind by surprise: compare every kind before and after.
+
+Physical traits (how thick a wall is, so how much sound it lets through) can be added the same way later.
+
 ## Next
 
-1. **An objects tab** next to scenarios and characters: every kind by category with its drawing, uses and
-   other names. A filter for "made during play" and "other", to review and sort them.
-2. **Defaults by category:** food gets Eat and is carried; drinks get Drink; furniture is solid. Later, physical
-   traits (how thick a wall is, so how much sound it lets through) can hang off categories too.
+1. Physical traits as category defaults: walls and doors with a thickness that sets how much sound gets through.
+2. Storage that holds categories (a fridge holds "food" and "drink"), as RimWorld's stockpiles do.

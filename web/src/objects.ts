@@ -5,6 +5,7 @@
 export interface ObjectInfo {
   name: string; category: string; aliases: string[]; size: [number, number]; source: string;
   traits: string[]; states: string[]; uses: string[]; contains: Record<string, number>;
+  from_category: string[]; // fields it gets from its category's defaults, not its own entry
 }
 interface Category { label: string; desc: string }
 
@@ -120,6 +121,8 @@ export class ObjectsTab {
         ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name))).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
         ${o.traits.includes("carried") ? row("Free with carrying", "Take, Put down, Give, Throw away") : ""}
         ${row("Comes with", contains)}
+        ${o.from_category.length ? `<p class="hint">From its category: ${esc(o.from_category.map((f) => ({ portable: "carried", on_top: "stands on tables",
+          uses: "what people can do", seat: "a seat", solid: "solid", surface: "a surface", blocks_sound: "blocks sound" })[f] ?? f).join(", "))}. Moving it to another category changes these.</p>` : ""}
       </div>
       <div class="foot"><span class="saved" id="oSaved">${esc(this.saved)}</span></div>`;
     const sel = this.detailEl.querySelector<HTMLSelectElement>("#oCat")!;

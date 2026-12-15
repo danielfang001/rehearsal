@@ -244,6 +244,8 @@ class Category(BaseModel):
     """A group in the catalog's category tree (docs/CATEGORIES.md): "food", or "food/fruit" under it."""
     label: str
     desc: str = ""
+    # what every kind in it is unless the kind says otherwise: food is carried and has Eat (docs/CATEGORIES.md)
+    defaults: dict = {}
 
 
 class Kind(BaseModel):
@@ -351,7 +353,8 @@ MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
 CATALOG = load()
 CATEGORIES = CATALOG.categories
 BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
-KINDS: dict[str, Kind] = {}
+RAW: dict[str, Kind] = {}  # each kind as written, which is what gets saved
+KINDS: dict[str, Kind] = {}  # each kind with its category's defaults filled in: what the game reads
 TILES: dict[str, TileKind] = {}
 # derived lists, for code that asks "can I walk through this kind?"
 BLOCKING: set[str] = set()
@@ -361,6 +364,36 @@ ALIASES: dict[str, str] = {}
 DEFAULT_SIZE: dict[str, tuple[int, int]] = {}
 LETTERS: dict[str, str] = {}
 VERSION = [0]  # goes up whenever the catalog changes, so the browser knows to fetch it again
+
+
+def resolve(k: Kind) -> Kind:
+    """A kind with its category's defaults filled in: the top category's, then the sub-category's, then its own
+    fields. A kind with uses of its own keeps only those; one with none gets the category's."""
+    if not CATEGORIES:
+        return k
+    top = k.category.split("/")[0]
+    base: dict = {}
+    for c in dict.fromkeys([top, k.category]):  # top first, then the sub-category (once if they're the same)
+        base.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
+    if not base:
+        return k
+    own = k.model_dump(exclude_unset=True)
+    if "uses" in base and own.get("uses"):
+        base = {x: v for x, v in base.items() if x != "uses"}
+    return Kind.model_validate({**base, **own})
+
+
+def _put(name: str, raw: Kind) -> None:
+    RAW[name] = raw
+    KINDS[name] = resolve(raw)
+
+
+def defaults_of(category: str) -> dict:
+    """The defaults a kind in this category gets (for the objects tab and the builder)."""
+    out: dict = {}
+    for c in dict.fromkeys([category.split("/")[0], category]):
+        out.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
+    return out
 
 
 def _derive() -> None:
@@ -392,7 +425,8 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
         if k.category not in CATEGORIES:  # a category since renamed or removed: unsorted until someone sorts it
             logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
             k.category = "other"
-    KINDS.update(objs)
+    for n, k in objs.items():
+        _put(n, k)
     if objs or tiles:
         _derive()
 
@@ -400,19 +434,21 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
 def reload() -> None:
     """Built-in entries, then yours (catalog/mine/*.json). A broken file of yours is skipped, with a warning."""
     KINDS.clear()
+    RAW.clear()
     TILES.clear()
-    KINDS.update(CATALOG.objects)
+    for n, k in CATALOG.objects.items():
+        _put(n, k)
     TILES.update(CATALOG.tiles)
     for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
             for kind, cat in (d.get("sorted") or {}).items():  # sorted in the objects tab (sort())
-                if kind in KINDS and cat in CATEGORIES:
-                    KINDS[kind] = KINDS[kind].model_copy(update={"category": cat})
+                if kind in RAW and cat in CATEGORIES:
+                    _put(kind, RAW[kind].model_copy(update={"category": cat}))
             for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
-                if kind in KINDS and other not in KINDS and other not in KINDS[kind].aliases:
-                    KINDS[kind] = KINDS[kind].model_copy(update={"aliases": [*KINDS[kind].aliases, other]})
+                if kind in RAW and other not in KINDS and other not in RAW[kind].aliases:
+                    _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
         except (ValueError, ValidationError) as e:
             logging.getLogger("rehearsal").warning("catalog/mine/%s skipped: %s", p.name, e)
     _derive()
@@ -455,19 +491,28 @@ def save_entry(name: str, entry: Kind | TileKind) -> Path:
         if entry.category == "other":
             _unsorted(name)
     path.write_text(json.dumps({section: {name: data}}, indent=2) + "\n")
-    (TILES if section == "tiles" else KINDS)[name] = entry
+    if section == "tiles":
+        TILES[name] = entry
+    else:
+        _put(name, entry)
     _derive()
     return path
 
 
 def category_list() -> str:
     """The categories, one line, for prompts: "food (Food): fruit, baked, ...; other (...)"."""
+    def gives(c: str) -> str:
+        d = CATEGORIES[c].defaults
+        if not d:
+            return ""
+        parts = [x for x in d if x != "uses"] + [u["label"] for u in d.get("uses", [])]
+        return " [gives " + ", ".join(parts) + "]"
     tops = [c for c in CATEGORIES if "/" not in c]
     out = []
     for t in tops:
-        subs = [c.split("/")[1] for c in CATEGORIES if c.startswith(t + "/")]
+        subs = [c for c in CATEGORIES if c.startswith(t + "/")]
         d = CATEGORIES[t].desc
-        out.append(t + (f" ({d})" if d else "") + (f": {t}/" + f", {t}/".join(subs) if subs else ""))
+        out.append(t + (f" ({d})" if d else "") + gives(t) + (": " + ", ".join(s + gives(s) for s in subs) if subs else ""))
     return "; ".join(out)
 
 
@@ -497,7 +542,7 @@ def sort(kind: str, category: str) -> None:
     d["sorted"][kind] = category
     MINE.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(d, indent=2) + "\n")
-    KINDS[kind] = KINDS[kind].model_copy(update={"category": category})
+    _put(kind, RAW[kind].model_copy(update={"category": category}))
     _derive()
 
 
@@ -510,7 +555,10 @@ def listing() -> list[dict]:
                     "traits": [t for t, on in (("carried", k.portable), ("stands on tables", k.on_top),
                                                ("solid", k.solid), ("a seat", k.seat), ("a surface", k.surface),
                                                ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound)) if on],
-                    "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains})
+                    "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains,
+                    "from_category": sorted(x for x in defaults_of(k.category)
+                                            if x not in RAW.get(name, k).model_dump(exclude_unset=True)
+                                            and not (x == "uses" and RAW.get(name, k).uses))})
     return out
 
 
@@ -522,7 +570,7 @@ def save_alias(other: str, kind: str) -> None:
     d["aliases"][other] = kind
     MINE.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(d, indent=2) + "\n")
-    KINDS[kind] = KINDS[kind].model_copy(update={"aliases": [*KINDS[kind].aliases, other]})
+    _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
     _derive()
 
 
@@ -538,7 +586,7 @@ def entries_used(room) -> dict:
                     tls |= {e.tile.to, e.tile.only} - BASE - {""}
     out = {}
     if objs:
-        out["objects"] = {k: KINDS[k].model_dump(exclude_none=True, exclude_defaults=True) for k in sorted(objs)}
+        out["objects"] = {k: RAW.get(k, KINDS[k]).model_dump(exclude_none=True, exclude_defaults=True) for k in sorted(objs)}
     if tls & set(TILES):
         out["tiles"] = {t: TILES[t].model_dump(exclude_defaults=True) for t in sorted(tls & set(TILES))}
     return out

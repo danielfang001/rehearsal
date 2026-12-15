@@ -997,7 +997,9 @@ class MakeObject(BaseModel):
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
-                  "\"food\"); \"other\" only if none does (it's logged, so the list can grow). Categories: "
+                  "\"food\"); \"other\" only if none does (it's logged, so the list can grow). A category gives its kinds what's "
+                  "in [gives ...]: don't write those again, only what's different (an orange's own \"Peel and eat\" "
+                  "replaces food's Eat; any uses of its own replace the category's). Categories: "
                   + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
@@ -1068,8 +1070,8 @@ class ShowEntry(BaseModel):
 def show_entry(d: Draft, a: ShowEntry) -> str:
     from rehearsal import catalog
     n = catalog.kind_of(a.name)
-    if n in catalog.KINDS:
-        return json.dumps(catalog.KINDS[n].model_dump(exclude_none=True, exclude_defaults=True))
+    if n in catalog.KINDS:  # as written: what its category adds isn't part of the entry (catalog.resolve)
+        return json.dumps(catalog.RAW.get(n, catalog.KINDS[n]).model_dump(exclude_none=True, exclude_defaults=True))
     if a.name.lower().strip() in catalog.TILES:
         return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
     return (f"There's no object or floor called {a.name} yet (so make it with make_object). " + "Yours: "
