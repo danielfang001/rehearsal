@@ -310,12 +310,16 @@ try {
   // the Objects tab: an inventory. A category rail, a grid of slots; arrow keys move through them
   await page.click('.st-tabs button[data-tab="objects"]');
   check(await until(() => !!document.querySelector('#startList .slot[data-id="apple"]'), 5000), "the Objects tab lists the apple");
-  await page.click('#startList .rcat[data-cat="food"]');
-  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="food/fruit"]'), 3000), "picking Food opens its sub-categories");
+  await page.click('#startList .rcat[data-cat="consumable"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="consumable/food"]'), 3000), "picking Consumables opens its sub-categories");
+  await page.click('#startList .rcat[data-cat="consumable/food"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="consumable/food/fruit"]'), 3000), "a third level opens under Food");
   const inFood = await page.$$eval("#startList .slot", (els) => els.map((e) => e.dataset.id));
-  check(inFood.includes("apple") && !inFood.includes("sofa"), `Food shows only food (${inFood.join(", ")})`);
+  check(inFood.includes("apple") && !inFood.includes("sofa") && !inFood.includes("beer"), `Food shows only food (${inFood.join(", ")})`);
   await page.click('#startList .slot[data-id="apple"]');
-  check(await until(() => document.querySelector("#oCat")?.value === "food/fruit", 5000), "the apple shows its category, fruit");
+  check(await until(() => document.querySelector("#oCat")?.value === "consumable/food/fruit", 5000), "the apple shows its home category, fruit");
+  check((await text("#startDetail")).includes("(finishes it, leaves apple core)"), "the apple's Eat says it finishes it and leaves a core");
+  await shot("objects-apple");
   check(await until(() => (document.querySelector("#startDetail .opic img")?.naturalWidth ?? 0) > 50, 5000), "the picked object is drawn, large");
   await page.keyboard.press("ArrowRight");
   check(await until(() => document.querySelector("#startList .slot.sel")?.dataset.id !== "apple", 2000), "the arrow keys move to the next slot");
@@ -324,6 +328,8 @@ try {
   await shot("objects");
   await page.click('#startList .chip[data-f="other"]');
   check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Not sorted hides sorted objects");
+  await page.click('#startList .chip[data-f="needs"]');
+  check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Missing something hides complete kinds");
   await page.click('#startList .chip[data-f="all"]');
   await page.click('.st-tabs button[data-tab="scenarios"]');
 } catch (e) {

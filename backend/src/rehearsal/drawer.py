@@ -24,7 +24,7 @@ _lock = threading.Lock()
 
 class Drawn(BaseModel):
     same_as: str = ""  # a kind already in the catalog that this is (a "bread roll" when there's a "dinner roll"); then no entry
-    category: str = ""  # a new entry's category, the most specific that fits; "other" only if none does
+    category: str = ""  # a new entry's home category, the most specific that fits; "other" only if none does
     new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
     entry: str = ""  # the catalog entry as JSON (the entry's own schema has tuples, which claude -p can't take)
 
@@ -43,9 +43,15 @@ def _system() -> str:
             + "\n\nFirst check the things people already carry in this catalog. If one of them is the same thing "
             "under another name (\"cellphone\" and \"phone\", \"bread roll\" and \"dinner roll\"), answer only "
             "`same_as` with its name, and it'll be drawn that way. Something merely similar (a croissant isn't a "
-            "dinner roll) is new.\nA new entry needs its `category`, the most specific that fits; \"other\" only if "
-            "none does, and then `new_category` says what category it would need.\nCARRIED THINGS IN THE CATALOG: "
-            + ", ".join(sorted(k for k, v in catalog.KINDS.items() if v.portable and k != "thing")))
+            "dinner roll) is new.\nCategories exist to give their kinds shared attributes (what they are, what they "
+            "can do, what they must say), and only then to sort them. A new entry needs its home `category`, the "
+            "most specific that fits; \"other\" only if none does, and then `new_category` says what category it "
+            "would need. In the entry, `also` lists more categories it takes attributes from (a candle: home "
+            "lighting, also consumable). Anything consumable (eaten, drunk, smoked, burned down) needs a use of its "
+            "own that finishes it, with what that leaves: {\"finish\": \"empty bottle\"} in its effects, one of the "
+            "kinds in the catalog (LEFTOVERS), or {\"finish\": \"\"} for nothing.\nCARRIED THINGS IN THE CATALOG: "
+            + ", ".join(sorted(k for k, v in catalog.KINDS.items() if v.portable and k != "thing"))
+            + "\nLEFTOVERS: " + ", ".join(sorted(k for k in catalog.KINDS if catalog.in_category(k, "trash"))))
 
 
 def _name(t) -> str:

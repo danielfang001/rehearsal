@@ -7,7 +7,8 @@ How the game works: [docs/MECHANISMS.md](docs/MECHANISMS.md). Open work: [TODO.m
 
 Who sees and hears what, conditions and stats: [docs/SENSES.md](docs/SENSES.md).
 
-Object categories (adding, renaming, merging, splitting): [docs/CATEGORIES.md](docs/CATEGORIES.md).
+Object categories: [docs/CATEGORIES.md](docs/CATEGORIES.md). Categories exist first to give kinds shared attributes
+(defaults and required fields), and second to sort them. Keep that first wherever categories are described.
 
 Words with a fixed meaning (kind, object, category...): [docs/GLOSSARY.md](docs/GLOSSARY.md). Use them as defined;
 add a word there when it first needs explaining.

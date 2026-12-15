@@ -8,7 +8,7 @@ now, what one means as a walk, a door and minutes (`plan`), and the rest of its 
 import logging
 from dataclasses import dataclass
 
-from rehearsal.catalog import KINDS, Use, When, tile_kind, tiles
+from rehearsal.catalog import leftover, KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Character, Furniture, World, sense
 
@@ -141,11 +141,11 @@ HELD = "held:"  # a reference to something in hand by kind or category: "held:be
 
 
 def matches(t: Furniture, want: str) -> bool:
-    """Is this object what a plan described: its kind, its name, or its category (or one under it)?"""
+    """Is this object what a plan described: its kind, its name, or one of its categories at any level ("drink",
+    "consumable/drink", "consumable")?"""
+    from rehearsal.catalog import in_category
     from rehearsal.things import bare, name
-    k = KINDS.get(t.kind)
-    cat = k.category if k else ""
-    return t.kind == want or bare(name(t)) == bare(want) or cat == want or cat.startswith(want + "/")
+    return t.kind == want or bare(name(t)) == bare(want) or in_category(t.kind, want)
 
 
 def bind(w: World, r: str, who: Character) -> tuple[str, str]:
@@ -335,6 +335,10 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     if e.hand_to and other and f.held_by == who.id:
         if things.hand(w, who, f, other):
             done.append(f"{other.name} holds {things.name(f)}")
+    if isinstance(e.finish, str):  # its author marked this use as finishing it, and said what's left
+        was = things.name(f)
+        if things.finish(w, f, e.finish):
+            done.append(f"{was} is finished" + (f", leaving {things.name(f)}" if f in w.things or f in w.room.furniture else ""))
     if e.gone:
         things.gone(w, f)
         done.append(f"{things.name(f)} is gone")
@@ -432,6 +436,7 @@ def listing(w: World, things: list[Furniture]) -> str:
         names = [u.label + ("@<person id>" if u.for_each_person else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
+                 + ("" if leftover(u) is None else f" (finishes it, leaves {leftover(u)})" if leftover(u) else " (finishes it, nothing left)")
                  for u in us]
         if f.held_by:  # only the one holding it can do these
             holder = next((c for c in w.characters if c.id == f.held_by), None)

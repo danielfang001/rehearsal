@@ -78,7 +78,7 @@ after 60 minutes; a closed door blocks sight. Most changes don't need that. An o
 ```
 Grandma takes a bite.            apple_1 condition: "one bite taken"
 ...two scenes later...           apple_1 condition: "half-eaten"
-She finishes it.                 apple_1 condition: "gone"   (off the map; an apple core if the kind says it leaves one)
+She finishes it.                 apple_1 condition: "gone"   (its first finishing use: Eat, which leaves an apple core)
 ```
 
 - A scene line or Do step changes it with one general field, `condition: {"apple_1": "half-eaten"}`. "gone" takes the
@@ -112,7 +112,8 @@ down, then take an apple").
 | `put` | the object goes onto a surface or the floor beside them |
 | `put_in: <kind or id>` | the object goes into a container |
 | `hand_to: person` | the object goes into another person's hands |
-| `gone` | the object is used up (eaten, drunk to nothing): off the map |
+| `gone` | the object is taken away (not finished) |
+| `finish` | this use finishes it, and what's left: `"empty bottle"`, or `""` for nothing (its author's choice; consumables only; docs/CATEGORIES.md) |
 | `becomes: <kind>` | the object turns into another kind where it is (apple → apple core; a full mug → an empty mug; a vase → broken vase) |
 | `make: <kind>` | a new object of that kind, into the person's hands (the coffee machine makes a coffee) |
 
