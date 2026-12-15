@@ -419,10 +419,13 @@ def _fits(room: Room, r: Rect, f: Furniture) -> bool:
 
 
 def _reach(room: Room, start: Tile, walls: set[Tile], r: Rect | None = None) -> set[Tile]:
+    """Tiles reachable from start, up and down stairs too (unless kept inside r)."""
+    from rehearsal.world_map import links
+    stairs = links(room) if r is None else {}
     seen, q = {start}, deque([start])
     while q:
         x, y = q.popleft()
-        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) + ((stairs[(x, y)],) if (x, y) in stairs else ()):
             if n in seen or n in walls or not (0 <= n[0] < room.width and 0 <= n[1] < room.height):
                 continue
             if r is not None and not _in(r, n):

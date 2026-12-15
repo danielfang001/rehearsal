@@ -116,6 +116,22 @@ try {
   await page.screenshot({ path: `${OUT}/${String(++step).padStart(2, "0")}-in-hand.png`,
     clip: { x: Math.max(0, hand.x - 90), y: Math.max(0, hand.y - 90), width: 180, height: 180 } });
 
+  // 4d. a house with two floors: the Thanksgiving house has an upstairs; one floor is shown at a time
+  await page.click("#menuBtn");
+  await page.click("#pzScenarios");
+  await until(() => !document.getElementById("start").hidden, 5000);
+  await page.click('[data-id="thanksgiving"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("floorBar").hidden && document.querySelectorAll("#floorBar button").length === 2, 10000),
+    "a house with an upstairs gets floor buttons");
+  await page.click('#floorBar button[data-floor="upstairs"]');
+  await wait(600);
+  check(await page.evaluate(() => window.scene.viewFloor === "upstairs"), "the upstairs button shows the upstairs");
+  await shot("upstairs");
+  await page.keyboard.press("PageDown");
+  await wait(400);
+  check(await page.evaluate(() => window.scene.viewFloor === ""), "Page Down goes back to the ground floor");
+
   // 5. back to the scenario list, then the builder
   await page.click("#menuBtn");
   await page.click("#pzScenarios");

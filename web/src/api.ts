@@ -36,7 +36,9 @@ export interface Character {
 }
 
 export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string;
-  spec: string; spec_n: number }
+  spec: string; spec_n: number; link?: string /* stairs: the stairs at the other end */ }
+/** A floor above or below the ground floor: its own block of the grid; `over` is the ground tile under its corner. */
+export interface Floor { name: string; level: number; x: number; y: number; w: number; h: number; over: Tile }
 /** An object off the map: in someone's hands, or inside another object (World.things). */
 export interface Thing extends Furniture { held_by: string; inside: string; condition: string }
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -84,7 +86,8 @@ export interface World {
   clock: number;
   time: string;
   start_time: string;
-  room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
+  room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile>;
+    floors?: Floor[] };
   things?: Thing[]; // objects off the map: in hands or inside containers
   suggestion: { label: string; move_to: string; companions: string[] } | null;
   clips: Clip[];

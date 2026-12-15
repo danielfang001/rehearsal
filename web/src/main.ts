@@ -50,6 +50,22 @@ let inGame = false; // playing a scenario (not the start screen or the builder):
 let building = false; // the builder is open: the map shows its draft, and clicks don't play the game
 scene.onWalk = (tile: Tile) => !building && act({ walk_to: tile }, "Walking…");
 scene.onMenu = (tile, x, y) => !building && openMenu(tile, x, y);
+// several floors: a button per floor, top floor first, with how many people are on it (Page Up / Page Down too)
+scene.onFloors = () => {
+  const bar = $("floorBar");
+  const floors = scene.floors();
+  bar.hidden = floors.length === 0;
+  bar.innerHTML = floors.map((f) => `<button data-floor="${f.name}" class="${f.name === scene.viewFloor ? "on" : ""}"
+    title="Show ${f.name || "the ground floor"}">${f.name || "ground floor"}<span class="count">${f.people || ""}</span></button>`).join("");
+  bar.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => scene.showFloor(b.dataset.floor ?? "")));
+};
+window.addEventListener("keydown", (e) => {
+  if ((e.key !== "PageUp" && e.key !== "PageDown") || (e.target as HTMLElement).closest("input, textarea")) return;
+  const floors = scene.floors();
+  const i = floors.findIndex((f) => f.name === scene.viewFloor);
+  const next = floors[i + (e.key === "PageUp" ? -1 : 1)]; // top floor first
+  if (next) { scene.showFloor(next.name); e.preventDefault(); }
+});
 scene.onLineShown = (line) => {
   revealed = Math.max(revealed, state.world.log.indexOf(line) + 1);
   if (line.clip) lastShown = line;

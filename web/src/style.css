@@ -490,3 +490,9 @@ body:not(.building) #bPeople { display: none; }
 #preview li .stext:focus { border-color: #8f6528; background: #1f1e1b; outline: none; }
 #preview li .where { white-space: nowrap; font-size: 12px; }
 #preview li .srow .x { margin-left: 0; }
+
+/* the floor buttons, on a house with several floors (docs/FLOORS.md) */
+#floorBar { position: fixed; top: 122px; left: 50%; transform: translateX(-50%); display: flex; gap: 4px; z-index: 5; }
+#floorBar button { padding: 4px 10px; font-size: 12px; opacity: 0.85; }
+#floorBar button.on { background: var(--gold); color: #1d1c19; opacity: 1; }
+#floorBar .count { opacity: 0.7; margin-left: 4px; }

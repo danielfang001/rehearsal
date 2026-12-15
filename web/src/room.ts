@@ -6,7 +6,7 @@
 
 import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
-import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
+import type { Character, Floor, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
 import * as sfx from "./sfx";
 
@@ -94,6 +94,11 @@ export class RoomScene extends Phaser.Scene {
   onLineShown: (line: LogLine) => void = () => {};
   /** ended=true when the lines played to the end, false when they were cut short. */
   onPlaybackDone: (ended: boolean) => void = () => {};
+  /** the floors changed (which one is shown, who's on each): for the floor buttons */
+  onFloors: () => void = () => {};
+  /** the floor shown ("" the ground floor). Floors are blocks of the grid side by side; one is shown at a time. */
+  viewFloor = "";
+  private covers?: Phaser.GameObjects.Graphics;
   private timers: { at: number; run: () => void; t: Phaser.Time.TimerEvent }[] = [];
 
   constructor() {
@@ -119,7 +124,12 @@ export class RoomScene extends Phaser.Scene {
       this.changed.clear();
       this.drawWorld(world);
       this.drawnScenario = world.scenario_id;
+      this.covers = this.add.graphics().setDepth(40);
+      this.viewFloor = "";
       if (!this.keepCamera) this.fitBuilding(world);
+      const me = world.characters.find((c) => c.is_player);
+      if (me) this.showFloor(this.floorAt(me.pos)?.name ?? "");
+      this.drawCovers();
     } else {
       this.updateFloor(world);
     }
@@ -260,7 +270,7 @@ export class RoomScene extends Phaser.Scene {
       const tile = this.tileAt(p);
       const ev = p.event as MouseEvent;
       // right-click: on bare floor, walk there; on a person, object or wall, show what you can do
-      if (p.button !== 2 || !this.inLot(tile)) return; // left-click on a person selects them (handled by the person)
+      if (p.button !== 2 || !this.inLot(tile) || !this.inView(tile)) return; // left-click on a person selects them (handled by the person)
       const person = over.length > 0 || this.world!.characters.some((c) => c.pos[0] === tile[0] && c.pos[1] === tile[1]);
       const thing = this.thingAt(tile);
       if (person || thing || this.isWall(tile)) return this.onMenu(tile, ev.clientX, ev.clientY);
@@ -482,6 +492,65 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
+  // ---------------------------------------------------------------- floors (docs/FLOORS.md)
+
+  /** The floor a tile belongs to (undefined: the ground floor). */
+  floorAt([x, y]: Tile): Floor | undefined {
+    return this.world?.room.floors?.find((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+  }
+
+  /** Floors to show buttons for, top first, with how many people are on each. */
+  floors(): { name: string; level: number; people: number }[] {
+    const w = this.world;
+    if (!w?.room.floors?.length) return [];
+    const all = [{ name: "", level: 0 }, ...w.room.floors.map((f) => ({ name: f.name, level: f.level }))];
+    return all.sort((a, b) => b.level - a.level).map((f) => ({
+      ...f, people: w.characters.filter((c) => c.status === "present" && (this.floorAt(c.pos)?.name ?? "") === f.name).length,
+    }));
+  }
+
+  /** Show another floor. The camera stays over the same spot of the house, as if looking up or down. */
+  showFloor(name: string) {
+    if (name === this.viewFloor) return this.onFloors();
+    const origin = (n: string) => {
+      const f = this.world?.room.floors?.find((x) => x.name === n);
+      return f ? [f.x - f.over[0], f.y - f.over[1]] : [0, 0];
+    };
+    const [ax, ay] = origin(this.viewFloor), [bx, by] = origin(name);
+    const cam = this.cameras.main;
+    cam.scrollX += (bx - ax) * TILE;
+    cam.scrollY += (by - ay) * TILE;
+    this.viewFloor = name;
+    this.drawCovers();
+    this.onFloors();
+  }
+
+  /** One floor at a time: everything but the shown floor is covered (in the builder, nothing is). */
+  private drawCovers() {
+    const g = this.covers, w = this.world;
+    if (!g || !w) return;
+    g.clear();
+    const floors = w.room.floors ?? [];
+    if (!floors.length || this.editing) return;
+    g.fillStyle(0x16181c, 1);
+    const shown = floors.find((f) => f.name === this.viewFloor);
+    if (!shown) {
+      // on the ground floor, the other floors' blocks look like more of the ground past the lot
+      g.fillStyle(0x4f5c37, 1);
+      for (const f of floors) g.fillRect(f.x * TILE, f.y * TILE, f.w * TILE, f.h * TILE);
+      return;
+    }
+    const [x0, y0, x1, y1] = [-MARGIN, -MARGIN, w.room.width + MARGIN, w.room.height + MARGIN].map((v) => v * TILE);
+    const [fx0, fy0, fx1, fy1] = [shown.x * TILE, shown.y * TILE, (shown.x + shown.w) * TILE, (shown.y + shown.h) * TILE];
+    g.fillRect(x0, y0, x1 - x0, fy0 - y0).fillRect(x0, fy1, x1 - x0, y1 - fy1);
+    g.fillRect(x0, fy0, fx0 - x0, fy1 - fy0).fillRect(fx1, fy0, x1 - fx1, fy1 - fy0);
+  }
+
+  /** Is this tile on the floor being shown? Clicks elsewhere are on a covered floor. */
+  private inView(tile: Tile) {
+    return !this.world?.room.floors?.length || this.editing || (this.floorAt(tile)?.name ?? "") === this.viewFloor;
+  }
+
   private fitBuilding(world: World) {
     const { width, height } = world.room;
     const cam = this.cameras.main;
@@ -553,6 +622,15 @@ export class RoomScene extends Phaser.Scene {
         if (area === "street" && this.areaAt(world, x, y - 1) === "street" && this.areaAt(world, x, y + 1) === "street" && x % 3 === 0)
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
+    // open air on an upper floor: the floor below, faded, as if looking down past the edge
+    for (const f of world.room.floors ?? [])
+      for (let y = f.y; y < f.y + f.h; y++)
+        for (let x = f.x; x < f.x + f.w; x++) {
+          if ((world.room.tiles[y]?.[x] ?? ".") !== ".") continue;
+          const [bx, by] = [x - f.x + f.over[0], y - f.y + f.over[1]];
+          g.fillStyle(0x16181c).fillRect(x * TILE, y * TILE, TILE, TILE);
+          g.fillStyle(cellAt(world, bx, by).wall ? WALL : this.floorColor(world, bx, by), 0.35).fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
     g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
     this.floorFix = this.add.graphics().setDepth(0.5); // floors changed during play (mowed grass)
     for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
@@ -617,6 +695,7 @@ export class RoomScene extends Phaser.Scene {
   /** Walk a pawn tile by tile along a route. Returns walk time in ms. */
   private walkPawn(p: Pawn, route: [number, number][], animate = true): number {
     if (!route.length) return 0;
+    const start = p.tile;
     p.tile = route[route.length - 1];
     p.walking?.stop();
     let i = 0;
@@ -625,7 +704,17 @@ export class RoomScene extends Phaser.Scene {
       if (i > 0) this.repaint(...route[i - 1]); // the floor they just reached (mowed grass)
       if (i >= route.length) return;
       if (i > 0) for (const id of pushed) this.moveThing(id, ...route[i - 1], animate); // one tile behind
-      const [x, y] = center(...route[i++]);
+      const from = i > 0 ? route[i - 1] : start;
+      const to = route[i++];
+      const [x, y] = center(...to);
+      if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > 1 && this.floorAt(to) !== this.floorAt(from)) {
+        // up or down the stairs: they arrive on the other floor at once, and the view follows the player
+        p.root.setPosition(x, y);
+        if (p.id === this.playerId) this.showFloor(this.floorAt(to)?.name ?? "");
+        else this.onFloors();
+        p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
+        return;
+      }
       p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
     };
     step();
@@ -637,6 +726,8 @@ export class RoomScene extends Phaser.Scene {
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
     for (const p of this.pawns.values()) this.drawHands(p);
+    const me = this.world?.characters.find((c) => c.is_player);
+    if (me) this.showFloor(this.floorAt(me.pos)?.name ?? ""); // the view follows you up and down the stairs
     // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
     this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
       for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
