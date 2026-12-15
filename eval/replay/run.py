@@ -1,11 +1,11 @@
 """Run the replay pipeline for one case. From the repo root:
 
-    uv run --project backend python replay/run.py s1e1                 # every stage, skipping ones already done
-    uv run --project backend python replay/run.py s1e1 --from build    # redo from a stage on
-    uv run --project backend python replay/run.py s1e1 --only judge    # just one stage
-    uv run --project backend python replay/run.py s1e1 --runs 5        # play each moment 5 times (default 3)
+    uv run --project backend python eval/replay/run.py s1e1                 # every stage, skipping ones already done
+    uv run --project backend python eval/replay/run.py s1e1 --from build    # redo from a stage on
+    uv run --project backend python eval/replay/run.py s1e1 --only judge    # just one stage
+    uv run --project backend python eval/replay/run.py s1e1 --runs 5        # play each moment 5 times (default 3)
 
-Cases are listed in replay/cases.json. Everything a run makes goes in replay/data/<case>/ (git ignores it).
+Cases are listed in eval/replay/cases.json. Everything a run makes goes in eval/replay/data/<case>/ (git ignores it).
 """
 
 import argparse
