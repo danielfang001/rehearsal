@@ -44,6 +44,24 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
 
 ## Entries
 
+### A finished beer vanished instead of leaving an empty bottle
+- **Seen:** 2026-12-15, Thanksgiving: Marcus "sets the empty bottle on the cooler lid"; no bottle appeared.
+- **Tags:** invented world
+- **Cause:** the scene marked the beer `gone` instead of its Drink use (which turns it into an empty bottle)
+  and Put down.
+- **Proposed fix:** the object check prefers an object's own use when one fits ("finishes the beer" is Drink, not
+  gone). A prompt change: test with real-model turns.
+- **Status:** open (later: small, needs real-model turns)
+
+### "You hand the beer to Marcus" with the beer still in your hand
+- **Seen:** 2026-12-15, Thanksgiving: "grab a beer from the cooler and hand it to Marcus".
+- **Tags:** fake success
+- **Cause:** the planner can only name uses of what you hold when it plans. The beer was in the cooler, so
+  "Give it to Marcus" wasn't listed; the step had no use and was logged as done.
+- **Proposed fix:** a step with no use whose words hand, eat, drink, put down or throw away something you hold by
+  then is carried out with that thing's own use, in code.
+- **Status:** open (fix now: any "get X, then do something with X" plan fails this way)
+
 ### "You take an apple" when the bowl was empty
 - **Seen:** 2026-12-15, Thanksgiving. The log said you took an apple; your hands stayed empty.
 - **Tags:** fake success
