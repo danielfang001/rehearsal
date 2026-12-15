@@ -188,6 +188,11 @@ try {
   if (theirs) check(await page.$$eval("#log .fixbtn", (b) => b.length) > 0, "lines by people in the library have a 'wouldn't say that' button");
   else console.log("skip the 'wouldn't say that' button: no one in the library said or did anything this turn");
   await wait(2500);
+  // the inspector shows what someone needs (the sample's Sam needs a coffee)
+  await page.evaluate(() => [...document.querySelectorAll("#people .person")].find((e) => /Sam/.test(e.textContent ?? ""))?.click());
+  check(await until(() => /Needs\s*coffee/.test(document.getElementById("inspector")?.textContent ?? ""), 5000),
+    "the inspector shows their needs");
+  await shot("inspector-needs");
   await page.mouse.click(700, 450);
   await page.keyboard.press("Escape");
   await wait(300);

@@ -174,6 +174,8 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
 - An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
   often come back to it later. Don't resolve a conflict in one exchange.
+- When two people want the same thing (the last apple, the bathroom, the good chair), what happens follows how
+  they feel about each other: friends joke or share, people who dislike each other bicker or keep score.
 - Breaks: the simulator decides when someone hits their limit. Their block then says BREAKING POINT, and this
   scene shows them breaking, the way THIS person does (their "when upset", their traits). Don't make anyone
   break without it; don't announce it as a rule. Minor: a small, visible crack (goes quiet and starts cleaning,
@@ -254,6 +256,9 @@ def _blocks(w: World, members: list[str]) -> str:
         th = "; ".join(f"{t.label} ({t.mood:+d}, {'while it lasts' if t.situational else f'{t.minutes_left:.0f} min left'})"
                        for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.needs:
+            out.append("needs (100 full, 0 empty): " + "; ".join(
+                f"{n.name} {n.level:.0f}" + (f" (low: {n.feeling or 'feels it'})" if n.level < n.low else "") for n in c.needs))
         if c.breaking:
             out.append(f"BREAKING POINT ({c.breaking.tier}): {c.name} has hit their limit. In this scene they break, "
                        f"the way they do: {c.when_upset or 'as fits who they are'}."

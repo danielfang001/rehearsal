@@ -77,6 +77,10 @@ def when_due(w: World, c: Character, r: Routine) -> int | None:
         return clock_of(w, r.at) if r.last < 0 else None
     if r.mood == "low" and c.mood() >= LOW_MOOD or r.mood == "high" and c.mood() <= HIGH_MOOD:
         return None
+    if r.need:
+        n = next((n for n in c.needs if n.name == r.need), None)
+        if n is None or n.level >= n.low:
+            return None
     if r.last >= 0 and not r.every:
         return None
     t = max(idle_since(w, c) + idle_minutes(w, c) * 60, r.last + int(r.every * 60) if r.last >= 0 else 0)
@@ -112,7 +116,7 @@ def _best(w: World):
             if not r.at and c.id in seen and any(o.id in seen and o.errand and o.errand.why == "routine" and
                                                  abs(t - o.errand.since) < 60 for o in w.npcs() if o is not c):
                 continue
-            key = (0 if r.mood else 1, t)  # a mood routine comes before the ordinary ones
+            key = (0 if r.mood or r.need else 1, t)  # a mood or need routine comes before the ordinary ones
             if best is None or key < best[0]:
                 best = (key, c, r)
     if not best:
@@ -124,7 +128,8 @@ def _best(w: World):
 def _begin(w: World, t: int, c: Character, r: Routine) -> None:
     r.last = t
     start(w, c, Errand(goal=r.what, steps=[s.model_copy() for s in r.steps], needs=list(r.needs),
-                       why="set-up" if r.at else f"mood {r.mood}" if r.mood else "routine", since=t), at=t)
+                       why="set-up" if r.at else f"mood {r.mood}" if r.mood else f"need {r.need}" if r.need else "routine",
+                       since=t), at=t)
 
 
 def _next(w: World, c: Character) -> None:
@@ -134,6 +139,9 @@ def _next(w: World, c: Character) -> None:
     e = c.errand
     if e.step >= len(e.steps):  # the last step's minutes are over: done
         c.errand, c.free_since = None, e.until
+        for n in c.needs:  # a routine for a need fills it
+            if e.why == f"need {n.name}":
+                n.level = 100
         return
     if e.needs and e.steps[e.step].minutes > 0 and not e.step_checked:  # about to get on with it: is it all here?
         e.step_checked = True
@@ -145,6 +153,9 @@ def _next(w: World, c: Character) -> None:
     now = w.clock
     w.clock = e.until  # the step happens when it's due, not when this runs
     try:
+        if s.use and not uses.find(w, s.use):
+            _cant(w, c, s)
+            return
         used = _fill_from_use(w, s, c)
         start, n = tuple(c.pos), len(c.path)
         opening = s.door.endswith(":open")
@@ -168,6 +179,43 @@ def _next(w: World, c: Character) -> None:
         e.until = int(w.clock + max(0, min(s.minutes, MAX_STEP_MINUTES)) * 60)
     finally:
         w.clock = now
+
+
+def _cant(w: World, c: Character, s) -> None:
+    """The use this step names can't happen any more: the last apple is gone, someone else took it. They go and
+    find out (walk there), it's logged as what happened ("reaches for an apple, but there's none left: Sam has
+    the last one"), the errand ends, and they get a small thought. Whoever has the thing and sees this has news,
+    so if they're together, the next scene plays what happens between them."""
+    from rehearsal import things, uses
+    from rehearsal.engine import add_thought, log, walk
+    from rehearsal.perception import visible_people
+    ref = s.use.partition("#")[0].partition("@")[0]
+    fid, _, label = ref.partition(":")
+    f = next((x for x in [*w.room.furniture, *w.things] if x.id == fid), None)
+    start, n = tuple(c.pos), len(c.path)
+    if f is not None and not f.held_by and not f.inside:
+        w.clock += walk(w, c, f"at:{fid}", keep_path=True)
+    m = re.match(r"take (.+?) from", label, re.I)
+    what = m.group(1) if m else ""
+    holder = None
+    if what:  # who has one: someone they can see first
+        seen = visible_people(w, c)
+        has_one = [w.char(t.held_by) for t in w.things if t.held_by and t.held_by != c.id
+                   and _bare(things.name(t)) == _bare(what)]
+        holder = next((o for o in has_one if o.id in seen), has_one[0] if has_one else None)
+    where = f" in {uses.the(f)}" if f is not None and what else ""
+    text = (f"reaches for {what}{where}, but there's none left" if what else
+            f"goes to {label.replace('{the}', uses.the(f) if f else 'it').lower()}, but can't")
+    if holder:
+        text += f": {holder.name} has the last one"
+    line = log(w, "action", text + ".", c.id)
+    line.errand = c.errand.goal
+    if len(c.path) > n:  # the browser plays the walk just before this line
+        line.walk = [start] + (c.path[n:] if n else c.path[1:])
+    if what:
+        add_thought(c, f"{holder.name} took the last {_bare(what)}" if holder else f"no {_bare(what)} left", -3 if holder else -2, 30)
+    c.action = text
+    c.errand, c.free_since = None, w.clock
 
 
 def _bare(s: str) -> str:

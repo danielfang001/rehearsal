@@ -216,6 +216,8 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
                 done.append(f"{who.name} went over {n} tiles")
         else:
             _effect(w, who, f, e, item, other, done)
+    from rehearsal.engine import fill_needs
+    fill_needs(who, fill(u.label, f))  # "Eat the apple" fills hunger
     return "; ".join(done)
 
 

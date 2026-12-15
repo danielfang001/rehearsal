@@ -46,6 +46,19 @@ class Situation(BaseModel):
     alone: bool = False  # nobody else can see or hear them
 
 
+class Need(BaseModel):
+    """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
+    `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
+
+    name: str  # "hunger"
+    level: float = 80  # 0 empty, 100 full; the scenario's start (skipped lunch: 30)
+    per_hour: float = 10  # how much it drops each game hour
+    low: float = 30  # below this they feel it
+    feeling: str = ""  # the thought while low: "Starving"
+    mood: int = -4
+    filled_by: list[str] = []  # uses that fill it, by a word in their label: ["Eat", "Drink"]
+
+
 class Break(BaseModel):
     """A mental break about to happen: the next scene with this person plays it."""
 
@@ -89,6 +102,7 @@ class Character(BaseModel):
     errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
     routines: "list[Routine]" = []  # what they do on their own now and then, on this map
     bothers: list[Situation] = []  # what around them changes their mood while it's true (written by the builder)
+    needs: list[Need] = []  # what runs down and gets filled: hunger, tiredness, a smoke
     breaking: Break | None = None  # at their limit: the next scene with them plays the break
     free_since: int = 0  # clock when their last errand ended
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
@@ -161,6 +175,7 @@ class Routine(BaseModel):
     end: str = ""  # not after this clock time
     at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
     mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
+    need: str = ""  # only when this need is low ("hunger"); finishing it fills the need
     last: int = -1  # clock when it last started (-1 never)
 
 

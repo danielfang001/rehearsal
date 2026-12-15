@@ -490,3 +490,4 @@ body:not(.building) #bPeople { display: none; }
 #preview li .stext:focus { border-color: #8f6528; background: #1f1e1b; outline: none; }
 #preview li .where { white-space: nowrap; font-size: 12px; }
 #preview li .srow .x { margin-left: 0; }
+.need { display: grid; grid-template-columns: 5.5em 1fr; align-items: center; gap: 6px; font-size: 12px; margin: 2px 0; }

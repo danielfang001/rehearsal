@@ -31,6 +31,7 @@ export interface Character {
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
+  needs?: Need[]; // what runs down and gets filled: hunger, a smoke
   breaking?: { tier: "minor" | "major" | "extreme"; since: number } | null; // at their limit: the next scene plays the break
   opinions: Record<string, number>;
   area: string;
@@ -172,8 +173,12 @@ export interface DraftPerson {
   activity?: string; start?: string; color: string; base_mood?: number;
   routines?: Routine[]; // what they do on their own now and then
   bothers?: Situation[]; // what around them changes their mood while it's true
+  needs?: Partial<Need>[]; // what runs down and gets filled
   when_upset?: string;
 }
+
+/** Something that runs down over time and gets filled (backend state.Need). */
+export interface Need { name: string; level: number; per_hour: number; low: number; feeling: string; mood: number; filled_by: string[] }
 
 /** Something around a person that changes their mood while it's true (backend state.Situation). */
 export interface Situation { label: string; mood: number; near?: string; state?: string; person?: string; area?: string;

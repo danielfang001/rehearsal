@@ -101,6 +101,10 @@ opinions, activity.
   low. Ask the user, a little and a lot ("What does she do when she's a bit upset with you? And really upset?").
   If they don't know or skip, write your best guess from what you know of the person (change_person when_upset,
   or save_to_library for someone with a file), and tell the user it's a guess. `look` lists who's missing it.
+- Needs: with set_needs, give a person who matters 1-2 things that run down, from their habits and their day:
+  a smoker's smoke, hunger for someone who skipped lunch (start it low), tiredness after a double shift. Give
+  each need a way to fill it: a routine with `need` (set_routines: Sam goes out for a smoke when he needs one)
+  or uses that fill it (`filled_by` ["Eat"], with food on the map). Most people need none.
 - Mood from the place: with set_bothers, give each person who matters 1-3 things on this map that lift or lower
   their mood while they're true, from who they are: Mom hates the TV on at dinner (near the TV, state on, -4);
   Dad relaxes in the garden (area garden, +3); Sam tenses up when Jordan is around, if they're fighting (person
@@ -262,6 +266,8 @@ class BuildSession:
                                              "really upset: closes the door and doesn't come out"})
             self.draft.run("set_bothers", {"person": "sam", "bothers": [
                 {"label": "Finally some quiet", "mood": 2, "area": "manager's office", "alone": True}]})
+            self.draft.run("set_needs", {"person": "sam", "needs": [
+                {"name": "coffee", "level": 60, "per_hour": 12, "feeling": "Needs a coffee", "mood": -3, "filled_by": ["coffee"]}]})
         time.sleep(0.05)
         self._say("agent", "(offline) Built a sample office.")
 

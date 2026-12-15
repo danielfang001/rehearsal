@@ -1733,3 +1733,77 @@ def test_builder_sets_what_bothers_people_and_asks_how_they_get_upset():
     msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "Jordan's around", "mood": -3, "person": "jordan"}]})[:2]
     assert good and "mood while person jordan: Jordan's around (-3)" in d.run("look", {})[0]
     assert d.world()[0].char("sam").bothers[0].person == "jordan"
+
+
+def _one_apple_left():
+    """Roommates with a fruit bowl that has one apple, both roommates off to grab it at 10 and 11 minutes."""
+    from rehearsal import things
+    from rehearsal.state import ErrandStep, Furniture, Routine, World
+    w = server.load_scenario("roommates")
+    desk = next(f for f in w.room.furniture if f.kind == "desk")
+    w.room.furniture.append(Furniture(id="bowl", kind="fruit bowl", x=desk.x, y=desk.y))
+    w = World.model_validate(w.model_dump())
+    for t in [t for t in w.things if t.inside == "bowl"][1:]:
+        things.gone(w, t)
+    for cid, at in (("sam", 10), ("jordan", 11)):
+        c = w.char(cid)
+        c.errand = None
+        h, m = (int(v) for v in w.start_time.split(":"))
+        c.routines = [Routine(what="grab an apple", at=f"{(h + (m + at) // 60) % 24:02d}:{(m + at) % 60:02d}",
+                              steps=[ErrandStep(text="takes an apple from the fruit bowl", use="bowl:Take an apple from {the}")])]
+    return w
+
+
+def test_the_second_one_to_the_last_apple_finds_it_gone():
+    w = _one_apple_left()
+    w.clock += 15 * 60
+    tick(w, 15 * 60)
+    assert w.char("sam").holding == ["an apple"] and w.char("jordan").holding == []
+    line = next(l for l in w.log if l.speaker == "jordan")
+    assert line.text == "reaches for an apple in the fruit bowl, but there's none left: Sam has the last one."
+    assert any(t.label == "Sam took the last apple" for t in w.char("jordan").thoughts)
+    assert w.char("jordan").errand is None
+    # Sam saw it (they're both at the bowl): news for both, so they get a scene together
+    from rehearsal.perception import has_news
+    assert "sam" in line.witnesses and has_news(w, w.char("sam"))
+
+
+def test_needs_run_down_start_their_routine_and_get_filled():
+    from rehearsal import things, uses
+    from rehearsal.state import ErrandStep, Need, Routine
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    sam.errand, sam.routines = None, [Routine(what="have a smoke", need="smoke", every=1,
+                                              steps=[ErrandStep(text="goes out for a smoke", minutes=5)])]
+    sam.needs = [Need(name="smoke", level=40, per_hour=15, low=30, feeling="Needs a smoke", mood=-3),
+                 Need(name="hunger", level=90, per_hour=5, feeling="Hungry", filled_by=["Eat"])]
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 40 - 7.5: not low yet
+    assert not any(l.speaker == "sam" for l in w.log)
+    assert not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 25: low, so the routine starts
+    assert any("goes out for a smoke" in l.text for l in w.log if l.speaker == "sam")
+    w.clock += 10 * 60
+    tick(w, 10 * 60)  # the smoke is done: full again, and the feeling is gone
+    smoke = next(n for n in sam.needs if n.name == "smoke")
+    assert smoke.level > 95 and not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    # hunger: eating fills it
+    hunger = next(n for n in sam.needs if n.name == "hunger")
+    hunger.level = 10
+    tick(w, 1)
+    assert any(t.label == "Hungry" and t.situational for t in sam.thoughts)
+    apple = things.make(w, sam, "apple")
+    uses.run(w, sam, f"{apple.id}:Eat {{the}}")
+    assert hunger.level == 100
+
+
+def test_builder_sets_needs():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    msg, good = d.run("set_needs", {"person": "sam", "needs": [{"name": "hunger", "level": 30, "per_hour": 8,
+                                                               "feeling": "Starving", "filled_by": ["Eat"]}]})[:2]
+    assert good, msg
+    assert "need hunger: starts 30, -8/h, low below 30 (Starving)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").needs[0].level == 30

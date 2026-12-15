@@ -253,6 +253,12 @@ person stays where they are, whatever the text says. If a line's action sounds l
   - After that scene: a "Let it out" thought (+4, +8 or +12 for 90 minutes) so breaks don't chain. At extreme,
     the engine walks them out (as the old single threshold did).
   - The inspector shows "at breaking point (minor)" next to the mood while it's waiting to play.
+- **Needs** (`Character.needs`, written by the builder with `set_needs`): things that run down and get filled, like
+  hunger or a smoker's smoke. Each has a level (100 full), how much it drops per game hour, a `low` mark, a
+  `feeling` and its mood. Below `low` the feeling is a thought ("Starving", −4) and their routines with that
+  `need` start, ahead of ordinary routines. Finishing such a routine fills it, and so does any use with one of
+  its `filled_by` words in its label ("Eat the apple" for hunger). Shown in the person's prompt block, as bars in
+  the inspector, and on the builder card.
 - **What they do when upset** (`when_upset`) is what breaks are played from, so it's collected for everyone: the
   interview asks it first ("a bit upset? and really upset?"), the builder asks the user or writes a guess and
   says so, `look` lists who's missing it, and a person card with no character file has a box for it.
@@ -494,6 +500,11 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   first. That's worked out inside a jump of the clock, so during a 30-minute Wait people get on with things at
   the right minutes. In your view, two people don't start routines within a minute of each other. A set-up
   starts at its time whatever they're doing.
+- **Gone when they get there:** if a step's use can't happen any more (the last apple was taken), they still walk
+  there, and the step is logged as what happened: "reaches for an apple in the fruit bowl, but there's none left:
+  Sam has the last one" (`errands._cant`). The errand ends with a small thought ("Sam took the last apple", −3).
+  Whoever has the thing and sees this has news, so if they're together the next scene plays what happens between
+  them, and the prompt says that wanting the same thing goes the way they feel about each other.
 - **Needs:** an errand can list things they must hold ("a lighter"). Before the first step that takes time (the
   smoke itself), the game checks. If something's missing and it's on the map (an object whose label or kind
   matches), they go back for it, pick it up, and return. If it's nowhere, they give up with a short annoyed

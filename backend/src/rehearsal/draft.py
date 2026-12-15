@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, Routine, Situation, World
+from rehearsal.state import Need, Room, Routine, Situation, World
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -222,6 +222,12 @@ def look(d: Draft) -> str:
             out.append(f"  when upset: {upset or '(unknown)'}")
             if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
                 missing_upset.append(c["name"])
+        for n in c.get("needs", []):
+            need = Need(**n)
+            fed = [r["what"] for r in c.get("routines", []) if r.get("need") == need.name]
+            out.append(f"  need {need.name}: starts {need.level:.0f}, -{need.per_hour:g}/h, low below {need.low:g}"
+                       f" ({need.feeling or 'no feeling'}); filled by uses with {need.filled_by or 'nothing'}"
+                       + (f" and routine {', '.join(fed)}" if fed else ""))
         for b in c.get("bothers", []):
             when = ", ".join(f"{k} {v}" for k, v in b.items() if k not in ("label", "mood") and v)
             out.append(f"  mood while {when}: {b['label']} ({b['mood']:+d})")
@@ -784,7 +790,7 @@ class RoutinesSet(BaseModel):
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
+      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
       "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
       "routines out by itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
@@ -856,6 +862,32 @@ def set_bothers(d: Draft, a: BothersSet) -> str:
     c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
                     for b in a.bothers]
     return f"{c['name']}'s mood now changes with: " + ("; ".join(f"{b.label} ({b.mood:+d})" for b in a.bothers) or "nothing")
+
+class NeedsSet(BaseModel):
+    person: str
+    needs: list[Need]  # replaces all of theirs; [] removes them
+
+
+@tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
+      "a smoke, some quiet. Each: `name` (\"hunger\"), `level` at the start (100 full, 0 empty; skipped lunch: "
+      "30), `per_hour` (how much it drops each game hour: hunger ~8, a smoker's smoke ~15), `low` (below this they "
+      "feel it, default 30), `feeling` (the thought while low: \"Starving\"), `mood` (-2 to -8) and `filled_by` "
+      "(words of uses that fill it: [\"Eat\"], [\"Drink\"]). A routine with `need` set starts when it's low and "
+      "fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
+      "people need none.")
+def set_needs(d: Draft, a: NeedsSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's needs aren't simulated")
+    names = [n.name for n in a.needs]
+    if len(set(names)) < len(names):
+        raise ValueError("two needs with the same name")
+    c["needs"] = [n.model_copy(update={"level": max(0, min(100, n.level)), "low": max(1, min(99, n.low))})
+                  .model_dump(exclude_defaults=True) | {"name": n.name} for n in a.needs]
+    return f"{c['name']} now has needs: " + (", ".join(f"{n.name} (starts {n.level:.0f}, -{n.per_hour:g}/h)" for n in a.needs) or "none")
+
 
 class LibrarySave(BaseModel):
     person: str  # the person's id in this draft

@@ -567,6 +567,8 @@ function npcPanel(w: World, c: Character) {
     ${c.errand ? `<p class="muted" title="${esc(c.errand.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n"))}">Up to: ${esc(c.errand.goal)}${c.errand.why ? ` <span class="small">(${esc(c.errand.why)})</span>` : ""}</p>` : ""}
     <div class="label">Mood <b>${c.mood_now}</b>${c.breaking ? ` <span class="neg" title="Their mood is low enough that they break; the next scene shows how">at breaking point (${c.breaking.tier})</span>` : ""}</div>
     <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>
+    ${c.needs?.length ? `<div class="label">Needs</div>${c.needs.map((n) => `<div class="need" title="${esc(`drops ${n.per_hour} an hour; below ${n.low}: ${n.feeling || "they feel it"}`)}">
+      <span>${esc(n.name)}</span><div class="bar"><div style="width:${Math.round(n.level)}%;background:${n.level < n.low ? "var(--neg)" : "var(--pos)"}"></div></div></div>`).join("")}` : ""}
     <div class="label">Thoughts <span class="muted">(base ${c.base_mood})</span></div>
     <ul class="thoughts">${thoughts}</ul>
     <div class="label">Opinions</div>${opinions}

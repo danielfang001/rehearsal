@@ -40,7 +40,7 @@ const STEP_NAMES: Record<string, string> = {
   set_event: "added an event", remove_event: "removed an event", undo: "undo",
   draw_room: "drew a room", paint: "painted tiles", change_area: "changed an area", place_furniture: "placed furniture",
   resize_map: "resized the map", set_routines: "set what someone does on their own",
-  set_bothers: "set what changes someone's mood",
+  set_bothers: "set what changes someone's mood", set_needs: "set what someone needs",
 };
 
 const INTRO = `<div class="intro">
@@ -272,6 +272,10 @@ export class Builder {
           ${(c.routines ?? []).map((r, i) => `<div class="routine" title="${esc(r.steps.map((s, j) => `${j + 1}. ${s.text}`).join("\n"))}">
             <span>${esc(r.what)} <span class="hint">${esc(routineWhen(r))}</span></span>
             <button class="small" data-unroutine="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">nothing yet</div>`}</div>
+        <div class="pf">Needs <span class="hint">run down over time; ask the builder to add or change them</span>
+          ${(c.needs ?? []).map((n, i) => `<div class="routine">
+            <span>${esc(n.name ?? "")} <span class="hint">starts ${Math.round(n.level ?? 80)}, -${n.per_hour ?? 10}/h${n.feeling ? `; low: ${esc(n.feeling)}` : ""}</span></span>
+            <button class="small" data-unneed="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">none</div>`}</div>
         <div class="pf">Mood from the place <span class="hint">while it's true; ask the builder to add or change them</span>
           ${(c.bothers ?? []).map((b, i) => `<div class="routine">
             <span>${esc(b.label)} <span class="${b.mood >= 0 ? "pos" : "neg"}">${b.mood > 0 ? "+" : ""}${b.mood}</span> <span class="hint">${esc(situationWhen(b))}</span></span>
@@ -290,6 +294,12 @@ export class Builder {
           if (k === "base_mood") return this.edit("change_person", { id, base_mood: Math.max(1, Math.min(100, Number(v) || 50)) });
           if (!v) return k === "name" ? this.run(api.build.state()) : this.edit("change_person", { id, clear: [k] });
           this.edit("change_person", { id, [k]: el.hasAttribute("data-lines") ? v.split("\n").map((s) => s.trim()).filter(Boolean) : v });
+        };
+      }
+      for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unneed]")) {
+        x.onclick = () => {
+          const c = this.st?.draft.characters.find((p) => p.id === id);
+          this.edit("set_needs", { person: id, needs: (c?.needs ?? []).filter((_, i) => i !== Number(x.dataset.unneed)) });
         };
       }
       for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unbother]")) {

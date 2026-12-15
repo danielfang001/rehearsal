@@ -588,8 +588,12 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
 
 
 def tick(w: World, seconds: float) -> None:
-    """Thoughts and memories fade with game time, and states that end by themselves end (the dishwasher's run)."""
+    """Thoughts and memories fade with game time, needs run down, and states that end by themselves end (the
+    dishwasher's run)."""
     timers(w)
+    for c in w.npcs():
+        for n in c.needs:
+            n.level = max(0.0, n.level - n.per_hour * seconds / 3600)
     errands.run(w)
     mins = seconds / 60
     for c in w.characters:
@@ -635,10 +639,22 @@ def situations(w: World) -> None:
         c.thoughts = [t for t in c.thoughts if not t.situational]
         if c.status != "present":
             continue
+        for n in c.needs:
+            if n.level < n.low:
+                c.thoughts.append(Thought(label=n.feeling or f"needs {n.name}", mood=max(-MAX_DELTA, min(MAX_DELTA, n.mood)),
+                                          minutes_left=0, situational=True))
         for s in c.bothers:
             if holds(w, c, s):
                 c.thoughts.append(Thought(label=s.label, mood=max(-MAX_DELTA, min(MAX_DELTA, s.mood)), minutes_left=0,
                                           situational=True))
+
+
+def fill_needs(c: Character, label: str) -> None:
+    """A use whose label has one of a need's words ("Eat the apple" for hunger) fills that need."""
+    words = set(re.findall(r"[a-z]+", label.lower()))
+    for n in c.needs:
+        if any(f.lower() in words for f in n.filled_by):
+            n.level = 100
 
 
 def check_breaks(w: World, rng: random.Random, minutes: float) -> None:
