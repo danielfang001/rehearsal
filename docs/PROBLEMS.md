@@ -49,7 +49,55 @@ Entries: Dad's music.
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
+**map missing: a real place has it, our map doesn't.** The player asks for something any real place of that
+kind has, and the planner makes do with the nearest object. Entries: no fridge in the roommates' kitchen.
+
+**game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
+action, so the planner picks a use that's close and the world ends up wrong. Entries: putting the beer back.
+
+These two and fake success are what the freedom tests (eval/freedom) look for.
+
 ## Entries
+
+### "You sit down on the sofa next to Nani" and you're standing
+- **Seen:** 2026-12-15, freedom test `test_sit_next_to_nani` (Thanksgiving), 3 of 3 runs.
+- **Tags:** fake success, scenario text contradicts the map
+- **Cause:** the step had the sofa's Sit use and `move_to=near:nani`. A step that already has a `move_to` keeps
+  it (`engine._fill_from_use` only fills an empty one), so the walk goes next to Nani and the use's own
+  `go: seat` never happens. `check_plan` sets `near:nani` because Nani isn't on a seat: she starts at (7,8), one
+  tile in front of the sofa (row y=7), though her activity says "on the big sofa". Dad too.
+- **Proposed fix:** a step whose use is a Sit goes to the seat (the spot nearest the person named), whatever
+  `move_to` says; and put Nani and Dad on the sofa in thanksgiving.json.
+- **Status:** open
+
+### "Hand him the lighter" and you still hold it
+- **Seen:** 2026-12-15, freedom test `test_bring_dad_his_lighter` (Thanksgiving), 3 of 3 runs.
+- **Tags:** fake success
+- **Cause:** the planner wrote the hand-over step with no use (`use=""`), not `held:lighter:Give {the} to
+  {name}@dad`, so the engine only logged the words. Same failure as the beer before the `held:` fix: the fix
+  works when the planner names the use, and here it didn't.
+- **Proposed fix:** the code fallback first proposed for the beer: a step with no use whose words hand, give,
+  eat, drink or put down something you hold is carried out with that thing's own use.
+- **Status:** open
+
+### "Put the beer back in the cooler" leaves it on the ground
+- **Seen:** 2026-12-15, freedom test `test_put_the_beer_back` (Thanksgiving), 3 of 3 runs.
+- **Tags:** game can't
+- **Cause:** something in your hand has only "Put {the} down" and "Throw {the} away" (into a bin) as uses
+  (`uses.py:79`). There's no use for putting it into a container, so the planner picks Put down next to the
+  cooler and the cooler stays at 5.
+- **Proposed fix:** a held use "Put {the} in {container}" for every container nearby, done with
+  `things.put_in`, as Throw away already does for bins.
+- **Status:** open
+
+### No fridge in the roommates' kitchen; "a cold soda" becomes "a drink"
+- **Seen:** 2026-12-15, freedom test `test_soda_from_the_fridge` (roommates), 3 of 3 runs.
+- **Tags:** map missing
+- **Cause:** the roommates map has no fridge. The planner used a kitchen counter's "Get something from {the}",
+  whose effect always makes "a drink" (catalog/base.json), so the soda the player asked for is lost.
+- **Proposed fix:** a fridge in the roommates kitchen; and "Get something from" makes what the player asked for
+  when it fits the place (a soda, a glass of water), not always "a drink".
+- **Status:** open
 
 ### Thanksgiving's text said football and loud music; the map's TV was off
 - **Seen:** 2026-12-15, checking the music fix with real turns: Dad still "raises his voice over the music".
