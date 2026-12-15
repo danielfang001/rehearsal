@@ -1,0 +1,1003 @@
+{
+ "scenario_id": "thanksgiving",
+ "title": "Thanksgiving: telling them you're quitting",
+ "premise": "Thanksgiving at your parents' house. You're in your third year of medical school and you've decided to drop out to train as a chef. Your parents have told everyone you'll be a doctor. Everyone in the house is hiding something, and some of them know each other's secrets.",
+ "setting": "Thanksgiving evening at your parents' house. Football on in the living room, the turkey in the oven, a beer cooler out back by the shed, coats piled on the guest bed. Dinner is at 6:15.",
+ "player_goal": "Tell your parents you're leaving med school to become a chef, before Priya's announcement at dessert, without the night turning into a fight.",
+ "start_time": "17:30",
+ "seed": 11,
+ "room": {
+  "width": 40,
+  "height": 34,
+  "building": {
+   "x": 4,
+   "y": 5,
+   "w": 31,
+   "h": 18
+  },
+  "areas": [
+   {
+    "name": "living room",
+    "x": 5,
+    "y": 6,
+    "w": 16,
+    "h": 9,
+    "desc": "loud music, people dancing; hard to hear anything quieter than a raised voice",
+    "floor": "#b88f6a",
+    "door": ""
+   },
+   {
+    "name": "kitchen",
+    "x": 22,
+    "y": 6,
+    "w": 12,
+    "h": 9,
+    "desc": "drinks on the island; people crowd in and out",
+    "floor": "#e2e5e8",
+    "door": ""
+   },
+   {
+    "name": "bathroom",
+    "x": 5,
+    "y": 16,
+    "w": 5,
+    "h": 6,
+    "desc": "small bathroom with a lock",
+    "floor": "#cfe0e8",
+    "door": "door_bath"
+   },
+   {
+    "name": "coat room",
+    "x": 11,
+    "y": 16,
+    "w": 10,
+    "h": 6,
+    "desc": "a bedroom with everyone's coats piled on the bed",
+    "floor": "#c4b6d6",
+    "door": "door_coats"
+   },
+   {
+    "name": "den",
+    "x": 22,
+    "y": 16,
+    "w": 12,
+    "h": 6,
+    "desc": "quiet room with records and a couch; the music is muffled here",
+    "floor": "#9fb39a",
+    "door": "door_den"
+   },
+   {
+    "name": "front yard",
+    "x": 0,
+    "y": 2,
+    "w": 40,
+    "h": 3,
+    "desc": "path to the front door; people arrive here",
+    "floor": "#7da35d",
+    "door": ""
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 2,
+    "desc": "quiet residential street with parked cars",
+    "floor": "#4a4d52",
+    "door": ""
+   },
+   {
+    "name": "backyard",
+    "x": 2,
+    "y": 24,
+    "w": 36,
+    "h": 9,
+    "desc": "string lights, a fire pit and a grill; people talk in small groups",
+    "floor": "#6f9b52",
+    "door": ""
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 34,
+    "desc": "",
+    "floor": "",
+    "door": ""
+   }
+  ],
+  "furniture": [
+   {
+    "id": "wall1",
+    "kind": "wall",
+    "x": 21,
+    "y": 6,
+    "w": 1,
+    "h": 3
+   },
+   {
+    "id": "wall2",
+    "kind": "wall",
+    "x": 21,
+    "y": 12,
+    "w": 1,
+    "h": 3
+   },
+   {
+    "id": "wall3",
+    "kind": "wall",
+    "x": 5,
+    "y": 15,
+    "w": 2,
+    "h": 1
+   },
+   {
+    "id": "wall4",
+    "kind": "wall",
+    "x": 8,
+    "y": 15,
+    "w": 8,
+    "h": 1
+   },
+   {
+    "id": "wall5",
+    "kind": "wall",
+    "x": 17,
+    "y": 15,
+    "w": 10,
+    "h": 1
+   },
+   {
+    "id": "wall6",
+    "kind": "wall",
+    "x": 28,
+    "y": 15,
+    "w": 6,
+    "h": 1
+   },
+   {
+    "id": "wall7",
+    "kind": "wall",
+    "x": 10,
+    "y": 16,
+    "w": 1,
+    "h": 6
+   },
+   {
+    "id": "wall8",
+    "kind": "wall",
+    "x": 21,
+    "y": 16,
+    "w": 1,
+    "h": 6
+   },
+   {
+    "id": "door_bath",
+    "kind": "door",
+    "x": 7,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the bathroom door",
+    "state": "closed"
+   },
+   {
+    "id": "door_coats",
+    "kind": "door",
+    "x": 16,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the coat room door",
+    "state": "open"
+   },
+   {
+    "id": "door_den",
+    "kind": "door",
+    "x": 27,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "label": "the den door",
+    "state": "open"
+   },
+   {
+    "id": "door_front",
+    "kind": "door",
+    "x": 12,
+    "y": 5,
+    "w": 1,
+    "h": 1,
+    "label": "the front door",
+    "state": "open"
+   },
+   {
+    "id": "door_back",
+    "kind": "door",
+    "x": 18,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "label": "the back door",
+    "state": "open"
+   },
+   {
+    "id": "sofa14",
+    "kind": "sofa",
+    "x": 6,
+    "y": 7,
+    "w": 5,
+    "h": 1,
+    "label": "the big sofa"
+   },
+   {
+    "id": "tv15",
+    "kind": "tv",
+    "x": 14,
+    "y": 6,
+    "w": 4,
+    "h": 1,
+    "label": "the TV"
+   },
+   {
+    "id": "plant16",
+    "kind": "plant",
+    "x": 20,
+    "y": 6,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "counter17",
+    "kind": "counter",
+    "x": 25,
+    "y": 10,
+    "w": 5,
+    "h": 2,
+    "label": "the kitchen island"
+   },
+   {
+    "id": "counter18",
+    "kind": "counter",
+    "x": 23,
+    "y": 6,
+    "w": 7,
+    "h": 1,
+    "label": "the stove"
+   },
+   {
+    "id": "counter19",
+    "kind": "counter",
+    "x": 32,
+    "y": 6,
+    "w": 2,
+    "h": 2,
+    "label": "the fridge"
+   },
+   {
+    "id": "bed20",
+    "kind": "bed",
+    "x": 14,
+    "y": 18,
+    "w": 3,
+    "h": 3,
+    "label": "the guest bed covered in coats"
+   },
+   {
+    "id": "sofa21",
+    "kind": "sofa",
+    "x": 24,
+    "y": 20,
+    "w": 5,
+    "h": 1,
+    "label": "the den couch"
+   },
+   {
+    "id": "shelf22",
+    "kind": "shelf",
+    "x": 31,
+    "y": 17,
+    "w": 2,
+    "h": 4,
+    "label": "the bookshelf"
+   },
+   {
+    "id": "counter23",
+    "kind": "counter",
+    "x": 8,
+    "y": 26,
+    "w": 2,
+    "h": 1,
+    "label": "the grill"
+   },
+   {
+    "id": "bin24",
+    "kind": "bin",
+    "x": 20,
+    "y": 28,
+    "w": 1,
+    "h": 1,
+    "label": "the old ashtray behind the shed"
+   },
+   {
+    "id": "chair25",
+    "kind": "chair",
+    "x": 18,
+    "y": 27,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair26",
+    "kind": "chair",
+    "x": 22,
+    "y": 27,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair27",
+    "kind": "chair",
+    "x": 18,
+    "y": 29,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "chair28",
+    "kind": "chair",
+    "x": 22,
+    "y": 29,
+    "w": 1,
+    "h": 1
+   },
+   {
+    "id": "desk29",
+    "kind": "desk",
+    "x": 28,
+    "y": 27,
+    "w": 3,
+    "h": 1,
+    "label": "the patio table"
+   },
+   {
+    "id": "tree0",
+    "kind": "tree",
+    "x": 3,
+    "y": 26,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree1",
+    "kind": "tree",
+    "x": 35,
+    "y": 25,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree2",
+    "kind": "tree",
+    "x": 3,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree3",
+    "kind": "tree",
+    "x": 14,
+    "y": 32,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree4",
+    "kind": "tree",
+    "x": 33,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree5",
+    "kind": "tree",
+    "x": 1,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree6",
+    "kind": "tree",
+    "x": 37,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree7",
+    "kind": "tree",
+    "x": 1,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "tree8",
+    "kind": "tree",
+    "x": 37,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "label": "a tree"
+   },
+   {
+    "id": "car39",
+    "kind": "car",
+    "x": 4,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "label": "a parked car"
+   },
+   {
+    "id": "car40",
+    "kind": "car",
+    "x": 26,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "label": "a parked car"
+   },
+   {
+    "id": "dining_table",
+    "kind": "desk",
+    "x": 12,
+    "y": 11,
+    "w": 4,
+    "h": 1,
+    "label": "the dining table"
+   },
+   {
+    "id": "dchair1",
+    "kind": "chair",
+    "x": 12,
+    "y": 10,
+    "label": ""
+   },
+   {
+    "id": "dchair2",
+    "kind": "chair",
+    "x": 14,
+    "y": 10,
+    "label": ""
+   },
+   {
+    "id": "dchair3",
+    "kind": "chair",
+    "x": 12,
+    "y": 12,
+    "label": ""
+   },
+   {
+    "id": "dchair4",
+    "kind": "chair",
+    "x": 14,
+    "y": 12,
+    "label": ""
+   },
+   {
+    "id": "dchair5",
+    "kind": "chair",
+    "x": 11,
+    "y": 11,
+    "label": ""
+   },
+   {
+    "id": "dchair6",
+    "kind": "chair",
+    "x": 16,
+    "y": 11,
+    "label": ""
+   },
+   {
+    "id": "fruit_bowl",
+    "kind": "fruit bowl",
+    "x": 26,
+    "y": 10,
+    "label": "the fruit bowl"
+   },
+   {
+    "id": "cooler",
+    "kind": "beer cooler",
+    "x": 25,
+    "y": 26,
+    "label": "the beer cooler"
+   },
+   {
+    "id": "dads_lighter",
+    "kind": "lighter",
+    "x": 15,
+    "y": 19,
+    "label": "Dad's lighter"
+   }
+  ],
+  "spots": {
+   "front_door": [
+    12,
+    6
+   ],
+   "big_sofa": [
+    8,
+    8
+   ],
+   "dining_table": [
+    13,
+    9
+   ],
+   "kitchen_island": [
+    27,
+    9
+   ],
+   "stove": [
+    26,
+    7
+   ],
+   "den": [
+    27,
+    18
+   ],
+   "coat_room": [
+    15,
+    17
+   ],
+   "bathroom": [
+    7,
+    18
+   ],
+   "back_door": [
+    18,
+    23
+   ],
+   "shed": [
+    20,
+    27
+   ],
+   "cooler": [
+    24,
+    27
+   ],
+   "patio_table": [
+    29,
+    26
+   ],
+   "exit": [
+    12,
+    3
+   ]
+  }
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "the player",
+   "color": "#4f8fe0",
+   "is_player": true,
+   "pos": [
+    12,
+    6
+   ]
+  },
+  {
+   "id": "mom",
+   "name": "Mom",
+   "role": "your mother, hosting",
+   "color": "#c0392b",
+   "traits": [
+    "controlling",
+    "proud",
+    "anxious host",
+    "loves loudly"
+   ],
+   "private": "You've told every relative that your kid will be a doctor in two years; your own mother never let you study, and this is the thing you're proudest of. The turkey is your mother-in-law's recipe and you're terrified it'll be dry. You suspect your husband started smoking again (you smelled it on his jacket) but haven't said anything yet. You'd hate a scene in front of Marcus, who you think looks down on the family.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 70,
+    "dad": 40,
+    "priya": 60,
+    "marcus": 10,
+    "nani": 20,
+    "leo": 50
+   },
+   "pos": [
+    26,
+    7
+   ],
+   "activity": "fussing over the turkey at the stove",
+   "today": "up since 6 cooking; the turkey has to come out at exactly 6:15",
+   "routines": [
+    {
+     "what": "baste the turkey",
+     "steps": [
+      {
+       "text": "opens the oven and bastes the turkey, muttering",
+       "move_to": "at:counter18",
+       "minutes": 2
+      }
+     ],
+     "every": 15
+    },
+    {
+     "what": "set the dining table",
+     "steps": [
+      {
+       "text": "carries plates to the dining table",
+       "move_to": "at:dining_table",
+       "minutes": 3
+      },
+      {
+       "text": "hurries back to the stove",
+       "move_to": "at:counter18",
+       "minutes": 0
+      }
+     ],
+     "start": "18:05"
+    }
+   ]
+  },
+  {
+   "id": "dad",
+   "name": "Dad",
+   "role": "your father",
+   "color": "#7f8c8d",
+   "traits": [
+    "avoids conflict",
+    "jokes when nervous",
+    "secretly stubborn"
+   ],
+   "private": "You started smoking again in September after losing $40,000 of the retirement savings on a friend's restaurant; Mom doesn't know about the money or the cigarettes. Leo caught you smoking last week and has been hinting he wants $50 to stay quiet. You secretly always wanted to cook for a living and never dared. You keep your lighter in your jacket on the guest bed.",
+   "base_mood": 45,
+   "opinion_base": {
+    "you": 65,
+    "mom": 50,
+    "priya": 55,
+    "marcus": 45,
+    "nani": 30,
+    "leo": 0
+   },
+   "pos": [
+    9,
+    8
+   ],
+   "activity": "watching football on the big sofa next to Nani",
+   "today": "hasn't slept well in weeks; the money is all he thinks about",
+   "routines": [
+    {
+     "what": "sneak a cigarette behind the shed",
+     "steps": [
+      {
+       "text": "mumbles something about checking the gutters",
+       "move_to": "at:door_back",
+       "minutes": 0
+      },
+      {
+       "text": "lights up behind the shed, glancing at the house",
+       "move_to": "at:bin24",
+       "use": "bin24:Have a smoke",
+       "minutes": 0
+      },
+      {
+       "text": "chews a mint and comes back inside",
+       "move_to": "at:sofa14",
+       "minutes": 0
+      }
+     ],
+     "needs": [
+      "lighter"
+     ],
+     "every": 35
+    }
+   ]
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "role": "your older sister",
+   "color": "#8e44ad",
+   "traits": [
+    "the good child",
+    "organised",
+    "keeps score"
+   ],
+   "private": "You're eight weeks pregnant and planned to announce it at dessert, with a cake that says 'Grandkid incoming'. You've avoided all alcohol tonight and hope nobody notices. The player told you last week, in confidence, that they're quitting med school to cook; you promised to keep it secret, but you think it's selfish and you're afraid it'll wreck your announcement. You know Marcus lost his job two weeks ago and you've both agreed not to tell your parents until he finds a new one.",
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 35,
+    "mom": 55,
+    "dad": 60,
+    "marcus": 70,
+    "nani": 45,
+    "leo": 30
+   },
+   "pos": [
+    28,
+    12
+   ],
+   "activity": "arranging cheese on a platter at the kitchen island",
+   "today": "a bit nauseous; the smell of the turkey is not helping",
+   "routines": [
+    {
+     "what": "step away from the kitchen smells",
+     "steps": [
+      {
+       "text": "slips into the bathroom, looking pale",
+       "move_to": "at:door_bath",
+       "minutes": 3
+      },
+      {
+       "text": "comes back, smoothing her shirt",
+       "move_to": "at:counter17",
+       "minutes": 0
+      }
+     ],
+     "every": 30,
+     "mood": "low"
+    }
+   ]
+  },
+  {
+   "id": "marcus",
+   "name": "Marcus",
+   "role": "Priya's husband",
+   "color": "#16a085",
+   "traits": [
+    "charming",
+    "proud",
+    "drinks when stressed"
+   ],
+   "private": "You were laid off from the consulting firm two weeks ago and haven't told your in-laws; Mom already thinks you're not good enough for Priya. You're on your third beer and starting to feel it. You actually like the player and think they should do what they want with their life; you'd back them up if asked.",
+   "base_mood": 40,
+   "opinion_base": {
+    "you": 50,
+    "mom": -10,
+    "dad": 40,
+    "priya": 75,
+    "nani": 20,
+    "leo": 25
+   },
+   "pos": [
+    23,
+    27
+   ],
+   "activity": "standing by the beer cooler out back, checking job sites on his phone",
+   "holding": [
+    "a beer"
+   ],
+   "today": "three rejections this week",
+   "routines": [
+    {
+     "what": "get another beer",
+     "steps": [
+      {
+       "text": "fishes a beer out of the cooler",
+       "move_to": "at:cooler",
+       "use": "cooler:Take a beer from {the}",
+       "minutes": 1
+      }
+     ],
+     "every": 25
+    }
+   ]
+  },
+  {
+   "id": "nani",
+   "name": "Nani",
+   "role": "your grandmother, Dad's mother",
+   "color": "#d35400",
+   "traits": [
+    "hard of hearing",
+    "blunt",
+    "sharp underneath"
+   ],
+   "private": "You know your son smokes again; you can smell it, and you think he's in some kind of trouble. You think Mom's turkey (your recipe) needs more salt. You adore the player and secretly think medicine is making them miserable; you'd say so out loud if someone gave you the chance. You hear only about half of what's said unless people speak up or come close.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 85,
+    "mom": 15,
+    "dad": 60,
+    "priya": 40,
+    "marcus": 30,
+    "leo": 50
+   },
+   "pos": [
+    7,
+    8
+   ],
+   "activity": "on the big sofa, pretending to watch football",
+   "routines": [
+    {
+     "what": "check on the turkey",
+     "steps": [
+      {
+       "text": "shuffles into the kitchen to peer at the oven",
+       "move_to": "near:mom",
+       "minutes": 2,
+       "say": "Did you salt it?"
+      },
+      {
+       "text": "shuffles back to the sofa",
+       "move_to": "at:sofa14",
+       "minutes": 0
+      }
+     ],
+     "every": 40,
+     "start": "17:40"
+    }
+   ]
+  },
+  {
+   "id": "leo",
+   "name": "Leo",
+   "role": "your 16-year-old cousin, staying for the holiday",
+   "color": "#f1c40f",
+   "traits": [
+    "bored",
+    "nosy",
+    "chaotic",
+    "secretly kind"
+   ],
+   "private": "You saw Uncle Raj (Dad) smoking behind the shed last week and you've been joking that it'll cost him $50. You'd never actually tell; you just like having something on him. You think the player is the only cool adult here. You're hungry and keep sneaking food.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 70,
+    "mom": 30,
+    "dad": 20,
+    "priya": 10,
+    "marcus": 40,
+    "nani": 60
+   },
+   "pos": [
+    27,
+    19
+   ],
+   "activity": "sprawled on the den couch, on his phone",
+   "routines": [
+    {
+     "what": "sneak a snack",
+     "steps": [
+      {
+       "text": "wanders into the kitchen and grabs some fruit",
+       "move_to": "at:counter17",
+       "use": "fruit_bowl:Take an apple from {the}",
+       "minutes": 1
+      },
+      {
+       "text": "wanders back to the den",
+       "move_to": "at:sofa21",
+       "minutes": 0
+      }
+     ],
+     "every": 20
+    }
+   ]
+  },
+  {
+   "id": "biscuit",
+   "name": "Biscuit",
+   "role": "the family's golden retriever",
+   "color": "#e5b567",
+   "looks": {
+    "species": "dog",
+    "breed": "golden retriever",
+    "size": "large"
+   },
+   "traits": [
+    "greedy",
+    "loves everyone",
+    "steals food"
+   ],
+   "private": "You are a dog. The turkey smell is the best thing that has ever happened. You follow whoever holds food. You don't understand words, only tone.",
+   "base_mood": 80,
+   "opinion_base": {
+    "you": 90,
+    "mom": 70,
+    "dad": 80,
+    "priya": 60,
+    "marcus": 75,
+    "nani": 70,
+    "leo": 85
+   },
+   "pos": [
+    24,
+    9
+   ],
+   "activity": "lying in the middle of the kitchen floor, staring at the oven",
+   "routines": [
+    {
+     "what": "beg at the stove",
+     "steps": [
+      {
+       "text": "sits by the stove and whines",
+       "move_to": "near:mom",
+       "minutes": 2
+      }
+     ],
+     "every": 10
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": "timer",
+   "earliest_minute": 6,
+   "text": "The oven timer shrieks. Mom yells: \"Nobody open that oven!\"",
+   "thoughts": {
+    "mom": {
+     "label": "The turkey!",
+     "mood": -5,
+     "minutes_left": 15
+    }
+   }
+  },
+  {
+   "id": "smoke_alarm",
+   "earliest_minute": 18,
+   "everyone": true,
+   "text": "The smoke alarm goes off in the kitchen. Gravy has boiled over onto the burner.",
+   "thoughts": {
+    "mom": {
+     "label": "Everything's going wrong",
+     "mood": -10,
+     "minutes_left": 30
+    },
+    "biscuit": {
+     "label": "SCARY NOISE",
+     "mood": -15,
+     "minutes_left": 5
+    }
+   },
+   "moves": {
+    "biscuit": "den"
+   }
+  },
+  {
+   "id": "dinner_call",
+   "earliest_minute": 35,
+   "everyone": true,
+   "text": "Mom calls out: \"Dinner! Everybody to the table, NOW, while it's hot!\"",
+   "moves": {
+    "mom": "dining_table",
+    "dad": "dining_table",
+    "nani": "dining_table"
+   }
+  },
+  {
+   "id": "priya_toast",
+   "earliest_minute": 50,
+   "needs": [
+    "priya"
+   ],
+   "text": "Priya taps her water glass with a fork: \"Okay, everyone, Marcus and I have some news...\"",
+   "thoughts": {
+    "priya": {
+     "label": "Now or never",
+     "mood": 5,
+     "minutes_left": 20
+    }
+   }
+  }
+ ]
+}

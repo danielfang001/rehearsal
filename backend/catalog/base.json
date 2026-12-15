@@ -253,6 +253,28 @@
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c9a227",
       "look": [{ "rect": [19, 23, 10, 4], "fill": "#c9a227" }]
     }
+,
+    "beer cooler": {
+      "aliases": ["cooler"], "size": [1, 1], "solid": true, "see_through": true, "color": "#2e86c1",
+      "contains": { "beer": 6 },
+      "look": [
+        { "rrect": [7, 12, 34, 26], "r": 4, "fill": "#2e86c1", "stroke": "#1b4f72", "width": 2 },
+        { "rect": [7, 12, 34, 7], "fill": "#f4f6f7" }
+      ]
+    },
+    "beer": {
+      "aliases": ["bottle of beer"], "size": [1, 1], "on_top": true, "portable": true, "color": "#7e5109",
+      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "becomes": "empty bottle" }] }],
+      "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109" }, { "rect": [23, 13, 2, 6], "fill": "#7e5109" }]
+    },
+    "empty bottle": {
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#a9a9a9",
+      "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109", "alpha": 0.4 }, { "rect": [23, 13, 2, 6], "fill": "#7e5109", "alpha": 0.4 }]
+    },
+    "lighter": {
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#e74c3c",
+      "look": [{ "rrect": [20, 19, 8, 12], "r": 2, "fill": "#e74c3c" }, { "rect": [21, 16, 6, 3], "fill": "#bdc3c7" }]
+    }
   },
   "tiles": {
     "wood": { "color": "#c9a27a" },
