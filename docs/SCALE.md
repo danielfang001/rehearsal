@@ -106,10 +106,45 @@ joiner per level.
 
 Needs: a way to give an agent one part of the map; edits that can't touch outside its part; the joiner's checks.
 
-### Partial scene prompts
+### Scene agents that look around (the plan for scene prompts)
 
-Even without the tree: list only the objects, doorways and places near the people in the scene (their area, the
-areas next to it, and anything within sight), and name the rest of the map in one line. Helps today's maps too.
+Today every scene call gets the whole map: every object with its uses, every doorway, every place. That's
+because a scene can send people anywhere: an errand it starts ("I'll get the photo album" needs the bedroom
+shelf's id), where people end up (`move_to`), a suggested move ("let's go out to the bench"). The lists were
+written when every map was one flat, so "the whole map" and "what's near" were the same.
+
+Instead, a scene works like an agent exploring a filesystem: it doesn't read the whole disk. With the tree of
+maps the world already looks like folders:
+
+```
+town/
+  maple street/
+    number 12/
+      kitchen      (fridge_3, kettle_2, Grandma, you)
+      living room  (sofa_1, tv_4, Mom, Dad)
+      bedroom      (shelf_4, bed_2)
+  the cafe/
+```
+
+- A scene starts with its own room and the rooms next door in full (objects and their uses), and the rest
+  only as names.
+- When it needs more (Mom goes for the photo album), it looks with tools: what's in the bedroom, what's next
+  door, what can be done with shelf_4. Then it writes the errand with real ids.
+- The tools are plain code, no model: list a place's contents, list the places next to one, show an object's
+  uses. Same set-up as the builder agent (`claude -p` with our tools through `mcp_tools.py`).
+- The tools return map facts only (places, objects, uses), never someone's private block or a talk they
+  didn't hear; otherwise a scene could look up what a character can't know.
+
+The cost is speed: each look-around is another round trip to the model, about 1 to 3 seconds. Kept small by
+starting with a good view (most scenes need no lookups), and by the player's own scene staying fast (scenes away
+from the player are summaries, where a few seconds matter less).
+
+First step: a trial on one scenario. Count how often scenes look around and how much time it adds.
+
+Routines don't change: the builder writes them seeing the map, and code runs them with no model call. Only
+errands a scene starts depend on what the scene can see.
+
+Wait for the Do planner's rework before building this (the planner is being changed; ask before looking at it).
 
 ### Smaller fixes, each on its own
 
@@ -127,7 +162,7 @@ areas next to it, and anything within sight), and name the rest of the map in on
 ## Order
 
 1. Ground storage (what crashes today).
-2. Partial scene prompts (helps every map now).
+2. Scene agents that look around: the one-scenario trial first (helps every map now).
 3. Who's with whom: cached walls, nearby pairs only.
 4. Then a design for the tree of maps and the many-builder build, before more code. The tree changes how
    prompts, level of detail, saves and the builder work, so the smaller fixes above should fit it, not fight it.
