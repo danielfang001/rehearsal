@@ -64,6 +64,33 @@ The rules (`catalog.resolve`):
 
 Physical traits (how thick a wall is, so how much sound it lets through) can be added the same way later.
 
+## Changing the list (add, rename, merge, split)
+
+The list is the `categories` section of `backend/catalog/base.json`. Each key is an id ("food" or "food/fruit";
+a sub-category's top must exist), with a `label`, an optional `desc` and optional `defaults`. Code reads it from
+there (`catalog.CATEGORIES`); the Objects tab, the builder's make_object instructions and the drawer's prompt all
+list it on their own. No other file names a category, except the kinds that are in one.
+
+- **Add:** add a line. Nothing else to do.
+- **Split** ("food/baked" into "food/bread" and "food/pastry"): add the new ones, then move the kinds (their
+  `category` in `base.json`, or the Objects tab's dropdown).
+- **Rename or merge:** kinds point to a category by its id, in three places:
+  1. built-in entries: `"category"` in `backend/catalog/base.json`
+  2. the user's own entries: `backend/catalog/mine/*.json`
+  3. the Objects tab's moves: `backend/catalog/mine/_sorted.json` (`{"sorted": {kind: category}}`)
+
+  Change the id in all three. 2 and 3 are the user's private files: ask before editing them. Anything still
+  pointing at an id that no longer exists loads as "other", with a warning in the server log, so nothing breaks,
+  but those kinds lose their place and their category's defaults.
+- **After any change:** run the backend tests (`test_every_kind_has_a_category_and_other_is_logged` fails if a
+  built-in kind points at a missing category), and compare every built-in kind before and after if defaults
+  changed (see Defaults by category).
+- **What to add next:** the gap log lines with `"kind": "uncategorized"` say what each "other" object wanted
+  (`wanted`). Several asking for the same thing is a new category.
+
+Not built: redirects from old ids to new ones, the user's own categories file, and add/rename/merge controls in
+the Objects tab. Worth building when categories start being reorganized often.
+
 ## Next
 
 1. Physical traits as category defaults: walls and doors with a thickness that sets how much sound gets through.
