@@ -52,6 +52,26 @@ Entries: Dad's music.
 
 ## Entries
 
+### Local calls went through the Mac's proxy and came back 503
+- **Seen:** 2026-12-15, a gate test: each account's game answered 503.
+- **Tags:** the machine, not the game
+- **Cause:** the Mac has a system proxy on (127.0.0.1:1082, a VPN app). `httpx` (the gate) and `urllib` (the
+  builder's tools calling the game back) use it even for 127.0.0.1, and the proxy answers 503.
+- **Proposed fix:** calls to the game on this machine skip proxies (`trust_env=False`; a urllib opener with no
+  proxy).
+- **Status:** fixed. Locally, the gate and the builder's tools would have failed the same way.
+
+### A beer taken and given in one turn never showed in your hand
+- **Seen:** 2026-12-15, Thanksgiving: "grab a beer and hand it to Marcus"; you never showed the beer, and Dad
+  showed his before he reached the cooler.
+- **Tags:** the map shows the wrong moment
+- **Cause:** `web/src/room.ts` drew hands only before and after a turn's playback, from the start or end state.
+  Containers, objects put down and object states (a TV on) were the same; only floors and pushed things changed
+  step by step.
+- **Proposed fix:** each log line records the objects that changed since the line before (`LogLine.changes`,
+  made in `engine.log`); the map works out the turn's start by undoing them, then shows each when its line plays.
+- **Status:** fixed. The playthrough checks an apple taken and given in one turn shows in your hand in between.
+
 ### The builder's new kinds ignored their categories' defaults
 - **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't
   consumable.
