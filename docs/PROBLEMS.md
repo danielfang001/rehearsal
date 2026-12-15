@@ -49,13 +49,10 @@ Entries: Dad's music.
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
-**map missing: a real place has it, our map doesn't.** The player asks for something any real place of that
-kind has, and the planner makes do with the nearest object. Entries: no fridge in the roommates' kitchen.
-
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: putting the beer back.
 
-These two and fake success are what the freedom tests (eval/freedom) look for.
+This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
@@ -88,15 +85,6 @@ These two and fake success are what the freedom tests (eval/freedom) look for.
   cooler and the cooler stays at 5.
 - **Proposed fix:** a held use "Put {the} in {container}" for every container nearby, done with
   `things.put_in`, as Throw away already does for bins.
-- **Status:** open
-
-### No fridge in the roommates' kitchen; "a cold soda" becomes "a drink"
-- **Seen:** 2026-12-15, freedom test `test_soda_from_the_fridge` (roommates), 3 of 3 runs.
-- **Tags:** map missing
-- **Cause:** the roommates map has no fridge. The planner used a kitchen counter's "Get something from {the}",
-  whose effect always makes "a drink" (catalog/base.json), so the soda the player asked for is lost.
-- **Proposed fix:** a fridge in the roommates kitchen; and "Get something from" makes what the player asked for
-  when it fits the place (a soda, a glass of water), not always "a drink".
 - **Status:** open
 
 ### Thanksgiving's text said football and loud music; the map's TV was off

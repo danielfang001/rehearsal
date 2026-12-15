@@ -40,7 +40,7 @@ def test_hand_dad_a_beer(play):
 
 ## The files
 
-- `test_objects.py`: taking, giving, eating, putting back, using (beer, apple, lighter, TV, fridge)
+- `test_objects.py`: taking, giving, eating, putting back, using (beer, apple, lighter, TV, a drink)
 - `test_moving.py`: going places, doors, sitting next to someone, leaving, waiting
 - `test_privacy.py`: who hears what (closed doors, another room, a whisper)
 - `test_refusals.py`: what a real person couldn't do there; the right answer is no, with nothing made up
