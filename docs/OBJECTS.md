@@ -152,7 +152,15 @@ up", "takes a bite", "pulls out"). Scenes with neither cost nothing.
 A scene can't make an object from nothing, but people produce small things all the time: Leo "whips a dinner
 roll behind his back" when nobody was holding a roll. A beat records that with the condition
 `{thing: "new:a dinner roll", condition: "in hand"}`, and the roll appears in that person's hands, a real object
-from then on (eaten, given, put down). If the catalog has no such kind, it's drawn as a small plain lump.
+from then on (eaten, given, put down).
+
+If the catalog has no such kind, it's drawn as the plain "thing" box at first. In the background
+(`backend/src/rehearsal/drawer.py`), one model call, about 3 seconds, is shown the things people already carry in
+the catalog. If one is the same thing under another name ("cold beer" is the beer), the new name becomes its
+alias. Otherwise it writes a new entry with the builder's make_object rules. The entry is saved to the catalog,
+marked `made_in_play`, after its drawing is checked. The game page checks the catalog every few seconds while
+someone holds an undrawn thing, and redraws it. From the next turn it's that kind, with its uses, and the next
+one anyone brings out is drawn at once. Offline (the mock backend) nothing is drawn.
 
 ## The builder
 

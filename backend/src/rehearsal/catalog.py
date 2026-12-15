@@ -259,6 +259,7 @@ class Kind(BaseModel):
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
+    made_in_play: bool = False  # drawn by the game when someone brought one out mid-scene; worth a look in the builder
 
     @field_validator("color")
     @classmethod

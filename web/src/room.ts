@@ -4,7 +4,7 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catalog";
+import { CATALOG_VERSION, drawObject, hasStates, inWall, KINDS, loadCatalog, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
 import type { Character, Floor, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
@@ -730,6 +730,7 @@ export class RoomScene extends Phaser.Scene {
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
     for (const p of this.pawns.values()) this.drawHands(p);
+    this.watchCatalog();
     // the view follows you up and down the stairs, but only when your floor changed: looking at another
     // floor (someone you clicked) isn't undone by the next turn
     const me = this.world?.characters.find((c) => c.is_player);
@@ -746,18 +747,51 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
+  /** The kind to draw a held thing as: its own, or (for "a dinner roll" someone brought out, a plain "thing"
+   * until then) the kind drawn for it since, before the next turn makes it that kind. "" if there's none yet. */
+  private heldKind(t: { kind: string; label: string }): string {
+    if (KINDS[t.kind] && !(t.kind === "thing" && t.label)) return t.kind;
+    const n = t.label.toLowerCase().replace(/^(a|an|some|the)\s+/, "").trim();
+    if (KINDS[n]) return n;
+    return Object.keys(KINDS).find((k) => KINDS[k].aliases?.includes(n)) ?? ""; // drawn as a kind it's another name for
+  }
+
+  private catalogTimer?: Phaser.Time.TimerEvent;
+
+  /** While someone holds a thing the catalog can't draw, the backend is drawing it: check every few seconds
+   * (for two minutes at most), then show it. */
+  private watchCatalog() {
+    const waiting = () => (this.world?.things ?? []).some((t) => t.held_by && !this.heldKind(t));
+    if (this.catalogTimer || !waiting()) return;
+    let tries = 0;
+    this.catalogTimer = this.time.addEvent({
+      delay: 4000, loop: true, callback: async () => {
+        const v = (await (await fetch("/api/catalog/version")).json()).version;
+        if (v !== CATALOG_VERSION) {
+          await loadCatalog();
+          for (const p of this.pawns.values()) this.drawHands(p);
+        }
+        if (!waiting() || ++tries >= 30) {
+          this.catalogTimer?.remove();
+          this.catalogTimer = undefined;
+        }
+      },
+    });
+  }
+
   /** What someone holds, drawn small at their sides from the object's own look: the first in the right hand,
    * the second in the left. */
   private drawHands(p: Pawn) {
     const held = (this.world?.things ?? []).filter((t) => t.held_by === p.id);
-    const key = held.map((t) => `${t.id}:${t.kind}:${t.state}:${t.condition}`).join("|");
+    const key = held.map((t) => `${t.id}:${this.heldKind(t)}:${t.state}:${t.condition}`).join("|");
     if (key === p.handsKey) return;
     p.handsKey = key;
     p.hands.removeAll(true);
     held.slice(0, 2).forEach((t, i) => {
       const g = this.add.graphics();
       const w = Math.max(1, t.w), h = Math.max(1, t.h);
-      drawObject(g, t.kind, t.label, (-w * TILE) / 2, (-h * TILE) / 2, w, h, TILE, { state: t.state });
+      const kind = this.heldKind(t);
+      drawObject(g, kind || t.kind, kind === t.kind || !kind ? t.label : "", (-w * TILE) / 2, (-h * TILE) / 2, w, h, TILE, { state: t.state });
       // small things (an apple, a mug) at about their size on the map; bigger ones shrunk to fit by the body
       const size = w * h === 1 ? 0.9 : 0.5 / Math.max(w, h);
       const item = this.add.container(i === 0 ? 19 : -19, 8, [g]).setScale(size);

@@ -1781,3 +1781,58 @@ def test_nobody_mixes_up_their_own_lines_with_the_players():
     seen_by_leo = [perception.as_witnessed(w, l, "leo") for l in (mine, went)]
     assert seen_by_leo[0].endswith('the player: "hey"') and "Leo (you) wanders" in seen_by_leo[1]
     assert "You (the player)" in perception.as_witnessed(w, mine, "you")
+
+
+def test_things_brought_out_get_drawn_in_the_background(monkeypatch):
+    """A roll in Leo's hands that the catalog can't draw: the drawer asks the model once for an entry (shown the
+    builder's make_object rules), checks it draws, saves it marked made in play, and the roll becomes that kind
+    with its uses. A bad first answer gets one retry with the error; the mock backend draws nothing."""
+    from rehearsal import catalog, drawer, llm, things
+    w = server.load_scenario("thanksgiving")
+    leo = w.char("leo")
+    things.make(w, leo, "a dinner roll")
+    try:
+        _draw_a_roll(monkeypatch, w, leo)
+    finally:
+        catalog.KINDS.pop("dinner roll", None)
+
+
+def _draw_a_roll(monkeypatch, w, leo):
+    from rehearsal import catalog, drawer, llm, things
+    assert drawer.unknown(w) == ["dinner roll"]
+    drawer.queue(w, "mock")
+    assert "dinner roll" not in catalog.KINDS  # offline: stays a lump
+    prompts = []
+    good = {"color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
+            "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"gone": True}]}]}
+
+    def fake(backend, system, prompt, model, effort="low"):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            return drawer.Drawn(entry='{"look": [{"line": [0, 0, 1]}]}')  # can't be drawn
+        return drawer.Drawn(entry=json.dumps({"dinner roll": good}))  # wrapped in its name, as the model does
+    monkeypatch.setattr(llm, "ask_json", fake)
+    assert drawer.draw("cli", "dinner roll")
+    assert len(prompts) == 2 and "last try failed" in prompts[1] and "make_object" not in prompts[0]
+    assert catalog.KINDS["dinner roll"].made_in_play and (catalog.MINE / "dinner_roll.json").exists()
+    drawer.settle(w)
+    roll = things.held(w, leo)[0]
+    assert roll.kind == "dinner roll" and drawer.unknown(w) == []
+
+
+def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
+    """The drawer is shown the carried things already in the catalog; "a cold beer" is the beer, so the model
+    answers same_as and the name becomes one of the beer's aliases, drawn as a beer, with no new entry."""
+    from rehearsal import catalog, drawer, llm, things
+    old = catalog.KINDS["beer"]
+    seen = []
+    monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
+    w = server.load_scenario("thanksgiving")
+    things.make(w, w.char("leo"), "a cold beer")
+    try:
+        assert drawer.unknown(w) == ["cold beer"] and drawer.draw("cli", "cold beer")
+        assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
+        drawer.settle(w)
+        assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+    finally:
+        catalog.KINDS["beer"] = old

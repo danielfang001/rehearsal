@@ -12,6 +12,7 @@ interface Shape {
 }
 export interface Kind {
   size: [number, number]; color: string; look: Shape[] | Record<string, Shape[]>; solid?: boolean; seat?: boolean;
+  aliases?: string[];
   in_wall?: boolean; states?: string[]; default_state?: string;
   on_top?: boolean; // small: it can stand on a table, sharing its tile; drawn and picked above it
 }
