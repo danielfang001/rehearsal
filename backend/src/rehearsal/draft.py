@@ -992,12 +992,15 @@ def report_gap(d: Draft, a: Gap) -> str:
 
 class MakeObject(BaseModel):
     name: str  # what it's called, lower case: "lawn mower"
-    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md)
+    category: str  # what it's for, the most specific that fits: "tools/yard"; "other" only if none does
+    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md); its own category is ignored
+    new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
-                  "\"food\"); \"other\" only if none does (it's logged, so the list can grow). A category gives its kinds what's "
+                  "\"food\"); \"other\" only if none does, and then `new_category` says what category it would need (it goes "
+                  "in the gap log, so the list can grow). A category gives its kinds what's "
                   "in [gives ...]: don't write those again, only what's different (an orange's own \"Peel and eat\" "
                   "replaces food's Eat; any uses of its own replace the category's). Categories: "
                   + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
@@ -1026,7 +1029,8 @@ class MakeObject(BaseModel):
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png
-    k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
+    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_none=True), "category": a.category.strip()},
+                            new_category=a.new_category)
     name = a.name.lower().strip()
     missing = [x for x in k.contains if x not in catalog.KINDS]
     if missing:
@@ -1041,7 +1045,7 @@ def make_object(d: Draft, a: MakeObject) -> str:
         else:
             del catalog.KINDS[name]
         raise ValueError(f"its look can't be drawn: {e}")
-    catalog.save_entry(name, k)
+    catalog.save_entry(name, k, a.new_category)
     uses = "; ".join(u.label for u in k.uses) or "none"
     return (f"Saved {a.name.lower().strip()} to the catalog (uses: {uses}). Look at it with see_object, and place "
             f"it with place_furniture (kind {a.name.lower().strip()!r}).")

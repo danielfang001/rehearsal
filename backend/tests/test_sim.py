@@ -1092,13 +1092,13 @@ def test_the_workshop_makes_new_objects_and_floors():
     from rehearsal.picture import object_png
     d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
     # mistakes come back as plain messages, and nothing is saved
-    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "category": "furniture/seating", "entry": {"color": "#ffffff"}})[0]
     out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
     assert ok and out.endswith("Yours: none yet")
     bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
-    msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
+    msg, ok = d.run("make_object", {"name": "mossifier", "category": "tools/yard", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
-    msg, ok = d.run("make_object", {"name": "blob", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
+    msg, ok = d.run("make_object", {"name": "blob", "category": "other", "new_category": "test blobs", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
     assert not ok and "zero" in msg and "blob" not in catalog.KINDS
     # a floor, then an object whose use changes floors into it
     assert d.run("make_tile", {"name": "Short Grass", "entry": {"color": "#7a9650", "stripe": "#889f5c"}})[1]
@@ -1107,7 +1107,7 @@ def test_the_workshop_makes_new_objects_and_floors():
                  {"go": "here"}, {"take_along": True},
                  {"cover": {"radius": 2, "each_tile": [{"tile": {"to": "short grass", "only": "grass"}}]}},
                  {"take_along": False}]}]}
-    msg, ok = d.run("make_object", {"name": "Lawn Mower", "entry": mower})
+    msg, ok = d.run("make_object", {"name": "Lawn Mower", "category": "tools/yard", "entry": mower})
     assert ok and "Mow the lawn" in msg, msg
     assert {p.name for p in catalog.MINE.glob("*.json")} == {"short_grass.json", "lawn_mower.json"}
     assert object_png("lawn mower")[:4] == b"\x89PNG" and "lawn mower" in catalog.BLOCKING
@@ -1619,11 +1619,11 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
     box = {"size": [1, 1], "on_top": True, "contains": {"chocolate": 6}, "look": [{"rect": [8, 14, 32, 20], "fill": "#6b3e26"}]}
-    msg, ok = d.run("make_object", {"name": "chocolate box", "entry": box})[:2]
+    msg, ok = d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[:2]
     assert not ok and "make what goes in it first (chocolate)" in msg
-    assert d.run("make_object", {"name": "chocolate", "entry": {"size": [1, 1], "on_top": True, "portable": True,
+    assert d.run("make_object", {"name": "chocolate", "category": "food/snacks", "entry": {"size": [1, 1], "on_top": True, "portable": True,
         "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
-    assert d.run("make_object", {"name": "chocolate box", "entry": box})[1]
+    assert d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[1]
     desk = next(f for f in d.room().furniture if f.kind == "desk")
     assert d.run("place_furniture", {"kind": "chocolate box", "tile": [desk.x, desk.y], "id": "choc"})[1]
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
@@ -1849,9 +1849,15 @@ def test_every_kind_has_a_category_and_other_is_logged():
     with pytest.raises(ValueError, match="no category"):
         catalog.check_entry("croissant", kind={"category": "pastry", "look": []})
     try:
-        catalog.save_entry("gizmo", catalog.check_entry("gizmo", kind={"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}))
+        look = {"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}
+        with pytest.raises(ValueError, match="give it a category"):
+            catalog.check_entry("gizmo", kind=look)
+        with pytest.raises(ValueError, match="new_category"):
+            catalog.check_entry("gizmo", kind={**look, "category": "other"})
+        k = catalog.check_entry("gizmo", kind={**look, "category": "other"}, new_category="gadgets")
+        catalog.save_entry("gizmo", k, "gadgets")
         gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
-        assert gap["kind"] == "uncategorized" and "gizmo" in gap["asked"]
+        assert gap["kind"] == "uncategorized" and "gizmo" in gap["asked"] and gap["wanted"] == "gadgets"
         assert json.loads((catalog.MINE / "gizmo.json").read_text())["objects"]["gizmo"]["category"] == "other"
         catalog.add_entries({"widget": {"category": "gone/away", "look": []}})
         assert catalog.KINDS["widget"].category == "other"

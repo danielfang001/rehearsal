@@ -457,8 +457,9 @@ def reload() -> None:
 reload()
 
 
-def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -> Kind | TileKind:
-    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong."""
+def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, new_category: str = "") -> Kind | TileKind:
+    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong. An object must name
+    its category; "other" only with `new_category`, the category it would need (docs/CATEGORIES.md)."""
     name = name.lower().strip()
     if not name:
         raise ValueError("give it a name")
@@ -466,9 +467,14 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
         raise ValueError(f"the name {name} is built in; pick another name (or use the built-in one)")
     if tile is not None:
         return TileKind.model_validate(tile)
+    if not (kind or {}).get("category"):
+        raise ValueError(f"give it a category, the most specific that fits: {category_list()}")
     k = Kind.model_validate(kind or {})
     if k.category not in CATEGORIES:
         raise ValueError(f"no category {k.category!r}; pick one of: {category_list()}")
+    if k.category == "other" and not new_category.strip():
+        raise ValueError("it's in \"other\": say in new_category what category it would need (\"musical "
+                         "instruments\"), or pick one that fits")
     _check_adds({**KINDS, name: k})
     for u in k.uses:
         for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
@@ -479,7 +485,7 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
     return k
 
 
-def save_entry(name: str, entry: Kind | TileKind) -> Path:
+def save_entry(name: str, entry: Kind | TileKind, new_category: str = "") -> Path:
     """Save one of yours to catalog/mine/<name>.json and add it now (replacing your earlier version)."""
     name = name.lower().strip()
     MINE.mkdir(parents=True, exist_ok=True)
@@ -489,7 +495,7 @@ def save_entry(name: str, entry: Kind | TileKind) -> Path:
     if section == "objects":
         data = {"category": entry.category, **data}  # always written, "other" too, so it's easy to find and sort
         if entry.category == "other":
-            _unsorted(name)
+            _unsorted(name, new_category)
     path.write_text(json.dumps({section: {name: data}}, indent=2) + "\n")
     if section == "tiles":
         TILES[name] = entry
@@ -516,8 +522,9 @@ def category_list() -> str:
     return "; ".join(out)
 
 
-def _unsorted(name: str) -> None:
-    """Something saved as "other": a line in the gap log, so the category list can grow (docs/CATEGORIES.md)."""
+def _unsorted(name: str, idea: str = "") -> None:
+    """Something saved as "other": a line in the gap log with the category it would need, so the list can grow
+    (docs/CATEGORIES.md)."""
     from datetime import datetime
     from rehearsal.draft import GAPS_DIR
     try:
@@ -525,7 +532,8 @@ def _unsorted(name: str) -> None:
         with open(GAPS_DIR / "gaps.jsonl", "a") as f:
             f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "kind": "uncategorized",
                                 "severity": "worth a look", "asked": f"a category for {name}",
-                                "blocked_by": "it fits none of the catalog's categories", "did_instead": "put in other"}) + "\n")
+                                "blocked_by": "it fits none of the catalog's categories",
+                                "wanted": idea.strip() or "(not said)", "did_instead": "put in other"}) + "\n")
     except OSError:
         pass
 

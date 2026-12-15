@@ -24,6 +24,8 @@ _lock = threading.Lock()
 
 class Drawn(BaseModel):
     same_as: str = ""  # a kind already in the catalog that this is (a "bread roll" when there's a "dinner roll"); then no entry
+    category: str = ""  # a new entry's category, the most specific that fits; "other" only if none does
+    new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
     entry: str = ""  # the catalog entry as JSON (the entry's own schema has tuples, which claude -p can't take)
 
 
@@ -42,7 +44,7 @@ def _system() -> str:
             "under another name (\"cellphone\" and \"phone\", \"bread roll\" and \"dinner roll\"), answer only "
             "`same_as` with its name, and it'll be drawn that way. Something merely similar (a croissant isn't a "
             "dinner roll) is new.\nA new entry needs its `category`, the most specific that fits; \"other\" only if "
-            "none does.\nCARRIED THINGS IN THE CATALOG: "
+            "none does, and then `new_category` says what category it would need.\nCARRIED THINGS IN THE CATALOG: "
             + ", ".join(sorted(k for k, v in catalog.KINDS.items() if v.portable and k != "thing")))
 
 
@@ -93,7 +95,8 @@ def draw(backend: str, name: str) -> bool:
                 raw = next(iter(raw.values()))
             if not raw.get("look"):
                 raise ValueError("the entry has no look: write its shapes in `look`")
-            k = catalog.check_entry(name, kind={**raw, "portable": True, "made_in_play": True})
+            k = catalog.check_entry(name, kind={**raw, "category": r.category.strip() or raw.get("category", ""),
+                                                "portable": True, "made_in_play": True}, new_category=r.new_category)
             catalog.KINDS[name] = k  # try drawing it before saving
             try:
                 from rehearsal.picture import object_png
@@ -101,7 +104,7 @@ def draw(backend: str, name: str) -> bool:
             except ValueError:
                 del catalog.KINDS[name]
                 raise
-            catalog.save_entry(name, k)
+            catalog.save_entry(name, k, r.new_category)
             log_.info("drew %s for the catalog", name)
             return True
         except Exception as e:  # noqa: BLE001 (a bad drawing just stays a plain box)

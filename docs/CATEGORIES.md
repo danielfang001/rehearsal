@@ -31,8 +31,10 @@ Every kind of object in the catalog sits in one category: the apple in "food/fru
 ## Who picks
 
 - Built-in kinds: written in `base.json`.
-- The builder's `make_object`: its instructions list the categories, and a made-up name is refused.
-- Things drawn during play (`drawer.py`): the model picks when it draws one.
+- The builder's `make_object` and the in-play drawer (`drawer.py`) must give a category: a missing one or a
+  made-up name is refused, never quietly made "other".
+- Choosing "other" also needs `new_category`: the category it would need ("musical instruments"). It goes into
+  the gap log entry as `wanted`, so when several ask for the same thing, that's the next category to add.
 - Your own older entries (`catalog/mine/`) have none yet, so they show as "other" until sorted in the objects tab.
 
 ## Defaults by category
