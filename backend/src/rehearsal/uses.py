@@ -8,7 +8,7 @@ now, what one means as a walk, a door and minutes (`plan`), and the rest of its 
 import logging
 from dataclasses import dataclass
 
-from rehearsal.catalog import leftover, KINDS, Use, When, tile_kind, tiles
+from rehearsal.catalog import in_category, leftover, KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Character, Furniture, World, sense
 
@@ -158,6 +158,20 @@ def bind(w: World, r: str, who: Character) -> tuple[str, str]:
     from rehearsal import things
     t = next((t for t in things.held(w, who) if matches(t, want)), None)
     return (f"{t.id}:{rest}", "") if t else ("", want)
+
+
+def valid_held(w: World, r: str, who: Character) -> bool:
+    """Whether "held:<kind or category>:<use>" names a use that some carried kind in that category has once held:
+    checked when a plan is written, though the thing may not be in hand yet (bind matches it when the step runs)."""
+    if not r.startswith(HELD):
+        return False
+    want, _, label = r[len(HELD):].partition(":")
+    label = label.partition("@")[0]
+    for kd, k in KINDS.items():
+        if k.portable and (kd == want or in_category(kd, want)):
+            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)):
+                return True
+    return False
 
 
 CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",

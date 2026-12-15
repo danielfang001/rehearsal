@@ -28,6 +28,7 @@ class PlanStep(BaseModel):
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
     checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:marcus", "has:cooler:beer"
     if_fails: Literal["stop", "skip"] = "stop"  # the step can't happen: drop the rest of the plan, or go on without it
+    fixed: str = ""  # set by the game, not the planner: why check_things added a use or condition the plan left out
 
 
 class ActionPlan(BaseModel):
@@ -99,7 +100,77 @@ Rules:
 def plan(backend: str, w: World, text: str) -> ActionPlan:
     if backend == "mock":
         return ActionPlan(summary=text, steps=[PlanStep(text=text, move_to="", door="", through=False, minutes=1)], feasible=True, why_not="")
-    return check_plan(w, llm.ask_json(backend, PLAN_SYSTEM, place_description(w) + f'\n\nPLAYER WANTS TO DO: "{text}"', ActionPlan))
+    p = check_plan(w, llm.ask_json(backend, PLAN_SYSTEM, place_description(w) + f'\n\nPLAYER WANTS TO DO: "{text}"', ActionPlan))
+    check_things(backend, w, p)
+    return p
+
+
+THINGS_SYSTEM = """You check a player's planned action in a life simulation against what it changes. The game only
+knows an object changed if a step says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>,
+condition: a few words}); a step with neither is only words, and nothing happens. Find steps whose words do
+something to an object that the step doesn't record: "hand Dad his lighter" with no Give use; "put the mug down"
+with no Put down use; "finish the beer" with no use marked "(finishes it)"; "take a bite" with no condition.
+Something the player holds, or will hold by then (taken earlier in the plan), is named by kind or category, never
+by id: "held:<kind or category>:<use>" with a use from HELD USES ("held:lighter:Give {the} to {name}@dad").
+For each, give `step` (its number), the `use` that records it (exactly as listed, or ""), the `conditions` to add
+([] if none) and `why`, short. Only clear cases: walking, looking, waiting and talking change no object. Usually []."""
+
+
+class StepFix(BaseModel):
+    step: int
+    use: str
+    conditions: list[ThingCondition]
+    why: str  # "hands Dad the lighter, but the step has no Give use"
+
+
+class StepFixes(BaseModel):
+    fixes: list[StepFix]
+
+
+def check_things(backend: str, w: World, p: ActionPlan) -> list[StepFix]:
+    """Steps whose words do something to an object the step doesn't record ("hand Dad his lighter" with no use),
+    so the game would only log the words: the same check as a scene's (scenes.check_things), on the plan before it
+    runs. Fixes them in `p` where the fix names a real use or object, marks the step (`fixed`, shown in Plan detail
+    Full) and logs each to the gap log. Only asked when a step without a use names an object here or handles
+    something, so most plans cost nothing."""
+    from rehearsal import things
+    from rehearsal.scenes import HANDLING
+    me = w.player()
+    open_steps = [s for s in p.steps if not s.use and not s.conditions and not s.door]
+    # any kind the catalog knows, not only what's in the house: "Dad's lighter" may not be an object yet
+    names = {n for kd, k in catalog.KINDS.items() if kd != "thing" and k.portable for n in (kd, *k.aliases)}
+    names |= {things.bare(t.label) for t in [*w.room.furniture, *w.things] if t.label}
+    pattern = re.compile(r"\b(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")(e?s)?\b", re.I) if names else None
+    if backend == "mock" or not any((pattern and pattern.search(s.text)) or HANDLING.search(s.text) for s in open_steps):
+        return []
+    held = things.held(w, me)
+    lines = [f"{i}. {s.text}" + (f' (says "{s.say}")' if s.say else "")
+             + f"  [use: {s.use or '-'}; conditions: {[(c.thing, c.condition) for c in s.conditions] or '-'}]"
+             for i, s in enumerate(p.steps)]
+    prompt = ("IN THE PLAYER'S HANDS: " + ("; ".join(f"{t.id} ({things.describe(t)})" for t in held) or "nothing")
+              + "\nOBJECT USES: " + uses.listing(w, w.room.furniture + held)
+              + "\nHELD USES: " + uses.held_listing(w, me)
+              + f"\n\nTHE PLAN: {p.summary}\n" + "\n".join(lines))
+    fixes = llm.ask_json(backend, THINGS_SYSTEM, prompt, StepFixes).fixes
+    good = []
+    for f in fixes:
+        if not 0 <= f.step < len(p.steps):
+            continue
+        s = p.steps[f.step]
+        added = []
+        if f.use and not s.use and (uses.valid_held(w, f.use, me) if f.use.startswith(uses.HELD) else uses.find(w, f.use)):
+            s.use = f.use
+            added.append(f.use)
+        new = [c for c in f.conditions if things.find(w, c.thing) or c.thing.startswith("new:")]
+        s.conditions += new
+        added += [f"{c.thing}: {c.condition}" for c in new]
+        if not added:
+            continue
+        s.fixed = f.why
+        good.append(f)
+        things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"you: {s.text}",
+                           "blocked_by": f.why, "did_instead": "added " + ", ".join(added)})
+    return good
 
 
 WITH = r"(?:next to|beside|join|over to|up to|sit by|sit with)"  # phrases that mean "end up next to them" ("go out back with Theo" doesn't)

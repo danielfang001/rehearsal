@@ -76,7 +76,11 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   works when the planner names the use, and here it didn't.
 - **Proposed fix:** the code fallback first proposed for the beer: a step with no use whose words hand, give,
   eat, drink or put down something you hold is carried out with that thing's own use.
-- **Status:** open
+- **Status:** fixed with a general check, not the word matching proposed: after the planner, the same check
+  scenes get finds steps whose words do something they don't record and adds the use (`actions.check_things`).
+  Also a thing named "Dad's lighter" is now a lighter, so `held:lighter` finds it (`things.kind_for`). Plan
+  detail Full marks steps that are only words. Freedom test 3 of 3 after the merge, but there the planner named
+  the use itself, so the check is a safety net not yet seen firing in play.
 
 ### "Put the beer back in the cooler" leaves it on the ground
 - **Seen:** 2026-12-15, freedom test `test_put_the_beer_back` (Thanksgiving), 3 of 3 runs.

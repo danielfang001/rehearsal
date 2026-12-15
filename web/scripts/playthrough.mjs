@@ -99,6 +99,9 @@ try {
   await page.keyboard.press("Enter");
   check(await until(() => !document.getElementById("preview").hidden && !!document.querySelector("#preview .how"), 10000)
         && (await text("#preview .how")).includes("if it fails: stop"), "Plan detail Full shows how each step runs");
+  const how = await text("#preview .how");
+  check(how.includes("stays put") && how.includes("min") && how.includes("no use: only words"),
+        `Full shows where the step walks, its minutes, and that a step with no use changes nothing (${how})`);
   await shot("plan-full");
   await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "summary"; el.dispatchEvent(new Event("change")); });
   check(await until(() => !document.querySelector("#preview ol"), 3000), "Plan detail Summary hides the steps");

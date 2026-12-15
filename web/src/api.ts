@@ -117,6 +117,8 @@ export interface PlanStep {
   say?: string; // a line said during the step: the planner's best guess, editable in the preview
   checks?: string[]; // conditions checked when the step comes: "here:marcus", "has:cooler:beer"
   if_fails?: "stop" | "skip"; // if it can't happen: drop the rest of the plan, or go on
+  through?: boolean; // goes through the door in this step
+  fixed?: string; // set by the game: why its check added a use or condition the planner left out
 }
 
 export interface ActionPlan {

@@ -45,10 +45,22 @@ A scene's beat naming `held:` gets the object held then; with nothing held the u
   `checks`.
 - Scene beats: `engine._fill_from_use`.
 
+## Steps that are only words
+
+A step with no use, door or condition changes nothing but where you stand. When its words do something to an
+object ("hand Dad his lighter"), the game would only log them. So after the planner, `actions.check_things` (the
+same check scenes get, `scenes.check_things`) asks the model which steps do something they don't record, and adds
+the use (`held:` included) or condition. It only asks when a step without a use names a carried kind or handles
+something, so most plans cost no extra call. Each fix is marked on the step (`fixed`) and logged to the gap log.
+
+A thing named with words before its kind ("Dad's lighter", "a cold beer") is that kind, with those words as its
+label (`things.kind_for`), so uses find it.
+
 ## What the player sees
 
-Settings, "Plan detail": Summary (one line), Steps (default), or Full (each step's use, checks and if-it-fails,
-for testing).
+Settings, "Plan detail": Summary (one line), Steps (default), or Full, for testing: where each step walks, its
+door, use, condition changes, minutes, checks and if-it-fails; "no use: only words" on a step that changes
+nothing; and "added by the check" on a step `check_things` fixed.
 
 ## Decided against
 

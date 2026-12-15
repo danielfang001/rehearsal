@@ -308,9 +308,24 @@ function showPreview(p: ActionPlan, editing = false) {
     : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
   // Plan detail (settings): the summary only, the steps, or also how each step runs (docs/PLANS.md)
   const detail = $<HTMLSelectElement>("planDetail").value;
-  const how = (s: PlanStep) => detail !== "full" ? "" : `<div class="muted small how">${esc([
-    s.use ? `uses ${s.use}` : "", s.checks?.length ? `checks ${s.checks.join(", ")}` : "", `if it fails: ${s.if_fails ?? "stop"}`,
-  ].filter(Boolean).join(" · "))}</div>`;
+  // Full: everything about the step that runs. A step with no use, door or condition changes nothing but where you
+  // stand: marked, so a step like "hand Dad his lighter" that's only words shows at once
+  const how = (s: PlanStep) => {
+    if (detail !== "full") return "";
+    const words = !s.use && !s.door && !s.conditions?.length;
+    const parts = [
+      s.move_to ? `walks to ${s.move_to}` : "stays put",
+      s.door ? `door ${s.door}${s.through ? ", going through" : ""}` : "",
+      s.use ? `uses ${s.use}` : "",
+      s.conditions?.length ? `changes ${s.conditions.map((c) => `${c.thing}: ${c.condition}`).join(", ")}` : "",
+      `${s.minutes} min`,
+      s.checks?.length ? `checks ${s.checks.join(", ")}` : "",
+      `if it fails: ${s.if_fails ?? "stop"}`,
+    ].filter(Boolean).join(" · ");
+    return `<div class="muted small how">${esc(parts)}`
+      + (words ? `<div class="nouse">no use: only words, nothing changes</div>` : "")
+      + (s.fixed ? `<div class="fixed">added by the check: ${esc(s.fixed)}</div>` : "") + `</div>`;
+  };
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
     ${detail === "summary" ? "" : `<ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${how(s)}${says(s, i)}</li>`).join("")}</ol>`}
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>

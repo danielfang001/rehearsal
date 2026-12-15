@@ -1836,21 +1836,22 @@ def _draw_a_roll(monkeypatch, w, leo):
 
 
 def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
-    """The drawer is shown the carried things already in the catalog; "a cold beer" is the beer, so the model
+    """The drawer is shown the carried things already in the catalog; "a brewski" is the beer, so the model
     answers same_as and the name becomes one of the beer's aliases, drawn as a beer, with no new entry."""
     from rehearsal import catalog, drawer, llm, things
     old = catalog.KINDS["beer"]
     seen = []
     monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
     w = server.load_scenario("thanksgiving")
-    things.make(w, w.char("leo"), "a cold beer")
+    assert things.kind_for("a cold beer") == ("beer", "cold beer")  # ends with a kind: no drawing at all
+    things.make(w, w.char("leo"), "a brewski")
     try:
-        assert drawer.unknown(w) == ["cold beer"] and drawer.draw("cli", "cold beer")
+        assert drawer.unknown(w) == ["brewski"] and drawer.draw("cli", "brewski")
         assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
         drawer.settle(w)
-        assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+        assert things.held(w, w.char("leo"))[0].kind == "beer" and "brewski" not in catalog.KINDS
         catalog.reload()  # a restart keeps it
-        assert "cold beer" in catalog.KINDS["beer"].aliases
+        assert "brewski" in catalog.KINDS["beer"].aliases
     finally:
         catalog.KINDS["beer"] = old
 
@@ -2499,3 +2500,26 @@ def test_each_line_says_which_objects_it_changed():
     handed = [c for c in give.changes if c.id == beer]
     assert handed and handed[0].before["held_by"] == "you" and handed[0].after["held_by"] == "marcus"
     assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)
+
+
+def test_a_planned_step_that_does_something_gets_its_use(monkeypatch):
+    """"Hand Dad his lighter" planned with no use would only be words: the plan check (the same as a scene's) adds
+    the Give use before it runs, and marks the step. A made-up use is refused; a plan that only walks asks nothing."""
+    from rehearsal import actions, llm
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    asked = []
+
+    def fake(backend, system, prompt, schema, effort="low"):
+        asked.append(prompt)
+        return actions.StepFixes(fixes=[
+            actions.StepFix(step=1, use="held:lighter:Give {the} to {name}@dad", conditions=[], why="hands Dad the lighter; no Give use"),
+            actions.StepFix(step=0, use="held:lighter:Juggle {the}", conditions=[], why="made up")])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    p = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
+        _step("grab the lighter from the coat pile"), _step("hand Dad his lighter")])
+    fixed = actions.check_things("cli", w, p)
+    assert len(fixed) == 1 and p.steps[1].use == "held:lighter:Give {the} to {name}@dad" and p.steps[1].fixed
+    assert p.steps[0].use == "" and "HELD USES" in asked[0]
+    walk = ActionPlan(summary="go to the kitchen", feasible=True, why_not="", steps=[_step("head to the kitchen")])
+    assert actions.check_things("cli", w, walk) == [] and len(asked) == 1
