@@ -501,6 +501,38 @@ def build_save():
 
 # ---------------------------------------------------------------- the character library (see library.py)
 
+@app.get("/api/objects")
+def objects_list():
+    """The objects tab: every kind of object, and the category tree."""
+    return {"objects": catalog.listing(), "categories": {k: v.model_dump() for k, v in catalog.CATEGORIES.items()}}
+
+
+class SortIn(BaseModel):
+    category: str
+
+
+@app.post("/api/objects/{name}/category")
+def objects_sort(name: str, body: SortIn):
+    try:
+        catalog.sort(name, body.category)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/objects/{name}/icon")
+def objects_icon(name: str):
+    """Just the object, cropped and large (picture.object_icon), as a PNG."""
+    from fastapi.responses import Response
+    from rehearsal.picture import object_icon
+    if name not in catalog.KINDS:
+        raise HTTPException(404, f"no kind of object called {name}")
+    try:
+        return Response(object_icon(name), media_type="image/png", headers={"Cache-Control": "no-cache"})
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
 @app.get("/api/catalog/version")
 def catalog_version():
     """Cheap: the game asks while someone holds a thing that's still being drawn (drawer.py)."""

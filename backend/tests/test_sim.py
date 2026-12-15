@@ -1857,3 +1857,24 @@ def test_every_kind_has_a_category_and_other_is_logged():
         assert catalog.KINDS["widget"].category == "other"
     finally:
         catalog.KINDS.pop("gizmo", None), catalog.KINDS.pop("widget", None)
+
+
+def test_the_objects_tab_lists_kinds_and_sorts_them(tmp_path):
+    """GET /api/objects lists every kind with its category and where it came from; moving a built-in kind to
+    another category is kept in catalog/mine/_sorted.json and survives a restart."""
+    from fastapi.testclient import TestClient
+    from rehearsal import catalog
+    client = TestClient(server.app)
+    d = client.get("/api/objects").json()
+    apple = next(o for o in d["objects"] if o["name"] == "apple")
+    assert apple["category"] == "food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
+    assert "carried" in apple["traits"] and d["categories"]["food/fruit"]["label"]
+    try:
+        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200
+        assert client.post("/api/objects/apple/category", json={"category": "nope"}).status_code == 400
+        catalog.reload()
+        assert catalog.KINDS["apple"].category == "food/snacks"
+    finally:
+        (catalog.MINE / "_sorted.json").unlink(missing_ok=True)
+        catalog.reload()
+    assert catalog.KINDS["apple"].category == "food/fruit"

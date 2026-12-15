@@ -496,3 +496,18 @@ body:not(.building) #bPeople { display: none; }
 #floorBar button { padding: 4px 10px; font-size: 12px; opacity: 0.85; }
 #floorBar button.on { background: var(--gold); color: #1d1c19; opacity: 1; }
 #floorBar .count { opacity: 0.7; margin-left: 4px; }
+
+/* the Objects tab (objects.ts) */
+.objbar { display: flex; gap: 8px; align-items: center; margin: 4px 0 6px; flex-wrap: wrap; }
+.objbar input { flex: 1; min-width: 160px; }
+.objbar .chip { font-size: 12px; padding: 5px 10px; }
+.objbar .chip span { color: var(--muted); margin-left: 4px; }
+.objbar .chip.on { border-color: var(--gold); color: var(--gold); }
+#startList .grid.objs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.grid.objs .lvl .pic { aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center; background: #2e2b26; border-bottom: 1px solid #000; overflow: hidden; }
+.grid.objs .lvl .pic img { width: 72%; height: 72%; object-fit: contain; }
+#startDetail .opic img { width: 60%; height: 80%; object-fit: contain; }
+.grid.objs .lvl-body { padding: 8px 10px 10px; gap: 4px; }
+#startDetail .opic { flex: none; height: 180px; display: flex; align-items: center; justify-content: center; background: #2e2b26; border-bottom: 1px solid #000; }
+#startDetail .orow { display: flex; flex-direction: column; gap: 3px; font-size: 13px; }
+#startDetail .orow > span { color: #cfc4a8; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }

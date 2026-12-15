@@ -407,6 +407,9 @@ def reload() -> None:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
+            for kind, cat in (d.get("sorted") or {}).items():  # sorted in the objects tab (sort())
+                if kind in KINDS and cat in CATEGORIES:
+                    KINDS[kind] = KINDS[kind].model_copy(update={"category": cat})
             for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
                 if kind in KINDS and other not in KINDS and other not in KINDS[kind].aliases:
                     KINDS[kind] = KINDS[kind].model_copy(update={"aliases": [*KINDS[kind].aliases, other]})
@@ -480,6 +483,35 @@ def _unsorted(name: str) -> None:
                                 "blocked_by": "it fits none of the catalog's categories", "did_instead": "put in other"}) + "\n")
     except OSError:
         pass
+
+
+def sort(kind: str, category: str) -> None:
+    """Move a kind to another category (the objects tab). Kept in catalog/mine/_sorted.json, so it works for
+    built-in kinds too, and loaded after every entry."""
+    if kind not in KINDS:
+        raise ValueError(f"no kind of object called {kind}")
+    if category not in CATEGORIES:
+        raise ValueError(f"no category {category!r}")
+    path = MINE / "_sorted.json"
+    d = json.loads(path.read_text()) if path.exists() else {"sorted": {}}
+    d["sorted"][kind] = category
+    MINE.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, indent=2) + "\n")
+    KINDS[kind] = KINDS[kind].model_copy(update={"category": category})
+    _derive()
+
+
+def listing() -> list[dict]:
+    """Every kind, for the objects tab: what it is, where it's sorted, and where it came from."""
+    out = []
+    for name, k in sorted(KINDS.items()):
+        out.append({"name": name, "category": k.category, "aliases": k.aliases, "size": list(k.size),
+                    "source": "made during play" if k.made_in_play else "built in" if name in BASE else "yours",
+                    "traits": [t for t, on in (("carried", k.portable), ("stands on tables", k.on_top),
+                                               ("solid", k.solid), ("a seat", k.seat), ("a surface", k.surface),
+                                               ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound)) if on],
+                    "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains})
+    return out
 
 
 def save_alias(other: str, kind: str) -> None:
