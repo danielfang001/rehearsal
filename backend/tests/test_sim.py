@@ -127,10 +127,22 @@ def test_numbers_from_the_model_are_limited():
     clip = make_clip(w, ["you", "marcus", "priya"], out, 0, 0)
     apply_clip(w, clip)
     p = w.char("priya")
-    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 240
+    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 24 * 60
     assert len(p.memories) == 1 and p.memories[0].delta == -20
     assert tuple(p.pos) == PRIYA and p.activity == "typing" and p.beliefs == ["b"]
 
+
+
+def test_opinion_about_the_player_by_any_name_is_kept():
+    """The model calls the player "player" or by name; those opinions used to be dropped (id is "you")."""
+    w = world()
+    out = scene_out(effects=[
+        ClipEffect(id="o1", character="priya", kind="opinion", label="called me out", delta=-5, about="player"),
+        ClipEffect(id="o2", character="marcus", kind="opinion", label="backed me up", delta=4, about="Priya"),
+    ])
+    apply_clip(w, make_clip(w, ["you", "marcus", "priya"], out, 0, 0))
+    assert [(m.about, m.delta) for m in w.char("priya").memories] == [("you", -5)]
+    assert [(m.about, m.delta) for m in w.char("marcus").memories] == [("priya", 4)]
 
 def test_folded_clip_is_one_summary_line_seen_by_its_members():
     w = world()

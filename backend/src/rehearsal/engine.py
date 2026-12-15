@@ -28,7 +28,7 @@ from rehearsal.state import (BREAK_MOOD, Beat, Character, Clip, ClipEffect, Comm
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
 MAX_DELTA = 20
-MAX_MINUTES = 240
+MAX_MINUTES = 24 * 60  # a mood thought lasts at most a day; longer hurts are long-term memories (memories.py)
 MEMORY_MINUTES = 240
 # how long a hurt stays, by the character's lets_go (library.LETS_GO): bad opinion memories last this many times
 # longer. Good ones always last MEMORY_MINUTES, so a grudge-holder isn't also slow to warm up.
@@ -236,6 +236,17 @@ def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
 
 # ---------------------------------------------------------------- clips
 
+def who(w: World, ref: str) -> str:
+    """A character id from what the model wrote: the id, their name, or "player" for the player. The model often
+    calls the player "player" (the prompt does), and an opinion about an unknown id used to be dropped."""
+    if any(c.id == ref for c in w.characters):
+        return ref
+    r = ref.strip().lower()
+    if r in ("player", "the player", "you"):
+        return w.player().id
+    return next((c.id for c in w.characters if c.name.lower() == r), ref)
+
+
 def make_clip(w: World, members: list[str], out: SceneOut, rnd: int, index: int) -> Clip:
     """Check what the model returned: only real characters in this scene, numbers in range."""
     npcs = {m for m in members if not w.char(m).is_player}
@@ -245,6 +256,8 @@ def make_clip(w: World, members: list[str], out: SceneOut, rnd: int, index: int)
     for e in out.effects:
         if e.character not in npcs or e.id in seen:
             continue
+        if e.kind == "opinion":
+            e = e.model_copy(update={"about": who(w, e.about)})
         if e.kind == "opinion" and (e.about not in ids or e.about == e.character):
             continue
         seen.add(e.id)

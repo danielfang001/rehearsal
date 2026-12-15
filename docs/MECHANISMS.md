@@ -140,7 +140,9 @@ A clip is written in one of two ways:
   the outcome already stored (`engine.expand`). The world before each round is kept in `snaps[turn][round]`
   so the expansion starts from the right state.
 
-Numbers are limited when a clip is applied: no change bigger than ±20, and nothing lasts longer than 4 hours.
+Numbers are limited when a clip is applied: no change bigger than ±20, and no mood thought lasts longer than a day (opinion
+memories last 4 hours, changed by `lets_go`). The prompt gives example sizes for both, and says when an opinion
+should change as well as mood: when the feeling is about what a person did to them.
 
 **Movement only happens through `move_to`.** The prompt says: any line where someone changes place must say
 where they end up (an area, a landmark, `at:<door id>` for a doorway, `at:<seat id>` to sit). Otherwise the

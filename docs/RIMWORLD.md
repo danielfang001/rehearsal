@@ -441,6 +441,11 @@ resignation", "Can't cover rent alone"), the meaning doesn't. The prompt's scale
 10 to 20") already works like a catalog. Two other things showed up: big news always hits the 4-hour cap, and the
 model almost never changes opinions (1 opinion change in 31 runs, even after "your code review was sloppy").
 
+Fixed the same day: thoughts can now last up to a day, with example lengths in the prompt; and the missing
+opinions were a bug, not the model. It wrote opinions about `"player"`, the player's id is `"you"`, and the engine
+dropped them without a word. `engine.who` now accepts "player" and names. After both: Marcus's opinion of you
+drops −5 to −6 in 10 of 10 runs, Priya's −4 to −6 after the resignation, and Sam's moves −4 to +2.
+
 What changed from the first draft: the full thought catalog and the trait catalog are dropped or made
 conditional, because the model judges "how much did that hurt *this* person" better than a table. A fixed table
 was RimWorld's answer to not having that judgment. The pattern that keeps coming back is **the model writes the

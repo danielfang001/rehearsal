@@ -129,9 +129,17 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 - `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").
 - `duration_seconds`: realistic length (a short exchange 10-30, an argument 30-90, nothing much 5-15).
 - `moments`: 1-4 key moments with `at` (seconds from the start of the clip) and a short text.
-- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-240, label like "Blindsided by news")
+- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-1440, label like "Blindsided by news")
   and opinion changes (kind "opinion": `about` a character id, delta -20..20, label = the reason).
   Give each a unique id: t1, t2... for thoughts, o1, o2... for opinions. Small things +/-2 to 5, big news 10-20.
+  How long a thought lasts: a small thing 10-30 minutes, something that stings 1-2 hours, big news the rest of
+  the day (up to 1440).
+  A thought is how someone feels; an opinion is how they feel about a person. When someone feels differently
+  about a person because of what that person did or said to them, add an opinion change about that person too,
+  not only a thought: a mild jab -3, embarrassing them in front of others -8, a betrayal or a lie found out -15,
+  a kind word or real help +3, standing up for them +8. One moment often gives both: being called sloppy in
+  front of the boss is a thought (-6) and an opinion of whoever said it (-5). News that isn't done to them
+  (someone else's plans, bad luck) is a thought only.
   Don't add effects for nothing. If a new thought is another case of a thought the character already has
   (another excuse, another interruption), set `repeats` to that thought's exact label: repeats count less each
   time and only 3 of a kind stay. Otherwise `repeats` is "".

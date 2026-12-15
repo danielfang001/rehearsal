@@ -43,7 +43,7 @@ Changing the code? [docs/PLAYTHROUGH.md](docs/PLAYTHROUGH.md) says how to check 
    Scenes you're in are written line by line (the "Live lines" box). Other scenes stay folded until you open them.
 4. The engine keeps running rounds until something should hand control back to you: someone speaks to you,
    someone comes into or leaves your view, you notice an event, or a minute passes.
-5. `engine.py` applies clips and limits every number (no change bigger than ±20, nothing lasts more than 4 hours).
+5. `engine.py` applies clips and limits every number (no change bigger than ±20, no mood thought lasts more than a day).
 
 Every line is stored once, with who witnessed it and how (heard clearly, caught fragments, only saw it).
 Each person's memory in the prompt is that log filtered to what they witnessed.
