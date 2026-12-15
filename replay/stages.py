@@ -94,7 +94,7 @@ def numbered(folder: Path) -> str:
 # ================================================================ extract
 
 class Step(BaseModel):
-    kind: Literal["say", "wait", "event"]  # the player says something / waits / something happens around them
+    kind: Literal["say", "wait", "event", "walk"]  # the player says something / waits / something happens / walks over to someone (text: their name)
     text: str  # what's said, or what happens ("the pizza arrives"); "" for a wait
     minutes: float  # for a wait; 0 otherwise
     lines: str  # transcript lines it comes from, "1013-1027"
@@ -732,7 +732,13 @@ def play_once(resolved: dict, moment: "Moment", director, run: int, setup: str =
 
     start = stats()
     for step in moment.script:
-        if step.kind == "say":
+        if step.kind == "walk":
+            from rehearsal.actions import ActionPlan, PlanStep
+            to = next((c for c in w.npcs() if c.name.split()[0].lower() == step.text.split()[0].lower()), None)
+            if to:
+                go = PlanStep(text=f"walk over to {to.name}", move_to=f"near:{to.id}", door="", minutes=0)
+                w = engine.take_turn(w, director, PlayerAction(plan=ActionPlan(summary=go.text, feasible=True, why_not="", steps=[go])))
+        elif step.kind == "say":
             w = engine.take_turn(w, director, PlayerAction(say=step.text))
         elif step.kind == "wait":
             w = engine.take_turn(w, director, PlayerAction(wait_minutes=step.minutes or 1))
@@ -747,7 +753,7 @@ def play_once(resolved: dict, moment: "Moment", director, run: int, setup: str =
             "clips": [{"id": c.id, "summary": c.summary, "members": [names.get(m, m) for m in c.members],
                        "effects": [{"who": names.get(e.character, e.character), "kind": e.kind, "label": e.label, "delta": e.delta,
                                     "about": names.get(e.about, e.about)} for e in c.effects]} for c in w.clips],
-            "minutes": round(w.clock / 60, 1)}
+            "minutes": round(w.clock / 60, 1), "player_pos": list(w.player().pos)}
 
 
 def check(checks: list[Check], run: dict, player: str) -> list[dict]:
@@ -1042,8 +1048,8 @@ class Evidence(BaseModel):
 
 class OtherExample(BaseModel):
     title: str  # a few words: "Telling her boss she's quitting"
-    player: str  # a first name for the person rehearsing
-    others: list[str]  # first names of the 1-2 people they talk to
+    player: str  # ONLY a first name for the person rehearsing: "Maya"
+    others: list[str]  # ONLY first names of the 1-2 people they talk to: ["Rob"]. Who they are goes in `situation`
     situation: str  # what the builder is told, written as the player would: who everyone is, their history, the place
     start: str  # where everyone is when it starts
     script: list[str]  # 3-6 lines the player says, in order
@@ -1195,11 +1201,22 @@ EXAMPLES_PER_INSIGHT = 2  # each one is a full build, so this sets the cost
 VALIDATE_TRIES = 3
 
 
+def _first_name(s: str) -> str:
+    """ "Her dad, Rob, who lent her the car" -> "Rob"; "Maya" -> "Maya" (older insights put descriptions here)."""
+    caps = re.findall(r"\b[A-Z][a-z]+\b", s)
+    skip = {"Her", "His", "Their", "The", "A", "An", "She", "He", "They", "I", "Mom", "Dad"}
+    return next((c for c in caps if c not in skip), s.split()[0] if s else s)
+
+
 def _example_moment(ex: "OtherExample", mid: str) -> "Moment":
-    return Moment(id=mid, title=ex.title, usable=True, why_not="", player=ex.player, others=ex.others, place="",
+    """A small moment from an insight's example. It starts with the player walking over to the person they talk
+    to: the builder doesn't always start them together, and lines said across a building are never heard."""
+    others = [_first_name(o) for o in ex.others]
+    walk = [Step(kind="walk", text=others[0], minutes=0, lines="")] if others else []
+    return Moment(id=mid, title=ex.title, usable=True, why_not="", player=_first_name(ex.player), others=others, place="",
                   start=ex.start, before=ex.situation, before_lines="", outcome="", outcome_lines="",
                   rehearsed_prediction="", prediction_lines="",
-                  script=[Step(kind="say", text=t, minutes=0, lines="") for t in ex.script], checks=[], rubric=[])
+                  script=walk + [Step(kind="say", text=t, minutes=0, lines="") for t in ex.script], checks=[], rubric=[])
 
 
 def validate(case: dict, folder: Path, moment: "Moment", director=None) -> None:
@@ -1243,8 +1260,8 @@ def validate(case: dict, folder: Path, moment: "Moment", director=None) -> None:
                           for l in r["lines"])
         v = ask(VALIDATE_SYSTEM, f"THE PROBLEM: {ins.insights[i].title}\n{ins.insights[i].cause}\n\n"
                 f"THE SITUATION: {ex.situation}\n\nWHAT WOULD GO WRONG: {ex.problem}\nSIGNS: {'; '.join(ex.signs)}\n\n"
-                f"COUNTED FACTS:\n{json.dumps(try_facts(r, ex.others), indent=1)}\n\nTHE TRY:\n{convo}", ProblemVerdict, effort="medium")
-        return {**v.model_dump(), "lines": r["lines"], "facts": try_facts(r, ex.others)}
+                f"COUNTED FACTS:\n{json.dumps(try_facts(r, list(r['end'])), indent=1)}\n\nTHE TRY:\n{convo}", ProblemVerdict, effort="medium")
+        return {**v.model_dump(), "lines": r["lines"], "facts": try_facts(r, list(r["end"]))}
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         verdicts = list(pool.map(verdict, tries))
