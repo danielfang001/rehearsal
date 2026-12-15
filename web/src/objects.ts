@@ -22,6 +22,7 @@ export class ObjectsTab {
   private picked = "";
   private filter: Filter = "all";
   private query = "";
+  private cat = ""; // the category rail's pick: "" all, "food", or "food/fruit"
   private version = Date.now();
   private saved = "";
 
@@ -54,6 +55,11 @@ export class ObjectsTab {
       && (!q || o.name.includes(q) || o.aliases.some((a) => a.includes(q)) || o.category.includes(q)));
   }
 
+  /** Shown and in the rail's category. */
+  private inCat(list: ObjectInfo[], cat = this.cat) {
+    return cat ? list.filter((o) => o.category === cat || o.category.startsWith(cat + "/")) : list;
+  }
+
   private render() {
     this.renderList();
     this.renderDetail();
@@ -70,19 +76,34 @@ export class ObjectsTab {
       : this.list.filter((o) => f === "play" ? o.source === "made during play" : o.category === "other").length;
     const chip = (f: Filter, label: string) => `<button class="chip ${this.filter === f ? "on" : ""}" data-f="${f}">${label} <span>${count(f)}</span></button>`;
     const tops = Object.keys(this.cats).filter((c) => !c.includes("/"));
-    const card = (o: ObjectInfo) => `<div class="lvl obj ${this.picked === o.name ? "sel" : ""}" data-id="${esc(o.name)}">
-        <div class="pic" data-pic="${esc(o.name)}">${this.picture(o.name)}</div>
-        <div class="lvl-body"><div class="t">${esc(cap(o.name))}</div>
-          <div class="meta">${esc(o.category.includes("/") ? this.cats[o.category]?.label ?? o.category : o.source)}</div></div></div>`;
-    const sections = tops.map((t) => {
-      const here = shown.filter((o) => o.category.split("/")[0] === t);
-      return here.length ? `<div class="section">${esc(this.cats[t].label)}</div><div class="grid objs">${here.map(card).join("")}</div>` : "";
-    }).join("");
-    this.listEl.innerHTML = `<div class="objbar"><input id="oSearch" placeholder="Find an object" value="${esc(this.query)}" />
-        ${chip("all", "All")}${chip("play", "Made during play")}${chip("other", "Not sorted")}</div>`
-      + (sections || `<p class="empty">${this.filter === "play" ? "Nothing has been drawn during play yet. When someone brings out a thing the catalog doesn't have, the game draws it and it shows up here."
-        : this.filter === "other" ? "Everything is sorted." : "No object matches."}</p>`);
-    for (const el of this.listEl.querySelectorAll<HTMLElement>(".lvl")) el.onclick = () => { this.picked = el.dataset.id!; this.saved = ""; this.render(); };
+    const openTop = this.cat.split("/")[0];
+    // the rail: every top category with how many it holds (empty ones dimmed), the open one's sub-categories under it
+    const rail = `<button class="rcat ${this.cat === "" ? "on" : ""}" data-cat="">All <span>${shown.length}</span></button>`
+      + tops.map((t) => {
+        const n = this.inCat(shown, t).length;
+        const subs = t === openTop ? Object.keys(this.cats).filter((c) => c.startsWith(t + "/")) : [];
+        return `<button class="rcat ${this.cat === t ? "on" : ""} ${n ? "" : "none"}" data-cat="${t}">${esc(this.cats[t].label)} <span>${n || ""}</span></button>`
+          + subs.map((c) => {
+            const m = this.inCat(shown, c).length;
+            return `<button class="rcat sub ${this.cat === c ? "on" : ""} ${m ? "" : "none"}" data-cat="${c}">${esc(this.cats[c].label)} <span>${m || ""}</span></button>`;
+          }).join("");
+      }).join("");
+    const order = Object.keys(this.cats); // the rail's order: structure, furniture, ... other
+    const here = this.inCat(shown).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name));
+    const slot = (o: ObjectInfo) => `<button class="slot ${this.picked === o.name ? "sel" : ""} ${o.source === "made during play" ? "play" : ""}"
+        data-id="${esc(o.name)}" title="${esc(cap(o.name))} · ${esc(this.catLabel(o.category))}">
+        ${this.picture(o.name)}<span>${esc(cap(o.name))}</span></button>`;
+    const where = this.cat ? this.catLabel(this.cat) : "All objects";
+    this.listEl.innerHTML = `<div class="inv">
+      <div class="invtop"><input id="oSearch" placeholder="Find an object" value="${esc(this.query)}" />
+        ${chip("all", "All")}${chip("play", "Made during play")}${chip("other", "Not sorted")}</div>
+      <div class="invbody"><nav class="rail">${rail}</nav>
+        <div class="slots-wrap"><div class="invhead">${esc(where)} <span>${here.length}</span></div>
+          ${here.length ? `<div class="slots">${here.map(slot).join("")}</div>`
+            : `<p class="empty">${this.filter === "play" ? "Nothing has been drawn during play yet. When someone brings out a thing the catalog doesn't have, the game draws it and it shows up here."
+              : this.filter === "other" ? "Everything is sorted." : this.query ? "No object matches." : "Nothing in this category yet."}</p>`}</div></div></div>`;
+    for (const el of this.listEl.querySelectorAll<HTMLElement>(".slot")) el.onclick = () => this.pick(el.dataset.id!);
+    for (const el of this.listEl.querySelectorAll<HTMLElement>(".rcat")) el.onclick = () => { this.cat = el.dataset.cat!; this.renderList(); };
     for (const el of this.listEl.querySelectorAll<HTMLElement>(".chip")) el.onclick = () => { this.filter = el.dataset.f as Filter; this.renderList(); };
     const search = this.listEl.querySelector<HTMLInputElement>("#oSearch")!;
     search.oninput = () => {
@@ -92,6 +113,28 @@ export class ObjectsTab {
       s.focus();
       s.setSelectionRange(s.value.length, s.value.length);
     };
+    search.onkeydown = (e) => e.stopPropagation(); // typing isn't moving through the slots
+  }
+
+  private pick(name: string) {
+    this.picked = name;
+    this.saved = "";
+    for (const el of this.listEl.querySelectorAll<HTMLElement>(".slot")) el.classList.toggle("sel", el.dataset.id === name);
+    this.listEl.querySelector<HTMLElement>(".slot.sel")?.scrollIntoView({ block: "nearest" });
+    this.renderDetail();
+  }
+
+  /** Arrow keys move through the slots, as in a game's inventory. True if it used the key. */
+  key(e: KeyboardEvent): boolean {
+    const slots = [...this.listEl.querySelectorAll<HTMLElement>(".slot")];
+    if (!slots.length || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return false;
+    const i = Math.max(0, slots.findIndex((el) => el.dataset.id === this.picked));
+    const top0 = slots[0].offsetTop;
+    const perRow = Math.max(1, slots.filter((el) => el.offsetTop === top0).length);
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[e.key]!;
+    const next = slots[Math.min(slots.length - 1, Math.max(0, i + step))];
+    this.pick(next.dataset.id!);
+    return true;
   }
 
   private renderDetail() {

@@ -282,18 +282,23 @@ try {
   await page.click("#cDelete");
   check(await until(() => !document.querySelector('#startList .lvl[data-id="grandma"]'), 5000), "Delete (clicked twice) removes the character");
 
-  // the Objects tab: every kind by category; the picked one's category can be changed
+  // the Objects tab: an inventory. A category rail, a grid of slots; arrow keys move through them
   await page.click('.st-tabs button[data-tab="objects"]');
-  check(await until(() => !!document.querySelector('#startList .lvl.obj[data-id="apple"]'), 5000), "the Objects tab lists the apple");
-  const sections = await page.$$eval("#startList .section", (els) => els.map((e) => e.textContent));
-  check(sections.includes("Food") && sections.includes("Furniture"), `objects are grouped by category (${sections.slice(0, 5).join(", ")}...)`);
-  await page.click('#startList .lvl.obj[data-id="apple"]');
+  check(await until(() => !!document.querySelector('#startList .slot[data-id="apple"]'), 5000), "the Objects tab lists the apple");
+  await page.click('#startList .rcat[data-cat="food"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="food/fruit"]'), 3000), "picking Food opens its sub-categories");
+  const inFood = await page.$$eval("#startList .slot", (els) => els.map((e) => e.dataset.id));
+  check(inFood.includes("apple") && !inFood.includes("sofa"), `Food shows only food (${inFood.join(", ")})`);
+  await page.click('#startList .slot[data-id="apple"]');
   check(await until(() => document.querySelector("#oCat")?.value === "food/fruit", 5000), "the apple shows its category, fruit");
   check(await until(() => (document.querySelector("#startDetail .opic img")?.naturalWidth ?? 0) > 50, 5000), "the picked object is drawn, large");
-  await wait(800); // the card pictures load
+  await page.keyboard.press("ArrowRight");
+  check(await until(() => document.querySelector("#startList .slot.sel")?.dataset.id !== "apple", 2000), "the arrow keys move to the next slot");
+  await page.click('#startList .rcat[data-cat=""]');
+  await wait(800); // the slot pictures load
   await shot("objects");
   await page.click('#startList .chip[data-f="other"]');
-  check(await until(() => !document.querySelector('#startList .lvl.obj[data-id="apple"]'), 3000), "Not sorted hides sorted objects");
+  check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Not sorted hides sorted objects");
   await page.click('#startList .chip[data-f="all"]');
   await page.click('.st-tabs button[data-tab="scenarios"]');
 } catch (e) {

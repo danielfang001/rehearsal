@@ -696,6 +696,7 @@ function showTab(t: typeof startTab) {
   startTab = t;
   for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.classList.toggle("on", b.dataset.tab === t);
   $("start").classList.toggle("chars", t !== "scenarios"); // the same two-column layout
+  $("start").classList.toggle("objs", t === "objects");
   if (t === "characters") charactersTab.open().catch((e) => ($("startDetail").textContent = `Can't load the characters: ${e}`));
   else if (t === "objects") objectsTab.open().catch((e) => ($("startDetail").textContent = `Can't load the objects: ${e}`));
   else renderStart();
@@ -788,6 +789,7 @@ function startPicked() {
 
 // arrow keys move to the nearest card in that direction; Enter starts it
 window.addEventListener("keydown", (e) => {
+  if (!$("start").hidden && startTab === "objects" && !(e.target instanceof HTMLSelectElement) && objectsTab.key(e)) return e.preventDefault();
   if ($("start").hidden || startTab !== "scenarios") return;
   if (e.key === "Enter") { e.preventDefault(); return startPicked(); }
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
