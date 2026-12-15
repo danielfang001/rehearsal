@@ -2074,19 +2074,40 @@ def test_mood_from_a_nearby_object_needs_the_same_floor():
     assert holds(w, kid, s)
 
 
-def test_containers_start_full_even_if_the_scenario_says_filled():
-    """Thanksgiving was saved with the fruit bowl and cooler marked filled but no objects, so they started empty.
-    A scenario carries no objects, so loading one ignores `filled`."""
-    from rehearsal import things
+def test_containers_start_with_their_kind_or_their_own_contents():
+    """A container starts with its kind's contents, unless the scenario gives this one its own: {} for an empty
+    bowl, {"apple": 1} for the last apple. A "filled" mark saved into a scenario is ignored (Thanksgiving's bowl
+    and cooler once started empty because of it); saves keep it, so a bowl emptied in play stays empty."""
+    from rehearsal import draft, things
+    from rehearsal.layout import resolve_scenario
+    from rehearsal.state import World
     w = server.load_scenario("thanksgiving")
     bowl = next(f for f in w.room.furniture if f.id == "fruit_bowl")
     cooler = next(f for f in w.room.furniture if f.id == "cooler")
     assert len(things.inside(w, bowl)) == 7 and len(things.inside(w, cooler)) == 6
-    from rehearsal.layout import resolve_scenario
-    marked = w.room.model_dump(mode="json")  # filled is now true on both, as in the old file
-    assert all(f["filled"] for f in marked["furniture"] if f["id"] in ("fruit_bowl", "cooler"))
+    marked = w.room.model_dump(mode="json")  # filled is now true on both
     d, _ = resolve_scenario({"title": "t", "characters": [], "room": marked})
     assert not any(f.get("filled") for f in d["room"]["furniture"])
+    # this bowl's own contents, set with the builder
+    dr = draft.Draft()
+    dr.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json", exclude={"things"})))
+    for f in dr.data["room"]["furniture"]:
+        f.pop("filled", None)
+    msg, good = dr.run("change_furniture", {"id": "fruit_bowl", "contains": {}})[:2]
+    assert good and "starts with nothing" in msg, msg
+    msg, good = dr.run("change_furniture", {"id": "cooler", "contains": {"beer": 1}})[:2]
+    assert good and "1 beer" in msg, msg
+    w = World.model_validate(resolve_scenario(dr.data)[0])
+    assert things.inside(w, next(f for f in w.room.furniture if f.id == "fruit_bowl")) == []
+    assert len(things.inside(w, next(f for f in w.room.furniture if f.id == "cooler"))) == 1
+    # only containers, only kinds that exist
+    assert not dr.run("change_furniture", {"id": "tv15", "contains": {"beer": 1}})[1]
+    assert not dr.run("change_furniture", {"id": "cooler", "contains": {"moonshine": 1}})[1]
+    # a save keeps an emptied bowl empty
+    for t in things.inside(w, next(f for f in w.room.furniture if f.id == "cooler")):
+        things.gone(w, t)
+    w2 = World.model_validate(w.model_dump())
+    assert things.inside(w2, next(f for f in w2.room.furniture if f.id == "cooler")) == []
 
 
 def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():
@@ -2104,3 +2125,132 @@ def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():
     line = [l for l in w.log if l.speaker == "you"][-1]
     assert line.text == "reach for an apple in the fruit bowl, but there's none left: Sam has the last one."  # "You reach..."
     assert w.player().holding == []
+
+
+def _thanksgiving_steps(*steps):
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    w = server.load_scenario("thanksgiving")
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    left = run_steps(w, clip, list(steps), set(), checkpoints=False)
+    return w, left
+
+
+def _step(text, use="", if_fails="stop"):
+    return PlanStep(text=text, move_to="", door="", minutes=0, use=use, if_fails=if_fails)
+
+
+def test_a_beer_taken_earlier_in_the_plan_is_handed_over():
+    """"Grab a beer from the cooler and hand it to Marcus": the beer doesn't exist in your hand when the plan is
+    written, so the give step names it by kind and is matched when it runs (docs/PLANS.md)."""
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"))
+    assert w.player().holding == [] and w.char("marcus").holding.count("a beer") == 2 and left == []
+
+
+def test_a_category_matches_what_is_held():
+    w, _ = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                               _step("give Marcus the drink", "held:drink:Give {the} to {name}@marcus"))
+    assert w.player().holding == []
+
+
+def test_nothing_in_hand_fails_honestly_and_stops_the_plan():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"),
+                               _step("say hi to Nani", "", "stop"))
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert mine == ["try to hand the beer to Marcus, but you're not holding a beer."]
+
+
+def test_a_step_marked_skip_lets_the_plan_go_on():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus", "skip"),
+                               _step("wave at Nani"))
+    assert [l.text for l in w.log if l.speaker == "you"][-1] == "wave at Nani."
+
+
+def test_an_empty_container_stops_the_plan():
+    from rehearsal import things
+    w = server.load_scenario("thanksgiving")
+    cooler = next(f for f in w.room.furniture if f.id == "cooler")
+    for t in things.inside(w, cooler):
+        things.gone(w, t)
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, [_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")], set(), checkpoints=False)
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert len(mine) == 1 and "none left" in mine[0]
+
+
+def test_the_planner_is_shown_what_held_things_can_do():
+    from rehearsal.actions import place_description
+    d = place_description(server.load_scenario("thanksgiving"))
+    line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
+    assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line
+
+
+def test_a_check_that_fails_stops_the_plan_with_the_reason():
+    """"Hand Marcus a beer if he's still out back": the step checks he's here when it comes."""
+    from rehearsal import uses
+    w = server.load_scenario("thanksgiving")
+    w.char("marcus").status = "left"
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    s = _step("hand Marcus a beer", "held:beer:Give {the} to {name}@marcus")
+    s.checks = ["here:marcus"]
+    run_steps(w, clip, [s, _step("wave")], set(), checkpoints=False)
+    assert [l.text for l in w.log if l.speaker == "you"] == ["try to hand Marcus a beer, but Marcus isn't around."]
+    # each check form, asked of the world as it is
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    assert uses.check(w, "has:cooler:beer") == "" and uses.check(w, "has:cooler:drink") == ""
+    assert uses.check(w, "has:fruit_bowl:beer") == "there's no beer in the fruit bowl"
+    assert uses.check(w, "holding:beer", me) == "there's no beer in hand"
+    assert uses.check(w, "holding:drink", w.char("marcus")) == ""
+    assert uses.check(w, "state:tv15:on") == "the TV is off"
+
+
+def test_errands_bind_what_is_in_hand_and_give_up_on_a_failed_check():
+    """Errands use the same rules as the player's plans: held:<kind> is matched when the step runs, and a
+    failed check ends the errand with the reason."""
+    from rehearsal.state import ErrandStep, Routine
+    w = server.load_scenario("thanksgiving")
+    for c in w.characters:
+        c.routines, c.errand = [], None
+    h, m = (int(v) for v in w.start_time.split(":"))
+    soon = f"{h:02d}:{m + 1:02d}"
+    w.char("marcus").routines = [Routine(what="have another beer", at=soon, steps=[
+        ErrandStep(text="takes a beer from the cooler", use="cooler:Take a beer from {the}"),
+        ErrandStep(text="cracks it open and drinks", use="held:beer:Drink {the}", minutes=1)])]
+    w.char("nani").routines = [Routine(what="scold Dad", at=soon, steps=[
+        ErrandStep(text="goes to find Dad", move_to="near:dad", checks=["here:dad"])])]
+    w.char("dad").status = "left"
+    w.clock += 10 * 60
+    tick(w, 10 * 60)
+    marcus = w.char("marcus").holding
+    assert "a beer" in marcus and any("empty bottle" in h for h in marcus), marcus
+    assert [l.text for l in w.log if l.speaker == "nani"] == ["gives up on scold Dad: Dad isn't around."]
+
+
+def test_a_scene_beat_naming_what_is_in_hand_gets_the_one_held_now():
+    from rehearsal.engine import _fill_from_use
+    from rehearsal.state import ErrandStep
+    w = server.load_scenario("thanksgiving")
+    b = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    held = next(t for t in w.things if t.held_by == "marcus")
+    assert _fill_from_use(w, b, w.char("marcus")) and b.use == f"{held.id}:Drink {{the}}"
+    nothing = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    assert _fill_from_use(w, nothing, w.char("nani")) is None
+
+
+def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:drink:Drink {the}", "checks": ["has:cooler:beer"]}]}]})[:2]
+    assert good, msg
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
+    assert not good and "no kind or category 'moonshine'" in msg

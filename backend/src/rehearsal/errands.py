@@ -154,6 +154,14 @@ def _next(w: World, c: Character) -> None:
     now = w.clock
     w.clock = e.until  # the step happens when it's due, not when this runs
     try:
+        why = uses.first_failed(w, s.checks, c)
+        if not why and s.use.startswith(uses.HELD):
+            bound, lacking = uses.bind(w, s.use, c)
+            s.use = bound
+            why = "" if bound else f"there's no {lacking.split('/')[-1]} in hand"
+        if why:
+            _give_up(w, c, why)
+            return
         if s.use and not uses.find(w, s.use):
             _cant(w, c, s)
             return
@@ -185,6 +193,16 @@ def _next(w: World, c: Character) -> None:
         e.until = int(w.clock + max(0, min(s.minutes, MAX_STEP_MINUTES)) * 60)
     finally:
         w.clock = now
+
+
+def _give_up(w: World, c: Character, why: str) -> None:
+    """A step's check failed ("Marcus isn't around"): the errand ends there, logged as what happened."""
+    from rehearsal.engine import log
+    text = f"gives up on {c.errand.goal}: {why}"
+    line = log(w, "action", text + ".", c.id)
+    line.errand = c.errand.goal
+    c.action = text
+    c.errand, c.free_since = None, w.clock
 
 
 def _cant(w: World, c: Character, s) -> None:

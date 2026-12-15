@@ -111,6 +111,12 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
     uses.apply after the walk. Unknown uses are ignored: the free text still happens."""
     if not getattr(x, "use", ""):
         return None
+    if x.use.startswith(uses.HELD):  # a scene's beat or an errand naming what's in hand by kind: the one held now
+        bound, _ = uses.bind(w, x.use, who)
+        if not bound:
+            log_.warning("%s holds no %s for %r", who.id, x.use.split(":")[1], x.use)
+            return None
+        x.use = bound
     found = uses.find(w, x.use)
     if not found:
         log_.warning("unknown use %r", x.use)
@@ -145,6 +151,20 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     p = w.player()
     steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
+        why = uses.first_failed(w, step.checks, p)
+        if not why and step.use.startswith(uses.HELD):  # what's in hand is matched now, not when the plan was written
+            bound, lacking = uses.bind(w, step.use, p)
+            if bound:
+                step = step.model_copy(update={"use": bound})
+            else:
+                why = f"you're not holding {'an' if lacking[:1] in 'aeiou' else 'a'} {lacking.split('/')[-1]}"
+        if why:  # it can't happen: say what really happened, then stop or go on as the step says
+            text = f"try to {step.text.rstrip('.')}, but {why}"
+            p.action = text
+            log(w, "action", text + ".", p.id)
+            if step.if_fails == "skip":
+                continue
+            return []
         used = _fill_from_use(w, step, p)
         door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
         if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
@@ -164,7 +184,9 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             text = re.sub(r"^(reaches|goes)\b", lambda m: {"reaches": "reach", "goes": "go"}[m.group(1)], text)  # "You reach..."
             p.action = text
             log(w, "action", text + ".", p.id)
-            continue
+            if step.if_fails == "skip":
+                continue
+            return []  # the rest of the plan depended on it
         if used:
             uses.apply(w, p, used, step.use, clock=True)
         _conditions(w, step.conditions, p)

@@ -25,6 +25,7 @@
         <label class="set"><span>Effects volume</span><input type="range" id="setSfxVolume" min="0" max="100" /></label>
         <label class="set" title="Scenes you're in are written line by line as they happen. Off: folded into summaries you can expand later."><span>Live lines</span><input type="checkbox" id="detail" checked /></label>
         <label class="set" title="After a scene you're in is written, check that nobody says something they couldn't know (a conversation they didn't hear, a plan nobody told them), and rewrite the scene if they do. Turns take longer."><span>Leak check</span><input type="checkbox" id="leakCheck" /></label>
+        <label class="set" title="How much of a planned action the preview shows. Full: what each step uses, what it checks first, and what happens if it fails (for testing)."><span>Plan detail</span><select id="planDetail"><option value="summary">Summary</option><option value="steps">Steps</option><option value="full">Full</option></select></label>
         <label class="set" title="Show what each person privately thinks and knows, and what happened where you weren't (marked in the log)"><span>Show private info</span><input type="checkbox" id="spoilers" /></label>
       </div>
     </div>

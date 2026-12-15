@@ -649,10 +649,13 @@ class FurnChange(BaseModel):
     label: str = ""
     landmark: str = ""
     state: str = ""
+    contains: dict[str, int] | None = None  # a container's starting contents, by kind: {} empty; leave out to keep
     remove: bool = False
 
 
-@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value.")
+@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value. "
+      "`contains` sets what a container (a fruit bowl, a cooler) starts with, by kind: {\"apple\": 1} for one last "
+      "apple, {} for empty. Without it, it starts with what its kind holds.")
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
@@ -673,6 +676,14 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         f.w, f.h = a.size[0], a.size[1]
     f.label = a.label or f.label
     f.state = a.state or f.state
+    if a.contains is not None:
+        k = KINDS.get(f.kind)
+        if not k or not k.contains:
+            raise ValueError(f"{a.id} isn't a container")
+        bad = [kd for kd in a.contains if kd not in KINDS]
+        if bad:
+            raise ValueError(f"no kind {', '.join(bad)} in the catalog")
+        f.contains = {kd: max(0, min(n, 50)) for kd, n in a.contains.items()}
     if a.landmark:
         room.spots.pop(f.landmark, None) if f.landmark else None
         f.landmark = a.landmark
@@ -684,7 +695,8 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         if off:
             raise ValueError(f"{', '.join(off)} would no longer fit on {a.id}; move or remove them first")
     d.save_room(room)
-    return f"Changed {a.id}. " + _summary(d)
+    starts = "" if f.contains is None else f" It starts with {', '.join(f'{n} {kd}' for kd, n in f.contains.items()) or 'nothing'} in it."
+    return f"Changed {a.id}.{starts} " + _summary(d)
 
 
 class AddFloor(BaseModel):
@@ -852,7 +864,10 @@ class RoutinesSet(BaseModel):
       "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
       "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
       "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
-      "menu; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "menu, or for something they'll be holding by then (taken in an earlier step) \"held:<kind or category>:<label>\" "
+      "(\"held:beer:Drink {the}\"), matched when the step runs; optional `checks`, conditions that must hold before "
+      "the step or they give up: \"here:<person id>\", \"has:<object id>:<kind or category>\", \"holding:<kind "
+      "or category>\", \"state:<object id>:<state>\"; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
@@ -879,7 +894,12 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
         for s in r.steps if w else []:
             if s.move_to and resolve(w, s.move_to, a.person) is None:
                 problems.append(f"{r.what}: can't find the place {s.move_to!r}")
-            if s.use and not uses.find(w, s.use):
+            if s.use.startswith(uses.HELD):
+                want = s.use[len(uses.HELD):].partition(":")[0]
+                if want not in KINDS and not any(k.category == want or k.category.startswith(want + "/")
+                                                         for k in KINDS.values()):
+                    problems.append(f"{r.what}: no kind or category {want!r} for {s.use!r}")
+            elif s.use and not uses.find(w, s.use):
                 problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
     if problems:
         raise ValueError("; ".join(problems))

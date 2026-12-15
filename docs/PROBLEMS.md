@@ -39,10 +39,30 @@ into it (a "filled" mark, a position, a state) carries a past that never happene
 **fake success: a step logged as done when it didn't happen.** The text of an action is logged even when the
 game couldn't do it. Entries: "You take an apple" from an empty bowl.
 - General fix: one place says what happens when a use can't happen (`errands.missing`), used by everyone.
+- The root: plans link objects when they're written. Fix: docs/PLANS.md (objects picked when each step runs).
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
 ## Entries
+
+### A finished beer vanished instead of leaving an empty bottle
+- **Seen:** 2026-12-15, Thanksgiving: Marcus "sets the empty bottle on the cooler lid"; no bottle appeared.
+- **Tags:** invented world
+- **Cause:** the scene marked the beer `gone` instead of its Drink use (which turns it into an empty bottle)
+  and Put down.
+- **Proposed fix:** the object check prefers an object's own use when one fits ("finishes the beer" is Drink, not
+  gone). A prompt change: test with real-model turns.
+- **Status:** open (later: small, needs real-model turns)
+
+### "You hand the beer to Marcus" with the beer still in your hand
+- **Seen:** 2026-12-15, Thanksgiving: "grab a beer from the cooler and hand it to Marcus".
+- **Tags:** fake success
+- **Cause:** the planner can only name uses of what you hold when it plans. The beer was in the cooler, so
+  "Give it to Marcus" wasn't listed; the step had no use and was logged as done.
+- **Proposed fix:** a step with no use whose words hand, eat, drink, put down or throw away something you hold by
+  then is carried out with that thing's own use, in code.
+- **Status:** fixed: steps name what's in hand by kind or category (`held:beer:...`), matched when the step
+  runs (docs/PLANS.md). The fix proposed above was a patch.
 
 ### "You take an apple" when the bowl was empty
 - **Seen:** 2026-12-15, Thanksgiving. The log said you took an apple; your hands stayed empty.
@@ -60,7 +80,8 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   scenario carries no objects, so they were never filled.
 - **Proposed fix:** fix the file, and have loading a scenario ignore `filled` (saves keep it, so a bowl someone
   emptied stays empty).
-- **Status:** fixed
+- **Status:** fixed. Then a scenario couldn't start with an empty bowl at all; now one object can say what it
+  starts with (`contains`: `{}` empty, `{"apple": 1}` the last apple), set with the builder's change_furniture.
 
 ### Events have no place, so who notices them is wrong
 - **Seen:** 2026-12-14, Thanksgiving. The oven timer was "heard" only by people who could see Mom.
