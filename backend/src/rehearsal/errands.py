@@ -12,6 +12,7 @@ import random
 import re
 
 from rehearsal.state import Character, Errand, Routine, World
+from rehearsal.world_map import sees
 
 log_ = logging.getLogger(__name__)
 
@@ -147,6 +148,9 @@ def _next(w: World, c: Character) -> None:
     try:
         used = _fill_from_use(w, s, c)
         start, n = tuple(c.pos), len(c.path)
+        # whoever can see them now sees them set off, even if they end up out of sight
+        saw_leave = [o.id for o in w.characters if o.id != c.id and o.status == "present"
+                     and sees(w.room, tuple(o.pos), start)] if s.move_to else []
         opening = s.door.endswith(":open")
         if s.door and opening:  # open it on the way out; close it once there
             set_door(w, s.door)
@@ -161,6 +165,8 @@ def _next(w: World, c: Character) -> None:
         c.action = s.text
         line = log(w, "action", s.text.rstrip(".") + ".", c.id)
         line.errand = e.goal
+        for o in saw_leave:
+            line.witnesses.setdefault(o, "saw")
         if len(c.path) > n:  # the browser plays the walk just before this line
             line.walk = [start] + (c.path[n:] if n else c.path[1:])
         if s.say.strip():

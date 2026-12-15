@@ -442,9 +442,12 @@ function renderLog(w: World) {
   const el = $("log");
   let lastMinute = -1;
   const player = w.characters.find((c) => c.is_player)!.id;
+  // what you didn't see or hear isn't in your log; "Show private info" shows it, marked
+  const all = $<HTMLInputElement>("spoilers").checked;
   el.innerHTML = w.log
     .slice(0, revealed)
     .map((l, i) => {
+      if (!all && l.kind !== "system" && !l.witnesses[player]) return "";
       const minute = Math.floor(l.time / 60);
       const stamp = minute !== lastMinute && l.kind !== "system" ? `<div class="stamp">${clockAt(w, l.time)}</div>` : "";
       lastMinute = minute;
@@ -456,7 +459,7 @@ function renderLog(w: World) {
       else if (l.kind === "action") body = `<div class="line action">${esc(who)} ${esc(l.text)}</div>`;
       else if (l.kind === "clip") body = `<div class="line action clipline" data-clip="${l.clip}" title="Open this clip">▸ ${esc(l.text)}</div>`;
       else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
-      // things you didn't see or hear: you watch from above, but it's marked
+      // things you didn't see or hear (shown with "Show private info"): marked
       if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
       // a line by someone with a character file: "they wouldn't say that" teaches the file
       const by = w.characters.find((c) => c.id === l.speaker);
@@ -648,7 +651,7 @@ $("input").addEventListener("keydown", (e) => {
 });
 $("input").addEventListener("input", () => pending && clearPreview()); // editing the text drops the old plan
 $("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
-$("spoilers").onchange = renderInspector;
+$("spoilers").onchange = () => { renderInspector(); renderLog(state.world); };
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
 $("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
 $<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") === "on";

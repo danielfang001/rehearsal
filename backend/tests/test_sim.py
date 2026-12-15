@@ -1731,3 +1731,27 @@ def test_the_builder_adds_floors_and_stairs():
     assert world_map.path(r, ground, (top.x + 1, top.y + 1))
     look = d.run("look", {})[0]
     assert "FLOORS" in look and "upstairs (level 1)" in look and "goes to" in look and "Map problems" not in look
+
+
+def test_nobody_mixes_up_their_own_lines_with_the_players():
+    """In a person's prompt the player is 'the player' and their own lines are '<name> (you)', never a bare
+    'You' for both (Leo's own snack run read as the player's). Someone who sets off on an errand step is seen
+    leaving by whoever could see them, even if the line happens out of their sight."""
+    from rehearsal import errands, perception
+    from rehearsal.engine import log as engine_log
+    from rehearsal.state import Errand, ErrandStep
+    w = server.load_scenario("thanksgiving")
+    for c in w.npcs():
+        c.routines = []
+    leo, me = w.char("leo"), w.player()
+    me.pos = (leo.pos[0] + 1, leo.pos[1])
+    mine = engine_log(w, "speech", "hey", "you")
+    leo.errand = Errand(goal="sneak a snack", steps=[ErrandStep(text="wanders into the kitchen", move_to="at:counter17")],
+                        until=w.clock)
+    w.clock += 60
+    errands.run(w)
+    went = next(l for l in w.log if l.errand == "sneak a snack")
+    assert went.witnesses.get("you") == "saw"  # you saw him leave your room
+    seen_by_leo = [perception.as_witnessed(w, l, "leo") for l in (mine, went)]
+    assert seen_by_leo[0].endswith('the player: "hey"') and "Leo (you) wanders" in seen_by_leo[1]
+    assert "You (the player)" in perception.as_witnessed(w, mine, "you")

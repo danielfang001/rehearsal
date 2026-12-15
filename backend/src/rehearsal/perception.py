@@ -59,9 +59,12 @@ def as_witnessed(w: World, line: LogLine, who: str) -> str | None:
     if not level:
         return None
     t = w.time_str(line.time)
-    name = w.char(line.speaker).name if line.speaker else ""
+    # never a bare "You": the player is called "You", and a scene is written by one author for several people,
+    # so "You wander off" next to "You: hi" read as the same person (Leo's own snack run became the player's)
+    sp = w.char(line.speaker) if line.speaker else None
+    name = "" if not sp else "the player" if sp.is_player else sp.name
     if line.speaker == who:
-        name = "You"
+        name = f"{name} (you)" if sp and not sp.is_player else "You (the player)"
     if line.kind == "event":
         return f"[{t}] {line.text}"
     if line.kind == "speech":
