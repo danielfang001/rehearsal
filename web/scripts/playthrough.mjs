@@ -158,6 +158,10 @@ try {
     await page.keyboard.press("Tab");
     check(await until(() => fetch("/api/build").then((r) => r.json()).then((s) => s.draft.characters.some((c) => c.role === "the neighbour")), 5000),
       "changing a role in the card changes the draft");
+    check(await until(() => /Finally some quiet/.test(document.querySelector("#bPeople details[open]")?.textContent ?? ""), 5000),
+      "the card lists what changes their mood (Mood from the place)");
+    await page.evaluate(() => [...document.querySelectorAll("#bPeople details[open] [data-unbother]")].pop()?.scrollIntoView({ block: "center" }));
+    await shot("builder-card");
     await page.click("#bPeople details[open] [data-more]"); // the role is saved by now; More closes the card
     check(await until(() => !document.getElementById("bLib").hidden && !!document.querySelector("#bLibForm [data-f=voice]"), 5000),
       "More opens their character library form");

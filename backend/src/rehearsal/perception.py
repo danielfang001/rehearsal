@@ -93,7 +93,10 @@ def visible_people(w: World, c: Character) -> set[str]:
 
 def has_news(w: World, c: Character, kinds: tuple[str, ...] = ()) -> bool:
     """Did this person perceive anything since their last call (besides their own doings)? With `kinds`, only
-    lines of those kinds count ("speech", "event")."""
+    lines of those kinds count ("speech", "event"). Someone at breaking point always has news: their break has to
+    play."""
+    if c.breaking:
+        return True
     return any(c.id in l.witnesses and l.speaker != c.id and (not kinds or l.kind in kinds) for l in w.log[c.seen_upto :])
 
 

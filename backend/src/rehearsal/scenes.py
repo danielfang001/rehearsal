@@ -23,7 +23,7 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
+from rehearsal.state import Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of
 
 
@@ -174,7 +174,12 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
 - An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
   often come back to it later. Don't resolve a conflict in one exchange.
-- Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
+- Breaks: the simulator decides when someone hits their limit. Their block then says BREAKING POINT, and this
+  scene shows them breaking, the way THIS person does (their "when upset", their traits). Don't make anyone
+  break without it; don't announce it as a rule. Minor: a small, visible crack (goes quiet and starts cleaning,
+  snaps at someone, leaves the room for a minute). Major: a real outburst or walking off, and this is when what
+  they never say out loud can come out. Extreme: they're done; they leave (the simulator walks them out after
+  this scene) and their last words or action show why."""
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
@@ -246,8 +251,13 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.past:
             out.append("they remember, from before today: " + " | ".join(c.past[-12:]))
         out.append(f"private: {c.private}")
-        th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
+        th = "; ".join(f"{t.label} ({t.mood:+d}, {'while it lasts' if t.situational else f'{t.minutes_left:.0f} min left'})"
+                       for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.breaking:
+            out.append(f"BREAKING POINT ({c.breaking.tier}): {c.name} has hit their limit. In this scene they break, "
+                       f"the way they do: {c.when_upset or 'as fits who they are'}."
+                       + (f" Maybe now they say what they never say: {c.unsaid}." if c.unsaid and c.breaking.tier != "minor" else ""))
         if c.when_upset:
             out.append(f"when upset, they usually: {c.when_upset}")
         if c.unsaid:
@@ -365,7 +375,7 @@ class LLMDirector:
         # call, only when someone there holds something or a line uses an object)
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
-        system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
+        system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
         out = llm.ask_json(self.backend, system, prompt, SceneOut)
         if self.thing_check and detail:

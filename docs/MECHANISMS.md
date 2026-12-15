@@ -228,7 +228,7 @@ person stays where they are, whatever the text says. If a line's action sounds l
 
 ## 11. Mood (RimWorld-style)
 
-`state.py`, `engine.tick`, `engine.check_breaks`.
+`state.py`, `engine.tick`, `engine.situations`, `engine.check_breaks`, `engine.broke`.
 
 - Mood = base mood + active thoughts. Each thought has a value and the minutes it has left.
 - **Stacking:** when the model adds a thought that is another case of one the person already has (another
@@ -236,7 +236,26 @@ person stays where they are, whatever the text says. If a line's action sounds l
   thought of that kind still active, and only the newest 3 of a kind stay (`add_thought`). Four excuses at −6
   each used to add up to −24; now they come to about −10. This is how RimWorld's stack limits work.
 - Opinions of other people run from −100 to 100 and change with a reason.
-- Below `BREAK_MOOD` a person can have a break (they leave, snap, etc.).
+- **Mood from the place** (`Character.bothers`, written by the builder with `set_bothers`): things around a person
+  that change their mood while they're true. "TV blaring during dinner" (−4) while they're near the TV and it's on;
+  "Jordan's around" (−3) while Jordan can see or hear them. Conditions: `near` (object id or kind, within 5 tiles or
+  in their area) with `state`, `person`, `area`, `crowd` (at least n others in their area), `alone`. Code checks
+  them whenever the clock moves, with no model call. They show as thoughts marked "now" in the inspector and
+  "while it lasts" in the prompt, and go away when the condition stops being true.
+- **Breaks** (RimWorld's mental breaks), three tiers (`state.BREAKS`): minor below mood 35, major below 20, extreme
+  below 8. Under a tier, a break comes by chance at the end of each turn: on average after 30, 10 or 3 game minutes
+  down there (`1 - e^(-minutes/mean)`). So the same mood can break someone in one run and not in another, and over
+  many runs that gives "Dad walks out in 30% of runs".
+  - When a break comes, the person is `breaking`. That counts as news, so their scene gets a call even if nothing
+    else happened. Their block says BREAKING POINT and their `when_upset` (and, for major and extreme, `unsaid`),
+    and the model plays the break the way this person does it: minor is a small crack (goes quiet, snaps, steps
+    out), major an outburst or walking off, extreme they leave.
+  - After that scene: a "Let it out" thought (+4, +8 or +12 for 90 minutes) so breaks don't chain. At extreme,
+    the engine walks them out (as the old single threshold did).
+  - The inspector shows "at breaking point (minor)" next to the mood while it's waiting to play.
+- **What they do when upset** (`when_upset`) is what breaks are played from, so it's collected for everyone: the
+  interview asks it first ("a bit upset? and really upset?"), the builder asks the user or writes a guess and
+  says so, `look` lists who's missing it, and a person card with no character file has a box for it.
 
 ## 12. Frontend
 

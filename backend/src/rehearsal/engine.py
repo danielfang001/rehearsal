@@ -15,6 +15,7 @@ can't set someone's mood to -500, teleport someone, or invent a character.
 """
 
 import logging
+import math
 import random
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -23,8 +24,8 @@ from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
-from rehearsal.state import (BREAK_MOOD, Beat, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
-                             Moment, Suggestion, Thought, World)
+from rehearsal.state import (BREAKS, RELIEF, Beat, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
+                             Moment, Situation, Suggestion, Thought, World)
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
 MAX_DELTA = 20
@@ -426,7 +427,7 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
             break
         why = run_rounds(w, director, detail, rng, snaps, moving=True)
         if why in ("respond", "event"):
-            return finish(w)
+            return finish(w, rng, start)
         w.pending_plan = None
         mine = next(c for c in w.clips if c.id == f"{w.turn}.you")
         t0 = w.clock
@@ -435,11 +436,11 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
         if left:
             w.pending_plan = ActionPlan(summary=mine.summary, steps=left, feasible=True, why_not="").model_dump()
     run_rounds(w, director, detail, rng, snaps)
-    return finish(w)
+    return finish(w, rng, start)
 
 
-def finish(w: World) -> World:
-    check_breaks(w)
+def finish(w: World, rng: random.Random, start: int) -> World:
+    check_breaks(w, rng, (w.clock - start) / 60)
     if w.pending_plan:
         n = len(w.pending_plan["steps"])
         w.pause_reason = (w.pause_reason + " " if w.pause_reason else "") + f"Your action stopped with {n} step{'s' if n > 1 else ''} left."
@@ -480,6 +481,8 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
                 if cid in g and not w.char(cid).is_player:
                     w.char(cid).plan = None
             errands.from_scene(w, g, out, clip)
+            for m in g:
+                broke(w, w.char(m))
             longest = max(longest, clip.duration)
         w.clock += int(longest)
         tick(w, longest)
@@ -594,18 +597,75 @@ def tick(w: World, seconds: float) -> None:
             t.minutes_left -= mins
         for m in c.memories:
             m.minutes_left -= mins
-        c.thoughts = [t for t in c.thoughts if t.minutes_left > 0]
+        c.thoughts = [t for t in c.thoughts if t.situational or t.minutes_left > 0]
         c.memories = [m for m in c.memories if m.minutes_left > 0]
+    situations(w)
 
 
-def check_breaks(w: World) -> None:
-    """RimWorld's mental break, office version: mood too low and they walk out."""
+def holds(w: World, c: Character, s: Situation) -> bool:
+    """Is everything this situation asks for true for this person right now?"""
+    from rehearsal.world_map import perceives
+    pos = tuple(c.pos)
+    here = area_of(w.room, pos)
+    if s.area and here != s.area:
+        return False
+    others = [o for o in w.characters if o.id != c.id and o.status == "present"]
+    if s.person:
+        o = next((o for o in others if o.id == s.person), None)
+        if not o or not perceives(w, pos, tuple(o.pos)):
+            return False
+    if s.crowd and sum(area_of(w.room, tuple(o.pos)) == here for o in others) < s.crowd:
+        return False
+    if s.alone and any(perceives(w, pos, tuple(o.pos)) for o in others):
+        return False
+    if s.near:
+        found = [f for f in w.room.furniture if s.near in (f.id, f.kind)
+                 and (dist(pos, (f.x, f.y)) <= 5 or area_of(w.room, (f.x, f.y)) == here)]
+        if s.state:
+            found = [f for f in found if catalog.state(f) == s.state]
+        if not found:
+            return False
+    return True
+
+
+def situations(w: World) -> None:
+    """Mood from what's around them: each person's `bothers` that hold right now are thoughts; the rest go.
+    No model call. Runs whenever the clock moves (tick)."""
     for c in w.npcs():
-        if c.status == "present" and c.mood() < BREAK_MOOD:
-            walk(w, c, "exit")
-            log(w, "event", f"{c.name} has had enough and walks out.", about=[c.id])
-            c.status = "left"
-            c.action = "walks out"
+        c.thoughts = [t for t in c.thoughts if not t.situational]
+        if c.status != "present":
+            continue
+        for s in c.bothers:
+            if holds(w, c, s):
+                c.thoughts.append(Thought(label=s.label, mood=max(-MAX_DELTA, min(MAX_DELTA, s.mood)), minutes_left=0,
+                                          situational=True))
+
+
+def check_breaks(w: World, rng: random.Random, minutes: float) -> None:
+    """RimWorld's mental breaks. Below a tier's mood, a break comes by chance: the longer they stay down there,
+    the likelier (a mean time per tier, in game minutes). The next scene with them plays it (`breaking`)."""
+    for c in w.npcs():
+        if c.status != "present" or c.breaking or c.is_animal or minutes <= 0:
+            continue
+        tier = next(((t, mtb) for t, below, mtb in BREAKS if c.mood() < below), None)
+        if tier and rng.random() < 1 - math.exp(-minutes / tier[1]):
+            c.breaking = Break(tier=tier[0], since=w.clock)
+            log_.info("%s breaks (%s) at mood %s", c.id, tier[0], c.mood())
+
+
+def broke(w: World, c: Character) -> None:
+    """After a scene that played someone's break: some relief, so breaks don't chain. At the extreme they're done
+    and walk out, as before tiers existed."""
+    b = c.breaking
+    if not b or c.status != "present":
+        return
+    c.breaking = None
+    c.thoughts.append(Thought(label="Let it out", mood=RELIEF[b.tier], minutes_left=90))
+    if b.tier == "extreme":
+        walk(w, c, "exit")
+        log(w, "event", f"{c.name} has had enough and walks out.", about=[c.id])
+        c.status = "left"
+        c.action = "walks out"
 
 
 def expand(director: Director, before_round: World, clip: Clip) -> list[Beat]:

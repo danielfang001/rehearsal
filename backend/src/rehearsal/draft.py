@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, Routine, World
+from rehearsal.state import Room, Routine, Situation, World
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -207,6 +207,7 @@ def look(d: Draft) -> str:
             f"{' landmark ' + f.landmark if f.landmark else ''}"
             f"{' holding ' + things.contents(w, f) if things.contents(w, f) else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
+    missing_upset = []
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -216,6 +217,14 @@ def look(d: Draft) -> str:
         prof = library.get(c["profile"]) if c.get("profile") else None
         if prof and prof.habits:
             out.append(f"  habits (library): {'; '.join(prof.habits)}")
+        upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
+        if not c.get("is_player"):
+            out.append(f"  when upset: {upset or '(unknown)'}")
+            if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
+                missing_upset.append(c["name"])
+        for b in c.get("bothers", []):
+            when = ", ".join(f"{k} {v}" for k, v in b.items() if k not in ("label", "mood") and v)
+            out.append(f"  mood while {when}: {b['label']} ({b['mood']:+d})")
         for r in c.get("routines", []):
             when = ", ".join(x for x in (f"every {r['every']:g} min" if r.get("every") else "",
                                          f"from {r['start']}" if r.get("start") else "", f"until {r['end']}" if r.get("end") else "",
@@ -227,6 +236,9 @@ def look(d: Draft) -> str:
     lib = library.all_profiles()
     out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
         f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
+    if missing_upset:
+        problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
+                    "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
 
@@ -718,7 +730,9 @@ class PersonChange(BaseModel):
     profile: str = ""  # link this person to a character in the library
     holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
-    clear: list[Literal["role", "private", "activity", "traits", "holding"]] = []  # fields to empty (an empty value above keeps)
+    when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
+    unsaid: str = ""  # ...and what they never say out loud
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -733,7 +747,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
             raise ValueError("the player can't be removed")
         d.data["characters"] = [x for x in chars if x["id"] != a.id]
         return f"Removed {c['name']}. " + _summary(d)
-    for k in ("name", "role", "private", "activity", "start", "profile"):
+    for k in ("name", "role", "private", "activity", "start", "profile", "when_upset", "unsaid"):
         if getattr(a, k):
             c[k] = getattr(a, k)
     if a.traits:
@@ -800,6 +814,48 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
     c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
     return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
 
+
+
+class BothersSet(BaseModel):
+    person: str
+    bothers: list[Situation]  # replaces all of theirs; [] removes them
+
+
+@tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
+      "Each: `label` (the thought, as they'd feel it: \"TV blaring during dinner\"), `mood` (-10..10; small things "
+      "-2 to -4 or +2 to +4), and one or more conditions that must all hold: `near` (an object id or kind within 5 "
+      "tiles or in their area) with optional `state` (\"on\"), `person` (a person id who is around, sees or hears "
+      "them), `area` (they're in it), `crowd` (at least this many others in their area), `alone` (nobody around). "
+      "The game checks them as time passes, with no model call: the thought is there while it's true and goes "
+      "when it isn't. Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
+      "at dinner; Dad relaxes in the garden; Sam tenses up when Jordan is around if they're fighting).")
+def set_bothers(d: Draft, a: BothersSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's mood isn't simulated")
+    w, _ = d.world()
+    ids = {x["id"] for x in d.data.get("characters", [])}
+    areas = {x.name for x in w.room.areas}
+    things_ = {f.id for f in w.room.furniture} | {f.kind for f in w.room.furniture}
+    problems = []
+    for b in a.bothers:
+        if not (b.near or b.person or b.area or b.crowd or b.alone):
+            problems.append(f"{b.label}: give at least one condition")
+        if b.near and b.near not in things_:
+            problems.append(f"{b.label}: no object or kind {b.near!r} on the map")
+        if b.person and (b.person not in ids or b.person == a.person):
+            problems.append(f"{b.label}: no other person {b.person!r}")
+        if b.area and b.area not in areas:
+            problems.append(f"{b.label}: no area {b.area!r} (areas: {', '.join(sorted(areas))})")
+        if b.state and not b.near:
+            problems.append(f"{b.label}: `state` needs `near`")
+    if problems:
+        raise ValueError("; ".join(problems))
+    c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
+                    for b in a.bothers]
+    return f"{c['name']}'s mood now changes with: " + ("; ".join(f"{b.label} ({b.mood:+d})" for b in a.bothers) or "nothing")
 
 class LibrarySave(BaseModel):
     person: str  # the person's id in this draft

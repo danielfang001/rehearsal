@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 
 from rehearsal import actions, server, storyteller
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
-from rehearsal.engine import apply_clip, break_in, break_in_action, check_breaks, make_clip, take_turn, tick
+from rehearsal.engine import (apply_clip, break_in, break_in_action, broke, check_breaks, make_clip, situations,
+                              take_turn, tick)
 from rehearsal.perception import as_witnessed, perceive, scenes, witnesses
 from rehearsal.scenes import MockDirector, SceneOut
-from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought, World
+from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Situation, Thought, World
 from rehearsal.world_map import area_of, blocked, hearing, path, perceives, resolve, sees
 
 YOU, MARCUS, PRIYA = (6, 7), (9, 7), (14, 7)
@@ -339,8 +340,10 @@ def test_mood_thoughts_fade_and_low_mood_walks_out():
     tick(w, 121)
     assert w.char("priya").thoughts == []
     w.char("marcus").thoughts.append(Thought(label="Crushed", mood=-60, minutes_left=50))
-    check_breaks(w)
-    assert w.char("marcus").status == "left"
+    check_breaks(w, random.Random(0), 60)  # an hour at the bottom: an extreme break is all but certain
+    assert w.char("marcus").breaking.tier == "extreme"
+    broke(w, w.char("marcus"))
+    assert w.char("marcus").status == "left" and w.char("marcus").breaking is None
     w.clock = 60 * 60
     w.fired_events = ["slack_ping", "priya_coffee"]
     storyteller.maybe_fire(w, random.Random(0))
@@ -1666,3 +1669,67 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert sam.holding == []
     gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
     assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+
+
+def test_breaks_come_by_chance_and_tier():
+    """Below 35 a minor break comes on average after 30 game minutes; a turn of 1 minute rarely brings one."""
+    hits = 0
+    for seed in range(200):
+        w = world()
+        c = w.char("priya")
+        c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))  # 55 + 4 - 8 - 20 = 31: minor
+        check_breaks(w, random.Random(seed), 1)
+        hits += c.breaking is not None
+        assert c.breaking is None or c.breaking.tier == "minor"
+    assert 2 <= hits <= 15  # about 1 - e^(-1/30) = 3%
+
+
+def test_a_break_plays_in_the_next_scene_then_brings_relief():
+    w = world()
+    c = w.char("priya")
+    c.when_upset = "goes quiet and reorganises her desk"
+    c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))
+    from rehearsal.state import Break
+    c.breaking = Break(tier="minor", since=0)
+    from rehearsal.scenes import _blocks
+    block = _blocks(w, ["you", "marcus", "priya"])
+    assert "BREAKING POINT (minor)" in block and "reorganises her desk" in block
+    w = take_turn(w, MockDirector(), PlayerAction())  # nothing new happened, but her break makes the scene run
+    p = w.char("priya")
+    assert p.breaking is None and any(t.label == "Let it out" for t in p.thoughts) and p.status == "present"
+
+
+def test_mood_from_surroundings_comes_and_goes():
+    w = world()
+    marcus = w.char("marcus")
+    marcus.bothers = [Situation(label="Priya's right there", mood=-3, person="priya"),
+                      Situation(label="Coffee smell", mood=2, near="coffee"),
+                      Situation(label="Packed kitchen", mood=-2, area="kitchen", crowd=2)]
+    situations(w)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" in labels and "Packed kitchen" not in labels
+    near_coffee = "Coffee smell" in labels
+    w.char("priya").status = "left"
+    tick(w, 60)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" not in labels and ("Coffee smell" in labels) == near_coffee
+    assert len([t for t in marcus.thoughts if t.label == "Coffee smell"]) <= 1  # recomputed, never piled up
+
+
+def test_builder_sets_what_bothers_people_and_asks_how_they_get_upset():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in d.data["characters"]:
+        c.pop("when_upset", None)
+        c.pop("profile", None)
+    look = d.run("look", {})[0]
+    assert "nobody knows what" in look and "Sam" in look.split("nobody knows what")[1]
+    assert d.run("change_person", {"id": "sam", "when_upset": "a bit: stirs harder; a lot: leaves the room"})[1]
+    w = d.world()[0]
+    assert w.char("sam").when_upset.startswith("a bit")
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "x", "mood": -3, "area": "nowhere"}]})[:2]
+    assert not good and "no area" in msg
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "Jordan's around", "mood": -3, "person": "jordan"}]})[:2]
+    assert good and "mood while person jordan: Jordan's around (-3)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").bothers[0].person == "jordan"
