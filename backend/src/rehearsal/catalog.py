@@ -240,7 +240,14 @@ class Use(BaseModel):
         return self
 
 
+class Category(BaseModel):
+    """A group in the catalog's category tree (docs/CATEGORIES.md): "food", or "food/fruit" under it."""
+    label: str
+    desc: str = ""
+
+
 class Kind(BaseModel):
+    category: str = "other"  # one of the catalog's categories, by what it's for: "food/fruit", "furniture/seating"
     aliases: list[str] = []  # other names for it: "couch" for a sofa
     size: tuple[int, int] = (1, 1)  # default size in tiles
     letter: str = ""  # on the builder's text map
@@ -309,6 +316,7 @@ class TileKind(BaseModel):
 
 
 class Catalog(BaseModel):
+    categories: dict[str, Category] = {}
     objects: dict[str, Kind]
     tiles: dict[str, TileKind] = {}
     palette: list[PaletteItem] = []
@@ -316,7 +324,12 @@ class Catalog(BaseModel):
     @model_validator(mode="after")
     def _known(self):
         _check_adds(self.objects)
+        for c in self.categories:
+            if "/" in c and c.split("/")[0] not in self.categories:
+                raise ValueError(f"category {c}: no {c.split('/')[0]} above it")
         for name, k in self.objects.items():
+            if self.categories and k.category not in self.categories:
+                raise ValueError(f"{name}: no category {k.category!r}")
             for u in k.uses:
                 for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
                     for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
@@ -336,6 +349,7 @@ def load(path: Path = FILE) -> Catalog:
 MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
 
 CATALOG = load()
+CATEGORIES = CATALOG.categories
 BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
 KINDS: dict[str, Kind] = {}
 TILES: dict[str, TileKind] = {}
@@ -374,6 +388,10 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
     tiles = {n: TileKind.model_validate(t) for n, t in (tiles or {}).items() if n not in TILES}
     TILES.update(tiles)
     objs = {n: Kind.model_validate(k) for n, k in (objects or {}).items() if n not in KINDS}
+    for n, k in objs.items():
+        if k.category not in CATEGORIES:  # a category since renamed or removed: unsorted until someone sorts it
+            logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
+            k.category = "other"
     KINDS.update(objs)
     if objs or tiles:
         _derive()
@@ -410,6 +428,8 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
     if tile is not None:
         return TileKind.model_validate(tile)
     k = Kind.model_validate(kind or {})
+    if k.category not in CATEGORIES:
+        raise ValueError(f"no category {k.category!r}; pick one of: {category_list()}")
     _check_adds({**KINDS, name: k})
     for u in k.uses:
         for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
@@ -426,10 +446,40 @@ def save_entry(name: str, entry: Kind | TileKind) -> Path:
     MINE.mkdir(parents=True, exist_ok=True)
     section = "tiles" if isinstance(entry, TileKind) else "objects"
     path = MINE / (re.sub(r"[^a-z0-9]+", "_", name).strip("_") + ".json")
-    path.write_text(json.dumps({section: {name: entry.model_dump(exclude_none=True, exclude_defaults=True)}}, indent=2) + "\n")
+    data = entry.model_dump(exclude_none=True, exclude_defaults=True)
+    if section == "objects":
+        data = {"category": entry.category, **data}  # always written, "other" too, so it's easy to find and sort
+        if entry.category == "other":
+            _unsorted(name)
+    path.write_text(json.dumps({section: {name: data}}, indent=2) + "\n")
     (TILES if section == "tiles" else KINDS)[name] = entry
     _derive()
     return path
+
+
+def category_list() -> str:
+    """The categories, one line, for prompts: "food (Food): fruit, baked, ...; other (...)"."""
+    tops = [c for c in CATEGORIES if "/" not in c]
+    out = []
+    for t in tops:
+        subs = [c.split("/")[1] for c in CATEGORIES if c.startswith(t + "/")]
+        d = CATEGORIES[t].desc
+        out.append(t + (f" ({d})" if d else "") + (f": {t}/" + f", {t}/".join(subs) if subs else ""))
+    return "; ".join(out)
+
+
+def _unsorted(name: str) -> None:
+    """Something saved as "other": a line in the gap log, so the category list can grow (docs/CATEGORIES.md)."""
+    from datetime import datetime
+    from rehearsal.draft import GAPS_DIR
+    try:
+        GAPS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(GAPS_DIR / "gaps.jsonl", "a") as f:
+            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "kind": "uncategorized",
+                                "severity": "worth a look", "asked": f"a category for {name}",
+                                "blocked_by": "it fits none of the catalog's categories", "did_instead": "put in other"}) + "\n")
+    except OSError:
+        pass
 
 
 def save_alias(other: str, kind: str) -> None:
@@ -514,5 +564,6 @@ def for_browser() -> dict:
     """What the map in the browser needs: every kind's look, and the builder's palette."""
     pal = [{"kind": p.kind, "name": p.name or p.kind, "size": list(p.size or KINDS[p.kind].size),
             "swatch": p.swatch or KINDS[p.kind].color} for p in CATALOG.palette]
-    return {"objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
+    return {"categories": {k: v.model_dump() for k, v in CATEGORIES.items()},
+            "objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
             "tiles": {k: v.model_dump() for k, v in TILES.items()}, "palette": pal, "version": VERSION[0]}

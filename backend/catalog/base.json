@@ -1,7 +1,57 @@
 {
   "_about": "Every kind of object the game knows: how it looks and how it behaves. Design: docs/WORKSHOP.md. Looks are shapes drawn in order. Numbers can be formulas (strings) using w and h (the object's size in pixels), fw and fh (its size in tiles), T (one tile in pixels, 48) and i (the count in a repeat); + - * / %, brackets and floor() are allowed.",
+  "categories": {
+    "structure": { "label": "Structure", "desc": "the building itself" },
+    "structure/doors": { "label": "Doors and gates" },
+    "structure/windows": { "label": "Windows and glass" },
+    "structure/walls": { "label": "Walls" },
+    "structure/stairs": { "label": "Stairs", "desc": "join floors" },
+    "furniture": { "label": "Furniture" },
+    "furniture/seating": { "label": "Seating", "desc": "chairs, sofas, benches" },
+    "furniture/beds": { "label": "Beds" },
+    "furniture/surfaces": { "label": "Tables and counters", "desc": "things stand on them: tables, desks, counters" },
+    "furniture/storage": { "label": "Storage", "desc": "shelves, wardrobes, dressers" },
+    "appliances": { "label": "Appliances" },
+    "appliances/kitchen": { "label": "Kitchen appliances", "desc": "stove, fridge, coffee machine, dishwasher" },
+    "appliances/cleaning": { "label": "Cleaning appliances", "desc": "washer, vacuum" },
+    "appliances/climate": { "label": "Heating and cooling", "desc": "heater, fan, air conditioner" },
+    "electronics": { "label": "Electronics" },
+    "electronics/screens": { "label": "Screens", "desc": "TVs, monitors" },
+    "electronics/devices": { "label": "Phones and computers" },
+    "electronics/audio": { "label": "Audio", "desc": "speakers, radios" },
+    "plumbing": { "label": "Plumbing", "desc": "toilets, sinks, baths, showers" },
+    "lighting": { "label": "Lighting", "desc": "lamps, ceiling lights" },
+    "decor": { "label": "Decor" },
+    "decor/plants": { "label": "Plants", "desc": "indoor plants" },
+    "decor/rugs": { "label": "Rugs" },
+    "decor/art": { "label": "Art and display", "desc": "paintings, photos, clocks" },
+    "food": { "label": "Food" },
+    "food/fruit": { "label": "Fruit and vegetables" },
+    "food/baked": { "label": "Bread and baked goods" },
+    "food/meals": { "label": "Meals", "desc": "cooked dishes, a turkey" },
+    "food/snacks": { "label": "Snacks and sweets" },
+    "drink": { "label": "Drinks" },
+    "drink/alcohol": { "label": "Alcohol" },
+    "drink/hot": { "label": "Hot drinks", "desc": "coffee, tea" },
+    "drink/soft": { "label": "Soft drinks and water" },
+    "containers": { "label": "Containers", "desc": "hold other things: bowls, coolers, bins, boxes, bags" },
+    "personal": { "label": "Personal things", "desc": "what people carry on them: keys, wallets, lighters, cigarettes" },
+    "tools": { "label": "Tools" },
+    "tools/kitchen": { "label": "Kitchenware", "desc": "pots, knives, plates, mugs" },
+    "tools/household": { "label": "Household tools", "desc": "broom, iron, toolbox" },
+    "tools/office": { "label": "Office and writing", "desc": "whiteboards, pens, paper, books" },
+    "tools/yard": { "label": "Yard tools", "desc": "mower, hose, rake" },
+    "trash": { "label": "Leftovers and trash", "desc": "what's left after a use: cores, peels, empty bottles, wrappers" },
+    "outdoors": { "label": "Outdoors" },
+    "outdoors/plants": { "label": "Trees and garden" },
+    "outdoors/vehicles": { "label": "Vehicles" },
+    "outdoors/yard": { "label": "Yard and street", "desc": "fences, grills, mailboxes, signs" },
+    "pets": { "label": "Pets", "desc": "pet beds, bowls, toys" },
+    "other": { "label": "Not sorted yet", "desc": "fits none of the above. Everything here is logged so the list can grow" }
+  },
   "objects": {
     "door": {
+      "category": "structure/doors",
       "size": [1, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
       "states": ["open", "closed"], "default_state": "open",
       "state_rules": {
@@ -27,6 +77,7 @@
       ]
     },
     "double door": {
+      "category": "structure/doors",
       "aliases": ["double doors", "french doors"],
       "size": [2, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,
       "states": ["open", "closed"], "default_state": "closed",
@@ -58,6 +109,7 @@
       ]
     },
     "desk": {
+      "category": "furniture/surfaces",
       "aliases": ["table"],
       "size": [2, 1], "letter": "d", "solid": true, "surface": true, "see_through": true, "color": "#8a5a3b",
       "uses": [{ "label": "Wait by {the}", "effects": [{ "go": "here" }, { "wait": 1 }] }, { "label": "Leave a note on {the}…", "prefill": "leave a note on {the} that says: " }],
@@ -70,12 +122,14 @@
       ]
     },
     "chair": {
+      "category": "furniture/seating",
       "aliases": ["armchair", "stool"],
       "size": [1, 1], "letter": "c", "seat": true, "see_through": true, "color": "#5b4636",
       "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
       "look": [{ "rrect": [10, 10, "T-20", "T-20"], "r": 2, "fill": "#5b4636" }]
     },
     "counter": {
+      "category": "furniture/surfaces",
       "aliases": ["fridge", "stove", "sink"],
       "size": [4, 1], "letter": "k", "solid": true, "surface": true, "see_through": true, "color": "#8f969e",
       "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": ["make a coffee for {name}", "bring {name} the coffee"], "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 3 }, { "go": "person" }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
@@ -87,6 +141,7 @@
       ]
     },
     "board": {
+      "category": "tools/office",
       "aliases": ["whiteboard"],
       "size": [3, 1], "letter": "w", "solid": true, "see_through": true, "color": "#f2f2f2",
       "uses": [{ "label": "Write on the whiteboard…", "prefill": "write on the whiteboard: " }],
@@ -98,6 +153,7 @@
       ]
     },
     "window": {
+      "category": "structure/windows",
       "size": [3, 1], "letter": "g", "solid": true, "see_through": true, "color": "#a9d6f5",
       "uses": [{ "label": "Look out the window", "say": "look out the window for a moment", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
@@ -106,6 +162,7 @@
       ]
     },
     "glass": {
+      "category": "structure/windows",
       "size": [3, 1], "letter": "g", "solid": true, "see_through": true, "color": "#a9d6f5",
       "look": [
         { "rect": [0, 0, "w", "h"], "fill": "#9cc9e8", "alpha": 0.45 },
@@ -114,10 +171,12 @@
       ]
     },
     "wall": {
+      "category": "structure/walls",
       "size": [1, 1], "solid": true, "color": "#4a453d",
       "look": [{ "rect": [0, 0, "w", "h"], "fill": "#4a453d" }]
     },
     "pet bed": {
+      "category": "pets",
       "size": [1, 1], "letter": "o", "color": "#8a5a4a",
       "look": [
         { "ellipse": ["w/2+2", "h/2+4", "w-8", "h-10"], "fill": "#000000", "alpha": 0.18 },
@@ -126,6 +185,7 @@
       ]
     },
     "bed": {
+      "category": "furniture/beds",
       "size": [2, 3], "letter": "b", "solid": true, "color": "#6c8ebf",
       "uses": [{ "label": "Lie down for a few minutes", "say": "lie down on {the} for a few minutes", "effects": [{ "go": "here" }, { "wait": 5 }] }],
       "look": [
@@ -136,6 +196,7 @@
       ]
     },
     "sofa": {
+      "category": "furniture/seating",
       "aliases": ["couch"],
       "size": [3, 1], "letter": "s", "solid": true, "seat": true, "color": "#7a5c8f",
       "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
@@ -146,6 +207,7 @@
       ]
     },
     "tv": {
+      "category": "electronics/screens",
       "aliases": ["television"],
       "size": [3, 1], "letter": "t", "solid": true, "color": "#30343c",
       "states": ["off", "on"], "default_state": "off",
@@ -157,6 +219,7 @@
       ]
     },
     "shelf": {
+      "category": "furniture/storage",
       "aliases": ["bookshelf", "bookcase", "cabinet"],
       "size": [2, 1], "letter": "h", "solid": true, "surface": true, "color": "#6b4a2e",
       "look": [
@@ -166,6 +229,7 @@
       ]
     },
     "tree": {
+      "category": "outdoors/plants",
       "size": [1, 1], "letter": "T", "solid": true, "color": "#3d7a3a",
       "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
@@ -175,6 +239,7 @@
       ]
     },
     "bench": {
+      "category": "furniture/seating",
       "size": [3, 1], "letter": "n", "solid": true, "surface": true, "seat": true, "see_through": true, "color": "#7a5232",
       "uses": [{ "label": "Sit on {the}", "say": "sit down on {the}", "effects": [{ "go": "seat" }, { "wait": 0.2 }] }],
       "look": [
@@ -184,6 +249,7 @@
       ]
     },
     "bin": {
+      "category": "containers",
       "aliases": ["trash"],
       "size": [1, 1], "letter": "o", "solid": true, "see_through": true, "color": "#55595f",
       "uses": [{ "label": "Have a smoke", "say": "light a cigarette by the ashtray and smoke it", "effects": [{ "go": "here" }, { "wait": 5 }] }, { "label": "Throw away {held}", "say": "throw {held} in {the}", "if_holding": "*", "when": { "label_ends": "bin" }, "effects": [{ "go": "here" }, { "drop": "*" }] }],
@@ -193,6 +259,7 @@
       ]
     },
     "car": {
+      "category": "outdoors/vehicles",
       "size": [4, 2], "letter": "C", "solid": true, "see_through": true, "color": "#c0504d",
       "uses": [{ "label": "Lean on the car", "say": "lean on the parked car", "effects": [{ "go": "here" }, { "wait": 1 }] }],
       "look": [
@@ -203,6 +270,7 @@
       ]
     },
     "plant": {
+      "category": "decor/plants",
       "aliases": ["potted plant"],
       "size": [1, 1], "letter": "p", "solid": true, "see_through": true, "color": "#4f9a4a",
       "uses": [{ "label": "Stand by {the} for a minute", "effects": [{ "go": "here" }, { "wait": 1 }] }],
@@ -213,10 +281,12 @@
       ]
     },
     "thing": {
+      "category": "other",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c8b89a",
       "look": [{ "rect": [17, 19, 14, 10], "fill": "#c8b89a", "stroke": "#7a6a50", "width": 1 }]
     },
     "fruit bowl": {
+      "category": "containers",
       "aliases": ["bowl of fruit"],
       "size": [1, 1], "on_top": true, "color": "#d9c7a3",
       "contains": { "apple": 3, "orange": 2, "banana": 2 },
@@ -227,34 +297,41 @@
       ]
     },
     "apple": {
+      "category": "food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c0392b",
       "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "becomes": "apple core" }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#c0392b" }, { "rect": [23, 17, 2, 4], "fill": "#6b4a2b" }]
     },
     "orange": {
+      "category": "food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e67e22",
       "uses": [{ "label": "Peel and eat {the}", "effects": [{ "wait": 3 }, { "becomes": "orange peel" }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#e67e22" }]
     },
     "banana": {
+      "category": "food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#f1c40f",
       "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "becomes": "banana peel" }] }],
       "look": [{ "ellipse": [24, 25, 14, 5], "fill": "#f1c40f" }]
     },
     "apple core": {
+      "category": "trash",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e8d9a8",
       "look": [{ "rect": [22, 20, 4, 10], "fill": "#e8d9a8" }]
     },
     "orange peel": {
+      "category": "trash",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e67e22",
       "look": [{ "rect": [19, 22, 10, 5], "fill": "#e67e22" }]
     },
     "banana peel": {
+      "category": "trash",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c9a227",
       "look": [{ "rect": [19, 23, 10, 4], "fill": "#c9a227" }]
     }
 ,
     "beer cooler": {
+      "category": "containers",
       "aliases": ["cooler"], "size": [1, 1], "solid": true, "see_through": true, "color": "#2e86c1",
       "contains": { "beer": 6 },
       "look": [
@@ -263,15 +340,18 @@
       ]
     },
     "beer": {
+      "category": "drink/alcohol",
       "aliases": ["bottle of beer"], "size": [1, 1], "on_top": true, "portable": true, "color": "#7e5109",
       "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "becomes": "empty bottle" }] }],
       "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109" }, { "rect": [23, 13, 2, 6], "fill": "#7e5109" }]
     },
     "empty bottle": {
+      "category": "trash",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#a9a9a9",
       "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109", "alpha": 0.4 }, { "rect": [23, 13, 2, 6], "fill": "#7e5109", "alpha": 0.4 }]
     },
     "stairs": {
+      "category": "structure/stairs",
       "aliases": ["staircase", "steps"], "size": [1, 2], "see_through": true, "color": "#a0785a",
       "look": [
         { "rect": [4, 0, "w-8", "h"], "fill": "#a0785a" },
@@ -281,6 +361,7 @@
       ]
     },
     "lighter": {
+      "category": "personal",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e74c3c",
       "look": [{ "rrect": [20, 19, 8, 12], "r": 2, "fill": "#e74c3c" }, { "rect": [21, 16, 6, 3], "fill": "#bdc3c7" }]
     }

@@ -41,7 +41,8 @@ def _system() -> str:
             + "\n\nFirst check the things people already carry in this catalog. If one of them is the same thing "
             "under another name (\"cellphone\" and \"phone\", \"bread roll\" and \"dinner roll\"), answer only "
             "`same_as` with its name, and it'll be drawn that way. Something merely similar (a croissant isn't a "
-            "dinner roll) is new.\nCARRIED THINGS IN THE CATALOG: "
+            "dinner roll) is new.\nA new entry needs its `category`, the most specific that fits; \"other\" only if "
+            "none does.\nCARRIED THINGS IN THE CATALOG: "
             + ", ".join(sorted(k for k, v in catalog.KINDS.items() if v.portable and k != "thing")))
 
 

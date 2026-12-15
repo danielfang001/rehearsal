@@ -18,7 +18,7 @@ from typing import Callable, Literal
 from pydantic import BaseModel, ValidationError
 
 from rehearsal import library
-from rehearsal.catalog import KINDS, Kind, TileKind, doorways, in_wall, kind_of
+from rehearsal.catalog import KINDS, Kind, TileKind, category_list, doorways, in_wall, kind_of
 from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
@@ -996,7 +996,9 @@ class MakeObject(BaseModel):
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
-                  "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
+                  "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
+                  "\"food\"); \"other\" only if none does (it's logged, so the list can grow). Categories: "
+                  + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
                   "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "

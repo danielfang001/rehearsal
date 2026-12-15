@@ -1803,7 +1803,7 @@ def _draw_a_roll(monkeypatch, w, leo):
     drawer.queue(w, "mock")
     assert "dinner roll" not in catalog.KINDS  # offline: stays a lump
     prompts = []
-    good = {"color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
+    good = {"category": "food/baked", "color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
             "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"gone": True}]}]}
 
     def fake(backend, system, prompt, model, effort="low"):
@@ -1838,3 +1838,22 @@ def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
         assert "cold beer" in catalog.KINDS["beer"].aliases
     finally:
         catalog.KINDS["beer"] = old
+
+
+def test_every_kind_has_a_category_and_other_is_logged():
+    """Every built-in kind sits in one category of the tree; a new entry must name a real one; one saved as
+    "other" goes in the gap log; a saved entry whose category no longer exists loads as "other"."""
+    from rehearsal import catalog, draft
+    assert all(k.category in catalog.CATEGORIES for k in catalog.CATALOG.objects.values())
+    assert catalog.CATALOG.objects["apple"].category == "food/fruit" and "other" in catalog.CATEGORIES
+    with pytest.raises(ValueError, match="no category"):
+        catalog.check_entry("croissant", kind={"category": "pastry", "look": []})
+    try:
+        catalog.save_entry("gizmo", catalog.check_entry("gizmo", kind={"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}))
+        gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
+        assert gap["kind"] == "uncategorized" and "gizmo" in gap["asked"]
+        assert json.loads((catalog.MINE / "gizmo.json").read_text())["objects"]["gizmo"]["category"] == "other"
+        catalog.add_entries({"widget": {"category": "gone/away", "look": []}})
+        assert catalog.KINDS["widget"].category == "other"
+    finally:
+        catalog.KINDS.pop("gizmo", None), catalog.KINDS.pop("widget", None)
