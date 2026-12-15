@@ -169,9 +169,9 @@ def close_all() -> None:
 atexit.register(close_all)
 
 
-def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -> T:
+def _command(system: str, schema: type[BaseModel], effort: str) -> list[str]:
     # Tools, MCP servers, skills and settings files are all off: it only writes JSON.
-    cmd = [
+    return [
         CLAUDE, "-p", "--model", "opus", "--effort", effort,
         "--system-prompt", system,
         "--json-schema", json.dumps(strict_schema(schema)),
@@ -179,6 +179,18 @@ def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -
         "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
         "--setting-sources", "", "--no-session-persistence",
     ]
+
+
+def warm_up(calls: list[tuple[str, type[BaseModel], str]]) -> None:
+    """Start a claude for each (system prompt, answer format, effort) now, so the first turn doesn't wait for
+    start-up (9 s on a small Fly machine). Only the cli backend; the server calls it when it starts."""
+    for system, schema, effort in calls:
+        cmd = _command(system, schema, effort)
+        _prestart(tuple(cmd), cmd)
+
+
+def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -> T:
+    cmd = _command(system, schema, effort)
     key = tuple(cmd)
     start = time.monotonic()
     proc = _take(key) or _start(cmd)

@@ -23,6 +23,9 @@ The scene call itself is 5 to 7.5 s of model time. That's now most of a turn.
   prompt). Start-up drops to about 0.5 s. No claude is left behind: a waiting one is closed after 10 idle
   minutes, at most 6 wait at once, all are closed when the server exits, and each reads from a pipe the server
   holds, so if the server dies claude exits by itself.
+- **The first turn's claudes start with the server** (`LLMDirector.warm_up`): the scene (line by line and in
+  summary), the Do planner and the thing check. On Fly, starting claude takes about 9 s, so without this the
+  first turn after the machine wakes waited for it.
 
 ## Next
 

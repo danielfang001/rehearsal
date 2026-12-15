@@ -374,6 +374,16 @@ class LLMDirector:
         self.thing_check = True  # check written scenes for changes to objects the lines don't record (one more
         # call, only when someone there holds something or a line uses an object)
 
+    def warm_up(self) -> None:
+        """Start claude for the first turn's calls ahead of time: scenes written line by line and in summary, the
+        Do planner, and the thing check (llm.warm_up)."""
+        if self.backend != "cli":
+            return
+        from rehearsal.actions import PLAN_SYSTEM, ActionPlan
+        llm.warm_up([(SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL), SceneOut, "low"),
+                     (SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_COARSE), SceneOut, "low"),
+                     (PLAN_SYSTEM, ActionPlan, "low"), (THINGS_SYSTEM, ThingFixes, "low")])
+
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)

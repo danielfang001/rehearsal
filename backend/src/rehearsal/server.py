@@ -107,6 +107,9 @@ class Session:
 
 app = FastAPI()
 director: Director = make_director()
+if hasattr(director, "warm_up"):  # claude -p started now, so the first turn doesn't wait for it
+    import threading
+    threading.Thread(target=director.warm_up, daemon=True).start()
 session = Session.load()
 
 
