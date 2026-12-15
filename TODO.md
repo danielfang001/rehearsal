@@ -38,6 +38,8 @@ The order of items says nothing about priority.
 
 - Tutorial: in game on screen tutorial, a manual that can always open like rimworld. Tutorial for both editor and game. PLAYING guide rendered in the page gamelike in menu and esc popup.
 
+- More advanced object system: object can have attributes like thickness, this would affect how sound can penetrate (e.g. if I say I my room is not very sound proofed, this would mean building giving the walls a low thickness and then our hearing scope should have some sort of algo). I think this is more like physical attributes that we haven't been thinking about.
+
 ## From Claude
 
 - Map size in prompts: the builder's `look` has the whole map as ASCII, one character per tile (a 100x70 map is
@@ -55,7 +57,7 @@ The order of items says nothing about priority.
 
 - Pet bed: decide whether to keep "pet bed" as a furniture kind.
 
-- Docs: add the pause menu, music and sitting on seats to docs/MECHANISMS.md.
+- Docs: add the pause menu and music to docs/MECHANISMS.md (sitting on seats is in).
 
 - Credits screen: 8 downloaded audio files are CC-BY and must be credited in the game. The text is ready in
   web/public/audio/CREDITS.md.
