@@ -23,7 +23,7 @@ catalog says how much and how long. Section 3 has the details.
 The rest of RimWorld's design mostly confirms choices Rehearsal already made (objects as data, errands run with no
 model call, level of detail). A few more ideas are worth taking: traits that change numbers, situational
 thoughts worked out by code, tiered mental breaks, group plans with stages, a storyteller that watches tension,
-and group norms (from the Ideology expansion). They are listed in order of value in section 13.
+and group norms (from the Ideology expansion). Section 13 says which should be code and which AI.
 
 ## 1. How the engine grew
 
@@ -406,28 +406,41 @@ remember"), which are Tales by another name.
   keep the causes short and few, so the player can read them at a glance and learn from them. That's the point of
   a rehearsal.
 
-## 13. What to build, in order
+## 13. What to build, and whether it should be code or AI
 
-| # | What | Why | Size |
+RimWorld uses fixed rules because it had no model. Rehearsal does, so each idea above should be checked again.
+The model can sit in three places, at three costs:
+
+- **Once, when the scenario or character is made** (the builder or the interview). Costs nothing during play.
+  The model reads the description and writes numbers or rules that code then runs.
+- **Inside the scene call that already happens.** No extra wait: one more field in the answer.
+- **A new call.** Adds seconds to a turn.
+
+Code is the right choice for bookkeeping, for anything that runs every game minute, and for anything that must
+happen when nobody gets a call (people away from you). The model is the right choice where the answer depends
+on who the person is and what was said.
+
+| # | What | Code or AI | How |
 |---|---|---|---|
-| 1 | Thought catalog (model picks an id, catalog gives the numbers; free thoughts to the gap log) | Same moment gives same numbers; needed to compare 1,000 runs; tunable in one place | medium |
-| 2 | Situational thoughts worked out by code (noise, crowding, someone disliked nearby, cold coffee) | The world shows up in mood with no model call | small |
-| 3 | Tiered breaks, by chance, using `when_upset` and `unsaid` | How people crack is what someone rehearsing wants to see; "walks out in 30% of runs" | medium |
-| 4 | Mood moves toward its target | Needed for 3; a single line no longer flips someone at once | small |
-| 5 | Group plans with stages and triggers (dinner, party) | Thanksgiving needs dinner to start and end | medium |
-| 6 | Storyteller that watches tension, events as a catalog | Interruptions at the right moment; the "Fielder" idea in TODO.md | medium |
-| 7 | 2-3 needs per person from their habits | Explains why a talk goes worse at 9pm; gives routines a reason | small |
-| 8 | Mechanical traits next to the free words | Numbers follow the person, like `lets_go` does now | small |
-| 9 | Reservations and fail conditions on errand steps | Stops two people taking the last apple | small |
-| 10 | Parents in the catalog | Less repetition as the catalog grows | small |
+| 1 | Measure first: run one moment 10 times and look at how much the thought values differ | test | If the spread is small, skip the thought catalog |
+| 2 | Situational thoughts (TV loud, cold coffee, someone disliked nearby) | AI writes, code runs | The builder writes which ones matter for each person ("Mom hates the TV on at dinner"); code checks them every minute |
+| 3 | Breaks | code decides when, AI decides what | Code rolls the chance from mood; the scene prompt says "Dad is at his limit"; the model plays it from `when_upset` and `unsaid` |
+| 4 | Group plans (dinner, party) | AI writes, code runs, AI can end a stage | The builder writes the stages; triggers are time, an object's state, someone leaving, or the scene saying so |
+| 5 | Storyteller | code decides when, AI decides what | Code watches tension and waits between events; a director call (rare, in parallel) picks or invents the complication, using effects the game already has |
+| 6 | Thought sizes | AI with a scale | The model keeps choosing sizes, but against a fixed scale in the prompt (−3 small slight, −8 insult, −15 betrayal) and a kind that sets how long it lasts and how it stacks. Only if step 1 shows a wide spread |
+| 7 | Traits as numbers | AI, once per person | The interview turns free words into the few numbers code uses (break threshold, `lets_go`, need rates), saved in the character file. No trait catalog |
+| 8 | Mood moves toward its total | code | Arithmetic |
+| 9 | Reservations, fail conditions on errand steps | code | Bookkeeping that must be exact and runs off screen |
+| 10 | Needs | AI writes, code runs, low priority | The builder picks 1-2 from habits; code lowers them over time |
+| - | Parents in the catalog | drop | The builder writes entries; repetition costs it nothing |
 
-1 to 4 go together: they make the mood system behave the same way every run, which the "run 1,000 times" plan
-needs. 5 and 6 are what make scenarios with many people (Thanksgiving) feel run rather than frozen.
+What changed from the first draft: the full thought catalog and the trait catalog are dropped or made
+conditional, because the model judges "how much did that hurt *this* person" better than a table. A fixed table
+was RimWorld's answer to not having that judgment. The pattern that keeps coming back is **the model writes the
+rule once, code runs it every minute**, which is how routines and errands already work.
 
 What not to take: RimWorld's survival needs, its region system, its text grammar (the model writes better
-lines), and its threat points (there are no raids). And keep the model choosing; RimWorld has rules because it had
-no model, and Rehearsal's advantage is that it can play a real person. The catalog should decide only the
-numbers and timing, never what someone says.
+lines), and its threat points (there are no raids).
 
 ## Sources
 
