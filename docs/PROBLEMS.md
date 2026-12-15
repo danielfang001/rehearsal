@@ -32,9 +32,35 @@ camera panning onto a covered floor.
 - General fix: check each new distance or position use against `room.level` / `room.on_plan`; search for
   `dist(` when adding floor-aware code.
 
+**game state saved into a scenario.** A scenario file is a starting point; anything from a running game saved
+into it (a "filled" mark, a position, a state) carries a past that never happened. Entries: the empty fruit bowl.
+- General fix: loading a scenario resets run-time marks; saving one from a world strips them.
+
+**fake success: a step logged as done when it didn't happen.** The text of an action is logged even when the
+game couldn't do it. Entries: "You take an apple" from an empty bowl.
+- General fix: one place says what happens when a use can't happen (`errands.missing`), used by everyone.
+
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
 ## Entries
+
+### "You take an apple" when the bowl was empty
+- **Seen:** 2026-12-15, Thanksgiving. The log said you took an apple; your hands stayed empty.
+- **Tags:** fake success
+- **Cause:** `engine.run_steps` skipped a use it couldn't find but still logged the step's text. Errands
+  already handled this (the other agent's `_cant`); the player's actions didn't.
+- **Proposed fix:** the player walks there and finds out, with the same line as errands: "You reach for an apple
+  in the fruit bowl, but there's none left: Leo has the last one."
+- **Status:** fixed
+
+### Thanksgiving's fruit bowl and beer cooler started empty
+- **Seen:** 2026-12-15, Thanksgiving. No apples in the bowl; Marcus found the cooler empty.
+- **Tags:** game state saved into a scenario
+- **Cause:** `thanksgiving.json` had `"filled": true` on both (saved from a world that had filled them), and a
+  scenario carries no objects, so they were never filled.
+- **Proposed fix:** fix the file, and have loading a scenario ignore `filled` (saves keep it, so a bowl someone
+  emptied stays empty).
+- **Status:** fixed
 
 ### Events have no place, so who notices them is wrong
 - **Seen:** 2026-12-14, Thanksgiving. The oven timer was "heard" only by people who could see Mom.

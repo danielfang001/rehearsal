@@ -159,6 +159,12 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
+        if step.use and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
+            text = errands.missing(w, p, step.use)[0]
+            text = re.sub(r"^(reaches|goes)\b", lambda m: {"reaches": "reach", "goes": "go"}[m.group(1)], text)  # "You reach..."
+            p.action = text
+            log(w, "action", text + ".", p.id)
+            continue
         if used:
             uses.apply(w, p, used, step.use, clock=True)
         _conditions(w, step.conditions, p)

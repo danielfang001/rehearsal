@@ -575,6 +575,10 @@ def resolve_scenario(d: dict) -> tuple[dict, list[str]]:
     character's "pos". Returns the scenario and the problems found (empty if the map is fine)."""
     from rehearsal import catalog, library
     d = library.apply(dict(d))  # people linked to a character file get who they are from it
+    if isinstance(d.get("room"), dict) and not d.get("things"):
+        # a scenario carries no objects, so every container starts full: a "filled" saved by mistake would leave
+        # the fruit bowl empty for good (docs/PROBLEMS.md, Thanksgiving's empty bowl)
+        d["room"] = {**d["room"], "furniture": [{k: v for k, v in f.items() if k != "filled"} for f in d["room"].get("furniture", [])]}
     if d.get("catalog"):  # objects and floors made in the workshop, saved with the scenario
         catalog.add_entries(d["catalog"].get("objects"), d["catalog"].get("tiles"))
     problems: list[str] = []

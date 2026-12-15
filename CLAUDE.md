@@ -9,3 +9,14 @@ Object categories (adding, renaming, merging, splitting): [docs/CATEGORIES.md](d
 
 Problems found while playing, their causes, proposed fixes and patterns: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Add an entry for each new one, with the cause checked in the code and the fix proposed at the time.
+
+## Raising a problem
+
+When something goes wrong in play, tell the user in this format, in as few words as possible:
+- **Problem:** what the player saw.
+- **Cause:** checked in the code, not guessed.
+- **Fix:** what would change.
+- **Now or later:** fix now when the fix is general (it fixes a whole kind of problem, not one line of one scene)
+  or the game is broken without it, and say why. Otherwise it waits in docs/PROBLEMS.md, and say why it can wait.
+
+Either way, add it to docs/PROBLEMS.md (fixed ones too, so the patterns stay complete).

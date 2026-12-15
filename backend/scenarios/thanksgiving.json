@@ -917,7 +917,7 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": true
+    "filled": false
    },
    {
     "id": "cooler",
@@ -937,7 +937,7 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": true
+    "filled": false
    },
    {
     "id": "dads_lighter",

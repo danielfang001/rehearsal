@@ -2072,3 +2072,35 @@ def test_mood_from_a_nearby_object_needs_the_same_floor():
     assert w.room.level(tuple(kid.pos)) == 1 and not holds(w, kid, s)
     kid.pos = (5, 4)  # downstairs by the TV
     assert holds(w, kid, s)
+
+
+def test_containers_start_full_even_if_the_scenario_says_filled():
+    """Thanksgiving was saved with the fruit bowl and cooler marked filled but no objects, so they started empty.
+    A scenario carries no objects, so loading one ignores `filled`."""
+    from rehearsal import things
+    w = server.load_scenario("thanksgiving")
+    bowl = next(f for f in w.room.furniture if f.id == "fruit_bowl")
+    cooler = next(f for f in w.room.furniture if f.id == "cooler")
+    assert len(things.inside(w, bowl)) == 7 and len(things.inside(w, cooler)) == 6
+    from rehearsal.layout import resolve_scenario
+    marked = w.room.model_dump(mode="json")  # filled is now true on both, as in the old file
+    assert all(f["filled"] for f in marked["furniture"] if f["id"] in ("fruit_bowl", "cooler"))
+    d, _ = resolve_scenario({"title": "t", "characters": [], "room": marked})
+    assert not any(f.get("filled") for f in d["room"]["furniture"])
+
+
+def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():
+    """The player's "take an apple from the fruit bowl" with the bowl empty used to log "You take an apple" with
+    nothing in hand. Now they walk there and the log says there's none left, and who has one."""
+    from rehearsal import things
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    w = _one_apple_left()
+    last = next(t for t in w.things if t.inside == "bowl")
+    things.take(w, w.char("sam"), last)
+    step = PlanStep(text="take an apple from the fruit bowl", move_to="", door="", minutes=0, use="bowl:Take an apple from {the}")
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, [step], set(), checkpoints=False)
+    line = [l for l in w.log if l.speaker == "you"][-1]
+    assert line.text == "reach for an apple in the fruit bowl, but there's none left: Sam has the last one."  # "You reach..."
+    assert w.player().holding == []
