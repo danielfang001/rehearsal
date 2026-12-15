@@ -16,9 +16,9 @@ opinion of others made of memories with reasons. The big difference is who decid
   moment can give "Embarrassed: −8, 20 min" and "Felt brushed off: −14, 90 min".
 
 That's fine for one rehearsal, but bad for the plan to run 1,000 rehearsals and report what usually happens,
-because the numbers aren't comparable between runs. The most useful thing to take from RimWorld is a **catalog of
-thoughts**, like the catalog of objects we already have: the model picks which thought happened and why, the
-catalog says how much and how long. Section 3 has the details.
+because the numbers may not be comparable between runs. RimWorld's answer is a **catalog of thoughts** (section
+3). But the model judges how much something hurts a particular person better than a fixed table can, so the first
+step is to measure how much the numbers really differ between runs (section 13).
 
 The rest of RimWorld's design mostly confirms choices Rehearsal already made (objects as data, errands run with no
 model call, level of detail). A few more ideas are worth taking: traits that change numbers, situational
