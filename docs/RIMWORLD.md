@@ -434,6 +434,13 @@ on who the person is and what was said.
 | 10 | Needs | AI writes, code runs, low priority | The builder picks 1-2 from habits; code lowers them over time |
 | - | Parents in the catalog | drop | The builder writes entries; repetition costs it nothing |
 
+**Result of step 1 (2026-12-14, `scripts/thought_spread.py`, 3 moments x 10 runs, Opus):** the numbers barely
+move. Priya told of a resignation: −12 to −14 every run, 240 minutes every run. Sam told about the lease: −10 to
+−14, 240 minutes. Marcus called sloppy: −5 to −6, 90 to 120 minutes. The words differ ("Blindsided by
+resignation", "Can't cover rent alone"), the meaning doesn't. The prompt's scale ("small things ±2 to 5, big news
+10 to 20") already works like a catalog. Two other things showed up: big news always hits the 4-hour cap, and the
+model almost never changes opinions (1 opinion change in 31 runs, even after "your code review was sloppy").
+
 What changed from the first draft: the full thought catalog and the trait catalog are dropped or made
 conditional, because the model judges "how much did that hurt *this* person" better than a table. A fixed table
 was RimWorld's answer to not having that judgment. The pattern that keeps coming back is **the model writes the
