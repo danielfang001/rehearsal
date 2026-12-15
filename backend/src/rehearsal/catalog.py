@@ -389,6 +389,9 @@ def reload() -> None:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
+            for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
+                if kind in KINDS and other not in KINDS and other not in KINDS[kind].aliases:
+                    KINDS[kind] = KINDS[kind].model_copy(update={"aliases": [*KINDS[kind].aliases, other]})
         except (ValueError, ValidationError) as e:
             logging.getLogger("rehearsal").warning("catalog/mine/%s skipped: %s", p.name, e)
     _derive()
@@ -427,6 +430,18 @@ def save_entry(name: str, entry: Kind | TileKind) -> Path:
     (TILES if section == "tiles" else KINDS)[name] = entry
     _derive()
     return path
+
+
+def save_alias(other: str, kind: str) -> None:
+    """Another name for a kind, kept in catalog/mine/_aliases.json (a built-in entry can't be replaced)."""
+    other, kind = other.lower().strip(), kind.lower().strip()
+    path = MINE / "_aliases.json"
+    d = json.loads(path.read_text()) if path.exists() else {"aliases": {}}
+    d["aliases"][other] = kind
+    MINE.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, indent=2) + "\n")
+    KINDS[kind] = KINDS[kind].model_copy(update={"aliases": [*KINDS[kind].aliases, other]})
+    _derive()
 
 
 def entries_used(room) -> dict:

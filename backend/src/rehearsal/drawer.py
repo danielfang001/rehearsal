@@ -84,8 +84,7 @@ def draw(backend: str, name: str) -> bool:
             if same:
                 if same not in catalog.KINDS or not catalog.KINDS[same].portable:
                     raise ValueError(f"{same!r} isn't one of the carried things listed")
-                old = catalog.KINDS[same]  # draw it as that: the name becomes one of its aliases
-                catalog.save_entry(same, old.model_copy(update={"aliases": [*old.aliases, name]}))
+                catalog.save_alias(name, same)  # drawn as that: the name becomes one of its other names
                 log_.info("%s is drawn as %s", name, same)
                 return True
             raw = json.loads(r.entry)

@@ -1834,5 +1834,7 @@ def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
         assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
         drawer.settle(w)
         assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+        catalog.reload()  # a restart keeps it
+        assert "cold beer" in catalog.KINDS["beer"].aliases
     finally:
         catalog.KINDS["beer"] = old
