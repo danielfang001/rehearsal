@@ -160,7 +160,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             set_door(w, step.door)
         if used:
             uses.apply(w, p, used, step.use, clock=True)
-        _conditions(w, step.conditions)
+        _conditions(w, step.conditions, p)
         p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
@@ -183,10 +183,20 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     return []
 
 
-def _conditions(w: World, changes) -> None:
-    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away."""
+def _conditions(w: World, changes, c=None) -> None:
+    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away. "new:<words>" is a
+    small thing the person brings out that the game didn't know about (a roll they stole, their phone): it
+    appears in their hands."""
     from rehearsal import things
     for ch in changes:
+        if ch.thing.startswith("new:"):
+            what = ch.thing[4:].strip()
+            if c is None or not what or things.find_held(w, c, what):
+                continue
+            t = things.make(w, c, what)
+            if ch.condition.strip() and things.bare(ch.condition) not in ("in hand", "held", "new"):
+                things.set_condition(w, t, ch.condition)
+            continue
         t = things.find(w, ch.thing)
         if t:
             things.set_condition(w, t, ch.condition)
@@ -356,7 +366,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                     nxt = uses.find(w, r)
                     if nxt:
                         track(lambda: uses.apply(w, c, nxt, r))
-            _conditions(w, b.conditions)
+            _conditions(w, b.conditions, c)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

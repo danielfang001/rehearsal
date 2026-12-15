@@ -177,7 +177,9 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
   fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
   <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold", "gone" once it's
-  finished. Usually []), and `causes`: the ids of the
+  finished. If someone brings out a small thing they had on them but isn't listed (a roll they stole, their
+  phone, a cigarette), add {thing: "new:<what it is>", condition: "in hand"} on that beat so it's in their hands.
+  Usually []), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
@@ -306,7 +308,9 @@ THINGS_SYSTEM = """You check one scene of a life simulation against what it chan
 changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
 words}; "gone" when it's finished). Find lines whose words say something happened to an object that the line
 doesn't record: "finishes the apple" with no Eat use and no condition "gone"; "takes a bite" with no condition;
-"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use.
+"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use; someone bringing out or eating a
+small thing that isn't in their hands or listed anywhere, with no condition {thing: "new:<what>", condition: "in
+hand"}.
 For each, give `beat` (its number), the `use` that records it (exactly as listed, or ""), and the `conditions`
 to add ([] if none). Only clear cases; talking about a thing isn't doing something to it. Usually []."""
 
@@ -337,15 +341,22 @@ def named(out: SceneOut, objects: list) -> bool:
     return any(pattern.search(f"{b.action} {b.says}".lower()) for b in out.beats)
 
 
+# an action that handles something in the hands, even a thing the game doesn't know about ("holds up a roll")
+HANDLING = re.compile(r"\b(bites?|bite of|eats?|eating|munch\w*|chews?|sips?|drinks?|gulps?|holds? up|pulls? out|"
+                      r"takes? out|fishes out|produces|stuffs?|unwraps?|peels?|hands? (?:over|him|her|them|you)|"
+                      r"tosses|whips)\b", re.I)
+
+
 def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
     """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
     where the fix names a real use or object, and logs each to the gap log. Only when a line names something
-    someone there holds or a line uses ("finishes the apple"; not "stirs the pasta"), so most scenes cost nothing
+    someone there holds or a line uses ("finishes the apple"; not "stirs the pasta"), or an action handles something
+("holds up a dinner roll"), so most scenes cost nothing
     (docs/SPEED.md)."""
     from rehearsal import things
     held = [t for t in w.things if t.held_by in members]
     used = [t for b in out.beats if b.use for t in [things.find(w, b.use.split(":")[0])] if t]
-    if not out.beats or not named(out, held + used):
+    if not out.beats or not (named(out, held + used) or any(b.action and HANDLING.search(b.action) for b in out.beats)):
         return []
     lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
              + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
@@ -360,7 +371,7 @@ def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> l
         b = out.beats[f.beat]
         if f.use and not b.use and uses.find(w, f.use):
             b.use = f.use
-        b.conditions += [c for c in f.conditions if things.find(w, c.thing)]
+        b.conditions += [c for c in f.conditions if things.find(w, c.thing) or c.thing.startswith("new:")]
         good.append(f)
         things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"{b.character}: {b.action or b.says}",
                            "blocked_by": f.why, "did_instead": f"added {f.use or ''} {[(c.thing, c.condition) for c in f.conditions]}"})

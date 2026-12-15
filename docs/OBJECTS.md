@@ -144,6 +144,16 @@ reads the lines next to what changed ("Grandma: finishes the fruit. Changed: not
 lists mismatches. Each goes in the gap log automatically, like the leak check does for what people couldn't
 know, and the line is fixed by applying the use it names when that's clear. You don't have to notice it.
 
+The check runs only when a line names something someone holds or uses, or an action handles something ("holds
+up", "takes a bite", "pulls out"). Scenes with neither cost nothing.
+
+## Things people bring out
+
+A scene can't make an object from nothing, but people produce small things all the time: Leo "whips a dinner
+roll behind his back" when nobody was holding a roll. A beat records that with the condition
+`{thing: "new:a dinner roll", condition: "in hand"}`, and the roll appears in that person's hands, a real object
+from then on (eaten, given, put down). If the catalog has no such kind, it's drawn as a small plain lump.
+
 ## The builder
 
 - `make_object` gets `portable` and `contains` (kinds and counts). Making a container, the builder makes the kinds

@@ -1658,6 +1658,32 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
 
 
+
+def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
+    """Leo "whips a dinner roll behind his back": nothing in the game was a roll, so it used to be just words.
+    The action now triggers the check, which adds {thing: "new:a dinner roll"}, and the roll is in his hands;
+    a later beat that eats it takes it away."""
+    from rehearsal import llm, scenes, things
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    leo = w.char("leo")
+    out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
+                                door="", causes=[])])
+
+    def fake(backend, system, prompt, model):
+        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", why="brings out a roll nobody holds",
+                                                         conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    assert scenes.check_things("cli", w, ["you", "leo"], out)
+    apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
+    roll = things.find_held(w, leo, "dinner roll")
+    assert roll and leo.holding
+    eat = scene_out(beats=[Beat(at=1, character="leo", says="", action="stuffs the rest in his mouth", move_to="", door="",
+                                causes=[], conditions=[ThingCondition(thing=roll.id, condition="gone")])])
+    monkeypatch.setattr(llm, "ask_json", lambda *a: scenes.ThingFixes(fixes=[]))
+    apply_clip(w, make_clip(w, ["you", "leo"], eat, 0, 0))
+    assert not things.held(w, leo)
+
 def two_floors():
     """A small house: a ground floor (living room) and an upstairs (bedroom) drawn beside it, joined by stairs.
     The bedroom block sits over the living room."""

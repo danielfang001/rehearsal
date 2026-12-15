@@ -112,7 +112,13 @@ function applies(w: When | undefined, label: string, fw: number, fh: number, at:
 export function drawObject(g: Phaser.GameObjects.Graphics, kind: string, label: string,
                            x: number, y: number, fw: number, fh: number, tile: number, at: Where = {}) {
   const k = KINDS[kind];
-  if (!k) return;
+  if (!k) {
+    // something the catalog doesn't have (a dinner roll someone brought out): a small plain lump, so it shows
+    const r = Math.min(fw, fh) * tile * 0.32;
+    g.fillStyle(0xd8c3a0, 1).fillCircle(x + (fw * tile) / 2, y + (fh * tile) / 2, r);
+    g.lineStyle(1, 0x6b5a40, 1).strokeCircle(x + (fw * tile) / 2, y + (fh * tile) / 2, r);
+    return;
+  }
   const base = { w: fw * tile, h: fh * tile, fw, fh, T: tile, i: 0 };
   const look = Array.isArray(k.look) ? k.look : k.look[at.state || k.default_state || ""] ?? Object.values(k.look)[0] ?? [];
   for (const s of look) {
