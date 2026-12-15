@@ -2074,19 +2074,40 @@ def test_mood_from_a_nearby_object_needs_the_same_floor():
     assert holds(w, kid, s)
 
 
-def test_containers_start_full_even_if_the_scenario_says_filled():
-    """Thanksgiving was saved with the fruit bowl and cooler marked filled but no objects, so they started empty.
-    A scenario carries no objects, so loading one ignores `filled`."""
-    from rehearsal import things
+def test_containers_start_with_their_kind_or_their_own_contents():
+    """A container starts with its kind's contents, unless the scenario gives this one its own: {} for an empty
+    bowl, {"apple": 1} for the last apple. A "filled" mark saved into a scenario is ignored (Thanksgiving's bowl
+    and cooler once started empty because of it); saves keep it, so a bowl emptied in play stays empty."""
+    from rehearsal import draft, things
+    from rehearsal.layout import resolve_scenario
+    from rehearsal.state import World
     w = server.load_scenario("thanksgiving")
     bowl = next(f for f in w.room.furniture if f.id == "fruit_bowl")
     cooler = next(f for f in w.room.furniture if f.id == "cooler")
     assert len(things.inside(w, bowl)) == 7 and len(things.inside(w, cooler)) == 6
-    from rehearsal.layout import resolve_scenario
-    marked = w.room.model_dump(mode="json")  # filled is now true on both, as in the old file
-    assert all(f["filled"] for f in marked["furniture"] if f["id"] in ("fruit_bowl", "cooler"))
+    marked = w.room.model_dump(mode="json")  # filled is now true on both
     d, _ = resolve_scenario({"title": "t", "characters": [], "room": marked})
     assert not any(f.get("filled") for f in d["room"]["furniture"])
+    # this bowl's own contents, set with the builder
+    dr = draft.Draft()
+    dr.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json", exclude={"things"})))
+    for f in dr.data["room"]["furniture"]:
+        f.pop("filled", None)
+    msg, good = dr.run("change_furniture", {"id": "fruit_bowl", "contains": {}})[:2]
+    assert good and "starts with nothing" in msg, msg
+    msg, good = dr.run("change_furniture", {"id": "cooler", "contains": {"beer": 1}})[:2]
+    assert good and "1 beer" in msg, msg
+    w = World.model_validate(resolve_scenario(dr.data)[0])
+    assert things.inside(w, next(f for f in w.room.furniture if f.id == "fruit_bowl")) == []
+    assert len(things.inside(w, next(f for f in w.room.furniture if f.id == "cooler"))) == 1
+    # only containers, only kinds that exist
+    assert not dr.run("change_furniture", {"id": "tv15", "contains": {"beer": 1}})[1]
+    assert not dr.run("change_furniture", {"id": "cooler", "contains": {"moonshine": 1}})[1]
+    # a save keeps an emptied bowl empty
+    for t in things.inside(w, next(f for f in w.room.furniture if f.id == "cooler")):
+        things.gone(w, t)
+    w2 = World.model_validate(w.model_dump())
+    assert things.inside(w2, next(f for f in w2.room.furniture if f.id == "cooler")) == []
 
 
 def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():

@@ -80,7 +80,8 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   scenario carries no objects, so they were never filled.
 - **Proposed fix:** fix the file, and have loading a scenario ignore `filled` (saves keep it, so a bowl someone
   emptied stays empty).
-- **Status:** fixed
+- **Status:** fixed. Then a scenario couldn't start with an empty bowl at all; now one object can say what it
+  starts with (`contains`: `{}` empty, `{"apple": 1}` the last apple), set with the builder's change_furniture.
 
 ### Events have no place, so who notices them is wrong
 - **Seen:** 2026-12-14, Thanksgiving. The oven timer was "heard" only by people who could see Mom.

@@ -649,10 +649,13 @@ class FurnChange(BaseModel):
     label: str = ""
     landmark: str = ""
     state: str = ""
+    contains: dict[str, int] | None = None  # a container's starting contents, by kind: {} empty; leave out to keep
     remove: bool = False
 
 
-@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value.")
+@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value. "
+      "`contains` sets what a container (a fruit bowl, a cooler) starts with, by kind: {\"apple\": 1} for one last "
+      "apple, {} for empty. Without it, it starts with what its kind holds.")
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
@@ -673,6 +676,14 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         f.w, f.h = a.size[0], a.size[1]
     f.label = a.label or f.label
     f.state = a.state or f.state
+    if a.contains is not None:
+        k = KINDS.get(f.kind)
+        if not k or not k.contains:
+            raise ValueError(f"{a.id} isn't a container")
+        bad = [kd for kd in a.contains if kd not in KINDS]
+        if bad:
+            raise ValueError(f"no kind {', '.join(bad)} in the catalog")
+        f.contains = {kd: max(0, min(n, 50)) for kd, n in a.contains.items()}
     if a.landmark:
         room.spots.pop(f.landmark, None) if f.landmark else None
         f.landmark = a.landmark
@@ -684,7 +695,8 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         if off:
             raise ValueError(f"{', '.join(off)} would no longer fit on {a.id}; move or remove them first")
     d.save_room(room)
-    return f"Changed {a.id}. " + _summary(d)
+    starts = "" if f.contains is None else f" It starts with {', '.join(f'{n} {kd}' for kd, n in f.contains.items()) or 'nothing'} in it."
+    return f"Changed {a.id}.{starts} " + _summary(d)
 
 
 class AddFloor(BaseModel):

@@ -207,7 +207,8 @@ class Furniture(BaseModel):
     held_by: str = ""  # a person's id
     inside: str = ""  # a container's id (a bin, the fruit bowl)
     condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
-    filled: bool = False  # a container's starting contents (its kind's `contains`) were put in
+    filled: bool = False  # a container's starting contents were put in (set in play; a scenario's is ignored)
+    contains: dict[str, int] | None = None  # what this one starts with, instead of its kind's `contains`: {} = empty
 
 
 class Area(BaseModel):
