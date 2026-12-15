@@ -1656,3 +1656,50 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert sam.holding == []
     gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
     assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+
+
+def two_floors():
+    """A small house: a ground floor (living room) and an upstairs (bedroom) drawn beside it, joined by stairs.
+    The bedroom block sits over the living room."""
+    from rehearsal.state import Area, Cell, Character, Floor, Furniture, Room, World
+    rows = []
+    for y in range(8):
+        row = ""
+        for x in range(20):
+            inner_g = 1 <= x <= 7 and 1 <= y <= 6
+            inner_u = 11 <= x <= 17 and 1 <= y <= 6
+            edge_g = 0 <= x <= 8 and 0 <= y <= 7 and not inner_g
+            edge_u = 10 <= x <= 18 and 0 <= y <= 7 and not inner_u
+            row += "L" if inner_g else "B" if inner_u else "#" if (edge_g or edge_u) else "."
+        rows.append(row)
+    room = Room(width=20, height=8, tiles=rows,
+                key={"L": Cell(area="living room", floor="#c9a27a"), "B": Cell(area="bedroom", floor="#9aa3b5"),
+                     "#": Cell(wall=True)},
+                areas=[Area(name="living room", x=1, y=1, w=7, h=6), Area(name="bedroom", x=11, y=1, w=7, h=6)],
+                furniture=[Furniture(id="stairs_down", kind="stairs", x=7, y=1, h=2, link="stairs_up"),
+                           Furniture(id="stairs_up", kind="stairs", x=17, y=1, h=2, link="stairs_down"),
+                           Furniture(id="bed", kind="bed", x=12, y=4, w=2, h=2)],
+                spots={"sofa": (2, 5), "bed": (12, 3)},
+                floors=[Floor(name="upstairs", level=1, x=10, y=0, w=10, h=8, over=(0, 0))])
+    people = [Character(id="you", name="You", role="player", color="#4f8fe0", is_player=True, pos=(2, 5)),
+              Character(id="kid", name="Kid", role="kid", color="#e0884f", pos=(12, 6))]
+    return World(scenario_id="t", title="t", premise="", setting="", player_goal="", room=room, characters=people,
+                 start_time="18:00")
+
+
+def test_two_floors_stairs_sight_and_hearing():
+    """Walking upstairs goes by the stairs; nobody sees through a floor; talk through a floor is fragments at
+    best, and only from close above or below; prompts say which floor someone is on."""
+    from rehearsal import world_map
+    from rehearsal.perception import perceive
+    w = two_floors()
+    r = w.room
+    route = world_map.path(r, (2, 5), (12, 3))
+    assert route and (7, 1) in route and (17, 1) in route  # up the stairs
+    assert route.index((17, 1)) == route.index((7, 1)) + 1  # straight from the bottom step to the top one
+    assert not world_map.walkable(r, (19, 3)) and world_map.walkable(r, (9, 3)) and r.level((12, 3)) == 1 and r.on_plan((12, 3)) == (2, 3)
+    assert not world_map.sees(r, (2, 5), (12, 5))  # the bedroom is right above, but there's a floor between
+    assert world_map.hearing(w, (2, 6), (12, 6)) == "partial"  # right below: fragments
+    assert world_map.hearing(w, (7, 6), (11, 1)) == "none"  # far across and through the floor
+    assert "Where: in the bedroom (upstairs)" in perceive(w, w.char("kid"))
+    assert "You can see: nobody" in perceive(w, w.char("kid"))

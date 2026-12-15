@@ -157,6 +157,7 @@ class Furniture(BaseModel):
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
+    link: str = ""  # stairs: the id of the stairs at the other end (on another floor); walking onto one goes there
     since: list = []  # [state, game second] when it got into this state, for states that end by themselves
     # Off the map (in World.things): in someone's hands, or inside another object. See things.py.
     held_by: str = ""  # a person's id
@@ -202,6 +203,21 @@ GROUND = Cell()
 _CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!$%&*+-/<=>?@^_~"
 
 
+class Floor(BaseModel):
+    """A floor above or below the ground floor (docs/FLOORS.md). It's its own block of the tile grid, beside the
+    ground floor, the way a plan shows floors side by side; `over` is the ground-floor tile its top-left corner
+    sits over. Plain tiles ('.') in its block are open air: nobody walks there. Stairs (furniture with `link`)
+    join it to the floor below. The browser shows one floor at a time."""
+
+    name: str  # "upstairs", "basement", "second floor"
+    level: int  # 1 is the floor above the ground, 2 the one above that, -1 the basement
+    x: int
+    y: int
+    w: int
+    h: int
+    over: tuple[int, int]  # the ground-floor tile under this block's top-left corner
+
+
 class Room(BaseModel):
     """The whole lot, as a grid of tiles. `tiles` is one string per row, one character per tile; `key` says what
     each character means ("." is plain grass). Walls are tiles; doors are furniture standing on a wall tile.
@@ -216,6 +232,7 @@ class Room(BaseModel):
     furniture: list[Furniture]
     areas: list[Area] = []
     spots: dict[str, tuple[int, int]]  # named landmarks: "coffee_machine", "your_desk"
+    floors: list[Floor] = []  # floors above and below the ground floor; everything else is the ground floor
 
     @model_validator(mode="after")
     def _grid(self):
@@ -231,6 +248,24 @@ class Room(BaseModel):
             return GROUND
         ch = self.tiles[y][x]
         return GROUND if ch == "." else self.key.get(ch, GROUND)
+
+    def floor_at(self, t: tuple[int, int]) -> "Floor | None":
+        """The floor this tile belongs to; None for the ground floor (everything outside the floors' blocks)."""
+        return next((f for f in self.floors if f.x <= t[0] < f.x + f.w and f.y <= t[1] < f.y + f.h), None)
+
+    def level(self, t: tuple[int, int]) -> int:
+        f = self.floor_at(t)
+        return f.level if f else 0
+
+    def on_plan(self, t: tuple[int, int]) -> tuple[int, int]:
+        """Where this tile is over (or under) the ground floor: the same spot seen from above."""
+        f = self.floor_at(t)
+        return (t[0] - f.x + f.over[0], t[1] - f.y + f.over[1]) if f else t
+
+    def open_air(self) -> set[tuple[int, int]]:
+        """Plain tiles inside a floor's block: nothing there to stand on."""
+        return {(x, y) for f in self.floors for y in range(f.y, f.y + f.h) for x in range(f.x, f.x + f.w)
+                if 0 <= y < self.height and 0 <= x < self.width and self.tiles[y][x] == "."}
 
     def wall_tiles(self) -> set[tuple[int, int]]:
         walls = {ch for ch, c in self.key.items() if c.wall}

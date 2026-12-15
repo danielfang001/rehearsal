@@ -25,7 +25,7 @@ from pydantic import BaseModel
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
 from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
-from rehearsal.world_map import SEATS, area_of
+from rehearsal.world_map import SEATS, area_of, where
 
 
 class SceneErrand(BaseModel):
@@ -260,8 +260,10 @@ def _blocks(w: World, members: list[str]) -> str:
         if remind:
             out.append(f"(remember, {c.name}: " + "; ".join(remind) + ")")
         out.append("")
-    places = ", ".join(a.name for a in w.room.areas) + "; landmarks: " + ", ".join(
-        f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())
+    places = ", ".join(a.name + (f" ({f.name})" if (f := next((f for f in w.room.floors for t in w.room.area_tiles(a.name)[:1]
+                                                                  if w.room.floor_at(t) is f), None)) else "")
+                       for a in w.room.areas) + "; landmarks: " + ", ".join(
+        f"{k} (in {where(w.room, tuple(v))})" for k, v in w.room.spots.items())
     out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
     out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if catalog.in_wall(f)))

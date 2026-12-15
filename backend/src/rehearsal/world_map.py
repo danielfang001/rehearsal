@@ -21,15 +21,22 @@ Tile = tuple[int, int]
 # hearing distances, in tiles
 CLEAR = 5
 PARTIAL = 9
+THROUGH_FLOOR = 6  # tiles of distance a floor or ceiling adds to a sound
 
 
 def blocked(room: Room) -> set[Tile]:
     """Wall tiles and blocking furniture; a door (anything in a wall) makes its wall tiles walkable."""
-    out: set[Tile] = room.wall_tiles()
+    out: set[Tile] = room.wall_tiles() | room.open_air()
     for f in room.furniture:
         if f.kind in BLOCKING:
             out |= catalog.tiles(f)
     return out - catalog.doorways(room)
+
+
+def links(room: Room) -> dict[Tile, Tile]:
+    """Stairs: the tile of one end leads to the tile of the other end, on another floor."""
+    ids = {f.id: f for f in room.furniture}
+    return {(f.x, f.y): (ids[f.link].x, ids[f.link].y) for f in room.furniture if f.link in ids}
 
 
 def seat_at(room: Room, t: Tile):
@@ -54,10 +61,11 @@ def path(room: Room, start: Tile, goal: Tile) -> list[Tile]:
         return [start]
     closed = {t for f in room.furniture if catalog.in_wall(f) and catalog.rule(f, "solid") for t in catalog.tiles(f)} - {start, goal}
     walls = blocked(room) - {goal}  # a seat can be where you end up
-    return (_bfs(room, start, goal, walls | closed) if closed else []) or _bfs(room, start, goal, walls)
+    stairs = links(room)
+    return (_bfs(room, start, goal, walls | closed, stairs) if closed else []) or _bfs(room, start, goal, walls, stairs)
 
 
-def _bfs(room: Room, start: Tile, goal: Tile, walls: set[Tile]) -> list[Tile]:
+def _bfs(room: Room, start: Tile, goal: Tile, walls: set[Tile], stairs: dict[Tile, Tile] | None = None) -> list[Tile]:
     prev: dict[Tile, Tile | None] = {start: None}
     q = deque([start])
     while q:
@@ -65,7 +73,10 @@ def _bfs(room: Room, start: Tile, goal: Tile, walls: set[Tile]) -> list[Tile]:
         if cur == goal:
             break
         x, y = cur
-        for nxt in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+        steps = ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))
+        if stairs and cur in stairs:
+            steps += (stairs[cur],)  # up or down the stairs: the next tile is on the other floor
+        for nxt in steps:
             if nxt not in prev and nxt not in walls and 0 <= nxt[0] < room.width and 0 <= nxt[1] < room.height:
                 prev[nxt] = cur
                 q.append(nxt)
@@ -170,7 +181,15 @@ def area_of(room: Room, t: Tile) -> str:
 
 
 def nearest_landmark(room: Room, t: Tile) -> str:
-    return min(room.spots, key=lambda s: hypot(room.spots[s][0] - t[0], room.spots[s][1] - t[1]))
+    """The closest landmark on the same floor (any, if that floor has none)."""
+    same = [s for s in room.spots if room.floor_at(tuple(room.spots[s])) is room.floor_at(t)] or list(room.spots)
+    return min(same, key=lambda s: hypot(room.spots[s][0] - t[0], room.spots[s][1] - t[1]))
+
+
+def where(room: Room, t: Tile) -> str:
+    """'the kitchen', or 'the bedroom (upstairs)' on another floor."""
+    f = room.floor_at(t)
+    return f"the {area_of(room, t)}" + (f" ({f.name})" if f else "")
 
 
 def dist(a: Tile, b: Tile) -> float:
@@ -178,7 +197,11 @@ def dist(a: Tile, b: Tile) -> float:
 
 
 def carries(w: World, source: Tile, listener: Tile, reach: int) -> bool:
-    """Does a noise from `source` reach `listener`? Walls between them halve how far it carries."""
+    """Does a noise from `source` reach `listener`? Walls between them halve how far it carries; a floor
+    between them takes off THROUGH_FLOOR tiles of reach."""
+    if w.room.level(source) != w.room.level(listener):
+        return dist(w.room.on_plan(source), w.room.on_plan(listener)) + THROUGH_FLOOR * abs(
+            w.room.level(source) - w.room.level(listener)) <= reach
     d = dist(source, listener)
     if inside(w.room, source) != inside(w.room, listener) or not sees(w.room, source, listener):
         d *= 2
@@ -197,7 +220,12 @@ def noises(w: World) -> list[tuple[Tile, str, int]]:
 
 def hearing(w: World, speaker: Tile, listener: Tile) -> str:
     """'clear', 'partial' (catches fragments) or 'none'. A noise near the listener (the TV on, within half its
-    reach) makes talk carry less far."""
+    reach) makes talk carry less far. Through a floor or ceiling, talk is never clear: only fragments, and only
+    from close above or below."""
+    r = w.room
+    if r.level(speaker) != r.level(listener) or r.floor_at(speaker) is not r.floor_at(listener):
+        d = dist(r.on_plan(speaker), r.on_plan(listener)) + THROUGH_FLOOR * abs(r.level(speaker) - r.level(listener))
+        return "partial" if d <= PARTIAL else "none"
     d = dist(speaker, listener)
     for at, _, reach in noises(w):
         if dist(at, listener) <= reach / 2 and carries(w, at, listener, reach):
@@ -263,8 +291,8 @@ def _line(a: Tile, b: Tile) -> list[Tile]:
 
 
 def sees(room: Room, eye: Tile, target: Tile, opaque: set[Tile] | None = None) -> bool:
-    if dist(eye, target) > SIGHT:
-        return False
+    if dist(eye, target) > SIGHT or room.floor_at(eye) is not room.floor_at(target):
+        return False  # nobody sees through a floor
     opaque = _opaque(room) if opaque is None else opaque
     return not any(t in opaque for t in _line(eye, target)[1:-1])
 

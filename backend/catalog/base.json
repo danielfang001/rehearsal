@@ -271,6 +271,15 @@
       "size": [1, 1], "on_top": true, "portable": true, "color": "#a9a9a9",
       "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109", "alpha": 0.4 }, { "rect": [23, 13, 2, 6], "fill": "#7e5109", "alpha": 0.4 }]
     },
+    "stairs": {
+      "aliases": ["staircase", "steps"], "size": [1, 2], "see_through": true, "color": "#a0785a",
+      "look": [
+        { "rect": [4, 0, "w-8", "h"], "fill": "#a0785a" },
+        { "line": [4, "h*i/8", "w-4", "h*i/8"], "stroke": "#6e4f38", "width": 2, "repeat": 8 },
+        { "line": [4, 0, 4, "h"], "stroke": "#5a3f2c", "width": 3 },
+        { "line": ["w-4", 0, "w-4", "h"], "stroke": "#5a3f2c", "width": 3 }
+      ]
+    },
     "lighter": {
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e74c3c",
       "look": [{ "rrect": [20, 19, 8, 12], "r": 2, "fill": "#e74c3c" }, { "rect": [21, 16, 6, 3], "fill": "#bdc3c7" }]

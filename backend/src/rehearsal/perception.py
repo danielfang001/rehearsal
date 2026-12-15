@@ -11,7 +11,7 @@
 import random
 
 from rehearsal.state import Character, LogLine, World
-from rehearsal.world_map import _opaque, area_of, carries, dist, hearing, nearest_landmark, noises, perceives, sees, sitting_on
+from rehearsal.world_map import _opaque, area_of, carries, dist, hearing, nearest_landmark, noises, perceives, sees, sitting_on, where
 
 NEAR_OBJECTS = 6  # tiles: objects closer than this are described
 MEMORY_LINES = 18
@@ -83,7 +83,7 @@ def update_last_seen(w: World) -> None:
         for o in w.characters:
             if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque):
                 doing = o.activity or o.action
-                c.last_seen[o.id] = f"{w.time_str()} in the {area_of(w.room, tuple(o.pos))}" + (f", {doing}" if doing else "")
+                c.last_seen[o.id] = f"{w.time_str()} in {where(w.room, tuple(o.pos))}" + (f", {doing}" if doing else "")
 
 
 def visible_people(w: World, c: Character) -> set[str]:
@@ -115,7 +115,7 @@ def perceive(w: World, c: Character) -> str:
     area = area_of(w.room, pos)
     desc = next((a.desc for a in w.room.areas if a.name == area and a.desc), "")
     seat = sitting_on(w, c)
-    lines = [f"Where: in the {area}{' (' + desc + ')' if desc else ''}, "
+    lines = [f"Where: in {where(w.room, pos)}{' (' + desc + ')' if desc else ''}, "
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
@@ -125,7 +125,7 @@ def perceive(w: World, c: Character) -> str:
         lines.append(f"On your own you're in the middle of: {c.errand.goal} (now: {now}"
                      + (f"; then {', then '.join(left)}" if left else "") + "). You carry on with it unless something"
                      " more important comes up.")
-    heard = [f"{sound} ({area_of(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
+    heard = [f"{sound} ({where(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
     if heard:
         lines.append("You can hear: " + "; ".join(heard))
 
@@ -138,7 +138,7 @@ def perceive(w: World, c: Character) -> str:
             doing = ", ".join(x for x in (o.action or o.activity, "holding " + " and ".join(o.holding) if o.holding else "") if x)
             who = "the player" if o.is_player else o.name
             on = sitting_on(w, o)
-            people.append(f"{who} ({dist(pos, tuple(o.pos)):.0f} tiles away, in the {area_of(w.room, tuple(o.pos))}"
+            people.append(f"{who} ({dist(pos, tuple(o.pos)):.0f} tiles away, in {where(w.room, tuple(o.pos))}"
                           f"{', sitting on ' + on if on else ', standing'}{', ' + doing if doing else ''})")
     lines.append("You can see: " + ("; ".join(people) if people else "nobody"))
     unseen = [f"{'the player' if o.is_player else o.name}: last seen {c.last_seen[o.id]}" for o in w.characters
