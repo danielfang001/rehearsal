@@ -1,6 +1,6 @@
 """The replay page's API: what each case's run made, and a button to run it.
 
-    cd backend && uv run uvicorn server:app --app-dir ../replay --port 8200
+    cd backend && uv run uvicorn server:app --app-dir ../eval/replay --port 8200
 
 The page is web/replay.html, served at /replay; vite sends /replay-api here (web/vite.config.ts).
 """

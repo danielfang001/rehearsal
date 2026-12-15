@@ -260,6 +260,13 @@
     "label": "the dining table"
    },
    {
+    "id": "fruit_bowl",
+    "kind": "fruit bowl",
+    "x": 21,
+    "y": 9,
+    "label": "the fruit bowl"
+   },
+   {
     "id": "chair19",
     "kind": "chair",
     "x": 19,

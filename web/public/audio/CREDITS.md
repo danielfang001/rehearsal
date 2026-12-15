@@ -78,6 +78,8 @@ Changes made: files were renamed only. No audio was edited.
 | ui_text_blip_alt.ogg (pluck_001) | same | Kenney | CC0 | No |
 | ui_hover.wav (rollover2) | "51 UI sound effects", https://opengameart.org/content/51-ui-sound-effects-buttons-switches-and-clicks (also https://kenney.nl/assets/ui-audio) | Kenney | CC0 | No |
 | ui_notify_chime.wav (bell_ding2) | "Bell dings/chimes", https://opengameart.org/content/bell-dingschimes | pwl | CC0 | No |
+| ui_select.ogg (select_001) | "Interface Sounds", https://opengameart.org/content/interface-sounds | Kenney | CC0 | No |
+| ui_rewind.ogg (minimize_002) | same | Kenney | CC0 | No |
 | ui_key_press.wav (keypress-001) | "Keyboard Soundpack #1", https://opengameart.org/content/keyboard-soundpack-1-typing-and-single-keystrokes | Unicae Games | CC0 | No |
 
 ## world/

@@ -4,7 +4,7 @@ import type { CastMember, MapPreview } from "./preview";
 
 export type Tile = [number, number];
 
-export interface Thought { label: string; mood: number; minutes_left: number }
+export interface Thought { label: string; mood: number; minutes_left: number; situational?: boolean } // situational: while something around them is true
 export interface Memory { about: string; delta: number; reason: string; minutes_left: number }
 
 export interface Character {
@@ -16,6 +16,7 @@ export interface Character {
   color: string;
   is_player: boolean;
   traits: string[];
+  conditions?: { label: string; effects: Record<string, number> }[]; // what changes how they hear and see
   private: string;
   base_mood: number;
   thoughts: Thought[];
@@ -31,12 +32,18 @@ export interface Character {
   beliefs: string[];
   plan: { label: string; place: string; since: number } | null;
   mood_now: number;
+  needs?: Need[]; // what runs down and gets filled: hunger, a smoke
+  breaking?: { tier: "minor" | "major" | "extreme"; since: number } | null; // at their limit: the next scene plays the break
   opinions: Record<string, number>;
   area: string;
 }
 
 export interface Furniture { id: string; label: string; kind: string; x: number; y: number; w: number; h: number; state: string;
-  spec: string; spec_n: number }
+  spec: string; spec_n: number; link?: string /* stairs: the stairs at the other end */ }
+/** A floor above or below the ground floor: its own block of the grid; `over` is the ground tile under its corner. */
+export interface Floor { name: string; level: number; x: number; y: number; w: number; h: number; over: Tile }
+/** An object off the map: in someone's hands, or inside another object (World.things). */
+export interface Thing extends Furniture { held_by: string; inside: string; condition: string }
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Area { name: string; x: number; y: number; w: number; h: number; door: string; desc: string; floor: string }
 
@@ -82,7 +89,9 @@ export interface World {
   clock: number;
   time: string;
   start_time: string;
-  room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile> };
+  room: { width: number; height: number; building: Rect | null; tiles: string[]; key: Record<string, Cell>; furniture: Furniture[]; areas: Area[]; spots: Record<string, Tile>;
+    floors?: Floor[] };
+  things?: Thing[]; // objects off the map: in hands or inside containers
   suggestion: { label: string; move_to: string; companions: string[] } | null;
   clips: Clip[];
   pause_reason: string;
@@ -103,6 +112,8 @@ export interface PlanStep {
   use?: string; // "<object id>:<use>", including things in hand: "apple_1:Give {the} to {name}@grandma"
   conditions?: { thing: string; condition: string }[]; // objects whose condition the step changes ("half-eaten", "gone")
   say?: string; // a line said during the step: the planner's best guess, editable in the preview
+  checks?: string[]; // conditions checked when the step comes: "here:marcus", "has:cooler:beer"
+  if_fails?: "stop" | "skip"; // if it can't happen: drop the rest of the plan, or go on
 }
 
 export interface ActionPlan {
@@ -170,7 +181,17 @@ export interface DraftPerson {
   id: string; name: string; role: string; is_player?: boolean; traits?: string[]; private?: string; profile?: string;
   activity?: string; start?: string; color: string; base_mood?: number;
   routines?: Routine[]; // what they do on their own now and then
+  bothers?: Situation[]; // what around them changes their mood while it's true
+  needs?: Partial<Need>[]; // what runs down and gets filled
+  when_upset?: string;
 }
+
+/** Something that runs down over time and gets filled (backend state.Need). */
+export interface Need { name: string; level: number; per_hour: number; low: number; feeling: string; mood: number; filled_by: string[] }
+
+/** Something around a person that changes their mood while it's true (backend state.Situation). */
+export interface Situation { label: string; mood: number; near?: string; state?: string; person?: string; area?: string;
+  crowd?: number; alone?: boolean }
 
 export interface BuildState {
   draft: { title: string; premise: string; setting: string; player_goal: string; start_time: string;

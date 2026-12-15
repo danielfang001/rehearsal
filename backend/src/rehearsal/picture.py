@@ -181,6 +181,24 @@ def sheet_png() -> bytes:
 
 # ---------------------------------------------------------------- one object, for the workshop
 
+def object_icon(kind: str, size: int = 160) -> bytes:
+    """Just the object, in its first state, on a clear background, cropped to what's drawn and scaled to fit
+    `size` pixels: for the objects tab, where a 1x1 apple would be a dot on a floor tile."""
+    from PIL import Image, ImageDraw
+    fw, fh = KINDS[kind].size
+    T, S = OBJ_TILE, 4
+    img = Image.new("RGBA", (fw * T * S, fh * T * S), (0, 0, 0, 0))
+    draw_kind(ImageDraw.Draw(img, "RGBA"), kind, next(iter(looks_of(kind))), 0, 0, S, "")
+    box = img.getbbox()
+    if box:
+        m = 2 * S
+        img = img.crop((max(0, box[0] - m), max(0, box[1] - m), min(img.width, box[2] + m), min(img.height, box[3] + m)))
+    img.thumbnail((size * 2, size * 2), Image.LANCZOS)  # twice the size, for sharp screens
+    buf = io.BytesIO()
+    img.save(buf, "PNG")
+    return buf.getvalue()
+
+
 def object_png(kind: str, label: str = "") -> bytes:
     """An object drawn from its catalog look, once per state, side by side on a plain floor, with each state's
     name under it. Raises ValueError if a formula can't be worked out."""

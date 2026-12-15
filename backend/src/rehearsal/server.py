@@ -15,7 +15,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from rehearsal import catalog, library, memories
+from rehearsal import catalog, drawer, library, memories
 from rehearsal import actions, llm
 from rehearsal.actions import PlayerAction
 from rehearsal.engine import break_in, break_in_action, expand, take_turn
@@ -107,6 +107,9 @@ class Session:
 
 app = FastAPI()
 director: Director = make_director()
+if hasattr(director, "warm_up"):  # claude -p started now, so the first turn doesn't wait for it
+    import threading
+    threading.Thread(target=director.warm_up, daemon=True).start()
 session = Session.load()
 
 
@@ -172,6 +175,7 @@ async def act(body: ActIn):
         session.notice = f"Claude call failed ({type(e).__name__}). Switched to offline mode."
         snaps = {}
         new = take_turn(session.world, director, body, body.detail, snaps)
+    drawer.queue(new, backend)  # things someone brought out that the catalog can't draw yet
     session.history.append(new)
     session.snaps[new.turn] = snaps
     session.save()
@@ -496,6 +500,44 @@ def build_save():
 
 
 # ---------------------------------------------------------------- the character library (see library.py)
+
+@app.get("/api/objects")
+def objects_list():
+    """The objects tab: every kind of object, and the category tree."""
+    return {"objects": catalog.listing(), "categories": {k: v.model_dump() for k, v in catalog.CATEGORIES.items()}}
+
+
+class SortIn(BaseModel):
+    category: str
+
+
+@app.post("/api/objects/{name}/category")
+def objects_sort(name: str, body: SortIn):
+    try:
+        catalog.sort(name, body.category)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True}
+
+
+@app.get("/api/objects/{name}/icon")
+def objects_icon(name: str):
+    """Just the object, cropped and large (picture.object_icon), as a PNG."""
+    from fastapi.responses import Response
+    from rehearsal.picture import object_icon
+    if name not in catalog.KINDS:
+        raise HTTPException(404, f"no kind of object called {name}")
+    try:
+        return Response(object_icon(name), media_type="image/png", headers={"Cache-Control": "no-cache"})
+    except ValueError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/catalog/version")
+def catalog_version():
+    """Cheap: the game asks while someone holds a thing that's still being drawn (drawer.py)."""
+    return {"version": catalog.VERSION[0]}
+
 
 @app.get("/api/catalog")
 def get_catalog():

@@ -26,13 +26,32 @@ def maybe_fire(w: World, rng: random.Random) -> None:
         return  # events fire in order, one at a time
 
 
+def place(w: World, name: str):
+    """The tile an event happens at: an object's, a landmark's, or the middle of an area. None if unknown."""
+    f = next((f for f in w.room.furniture if f.id == name), None)
+    if f:
+        return (f.x + f.w // 2, f.y + f.h // 2)
+    if name in w.room.spots:
+        return tuple(w.room.spots[name])
+    tiles = [(x, y) for y in range(w.room.height) for x in range(w.room.width) if w.room.cell((x, y)).area == name]
+    return min(tiles, key=lambda t: (t[0] - sum(x for x, _ in tiles) / len(tiles)) ** 2 + (t[1] - sum(y for _, y in tiles) / len(tiles)) ** 2) if tiles else None
+
+
 def fire(w: World, event_id: str) -> None:
     from rehearsal.engine import log, walk
 
     ev = next(e for e in w.events if e.id == event_id)
     w.fired_events.append(ev.id)
     involved = [c for c in {*ev.thoughts, *ev.moves} if w.char(c).status == "present"]
-    log(w, "event", ev.text, about=involved, everyone=ev.everyone)
+    at = place(w, ev.at) if ev.at else None
+    if at is None:  # no place: the people in it and whoever sees them (or everyone)
+        log(w, "event", ev.text, about=involved, everyone=ev.everyone)
+    else:  # from a place, noticed by the senses it reaches (docs/SENSES.md)
+        from rehearsal.perception import sensed
+        from rehearsal.world_map import LOUDNESS, where
+        line = log(w, "event", f"{ev.text} (in {where(w.room, at)})")
+        line.witnesses = {**sensed(w, at, ev.perceived_by or ["hearing", "seeing"], LOUDNESS[ev.loudness or "talk"]),
+                          **{c: "clear" for c in involved}}
     for cid in ev.returns:
         w.char(cid).status = "present"
     for cid, thought in ev.thoughts.items():

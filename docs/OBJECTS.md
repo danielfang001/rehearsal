@@ -2,7 +2,7 @@
 
 Status: steps 1-5 built (objects in hands, conditions, free uses, new effects, containers, the model's side,
 the builder, the check). How it works now: docs/MECHANISMS.md
-section 16. Not yet: drawing things in people's hands on the map (they show on the cards). `door` on lines and steps stays for now.
+section 16. Things in hands are drawn at people's sides on the map: the first in the right hand, the second in the left. `door` on lines and steps stays for now.
 
 ## The problem
 
@@ -143,6 +143,24 @@ Even with uses, the model may write "finishes the fruit" and forget the use. Aft
 reads the lines next to what changed ("Grandma: finishes the fruit. Changed: nothing about her apple") and
 lists mismatches. Each goes in the gap log automatically, like the leak check does for what people couldn't
 know, and the line is fixed by applying the use it names when that's clear. You don't have to notice it.
+
+The check runs only when a line names something someone holds or uses, or an action handles something ("holds
+up", "takes a bite", "pulls out"). Scenes with neither cost nothing.
+
+## Things people bring out
+
+A scene can't make an object from nothing, but people produce small things all the time: Leo "whips a dinner
+roll behind his back" when nobody was holding a roll. A beat records that with the condition
+`{thing: "new:a dinner roll", condition: "in hand"}`, and the roll appears in that person's hands, a real object
+from then on (eaten, given, put down).
+
+If the catalog has no such kind, it's drawn as the plain "thing" box at first. In the background
+(`backend/src/rehearsal/drawer.py`), one model call, about 3 seconds, is shown the things people already carry in
+the catalog. If one is the same thing under another name ("cold beer" is the beer), the new name becomes its
+alias. Otherwise it writes a new entry with the builder's make_object rules. The entry is saved to the catalog,
+marked `made_in_play`, after its drawing is checked. The game page checks the catalog every few seconds while
+someone holds an undrawn thing, and redraws it. From the next turn it's that kind, with its uses, and the next
+one anyone brings out is drawn at once. Offline (the mock backend) nothing is drawn.
 
 ## The builder
 

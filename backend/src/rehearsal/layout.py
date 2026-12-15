@@ -419,10 +419,13 @@ def _fits(room: Room, r: Rect, f: Furniture) -> bool:
 
 
 def _reach(room: Room, start: Tile, walls: set[Tile], r: Rect | None = None) -> set[Tile]:
+    """Tiles reachable from start, up and down stairs too (unless kept inside r)."""
+    from rehearsal.world_map import links
+    stairs = links(room) if r is None else {}
     seen, q = {start}, deque([start])
     while q:
         x, y = q.popleft()
-        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)) + ((stairs[(x, y)],) if (x, y) in stairs else ()):
             if n in seen or n in walls or not (0 <= n[0] < room.width and 0 <= n[1] < room.height):
                 continue
             if r is not None and not _in(r, n):
@@ -572,6 +575,10 @@ def resolve_scenario(d: dict) -> tuple[dict, list[str]]:
     character's "pos". Returns the scenario and the problems found (empty if the map is fine)."""
     from rehearsal import catalog, library
     d = library.apply(dict(d))  # people linked to a character file get who they are from it
+    if isinstance(d.get("room"), dict) and not d.get("things"):
+        # a scenario carries no objects, so every container starts full: a "filled" saved by mistake would leave
+        # the fruit bowl empty for good (docs/PROBLEMS.md, Thanksgiving's empty bowl)
+        d["room"] = {**d["room"], "furniture": [{k: v for k, v in f.items() if k != "filled"} for f in d["room"].get("furniture", [])]}
     if d.get("catalog"):  # objects and floors made in the workshop, saved with the scenario
         catalog.add_entries(d["catalog"].get("objects"), d["catalog"].get("tiles"))
     problems: list[str] = []

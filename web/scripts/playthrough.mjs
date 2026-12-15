@@ -91,6 +91,68 @@ try {
     "their routine steps show in the log");
   await shot("routines");
 
+  // 4b2. Plan detail (settings): Full shows how each step runs; Summary hides the steps
+  await page.evaluate(() => { localStorage.setItem("planDetail", "full"); const el = document.getElementById("planDetail"); el.value = "full"; });
+  await page.click("#modeBtn"); // Do
+  await page.click("#input");
+  await page.keyboard.type("stretch my arms");
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("preview").hidden && !!document.querySelector("#preview .how"), 10000)
+        && (await text("#preview .how")).includes("if it fails: stop"), "Plan detail Full shows how each step runs");
+  await shot("plan-full");
+  await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "summary"; el.dispatchEvent(new Event("change")); });
+  check(await until(() => !document.querySelector("#preview ol"), 3000), "Plan detail Summary hides the steps");
+  await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "steps"; el.dispatchEvent(new Event("change")); });
+  check(await until(() => !!document.querySelector("#preview ol") && !document.querySelector("#preview .how"), 3000), "Plan detail Steps shows steps only");
+  await page.click("#pvCancel");
+  if ((await page.evaluate(() => document.getElementById("modeBtn").textContent)) !== "Say") await page.click("#modeBtn");
+
+  // 4c. things in hands are drawn: take an apple from the roommates' fruit bowl through its menu
+  const took = await page.evaluate(async () => {
+    const items = await fetch("/api/menu?x=21&y=9").then((r) => r.json());
+    const it = items.find((i) => i.label.startsWith("Take an apple"));
+    if (!it) return "no Take an apple in: " + items.map((i) => i.label).join(", ");
+    await fetch("/api/act", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan: it.plan }) });
+    return "";
+  });
+  check(!took, `the fruit bowl offers an apple ${took}`);
+  const t4 = await text("#turn");
+  await page.click("#waitBtn"); // the page picks up the new state
+  await until((t) => document.getElementById("turn").textContent !== t && !document.getElementById("waitBtn").disabled, 20000, t4);
+  await until(() => window.scene.pawns.get("you").hands.list.length > 0, 30000); // drawn once the turn's lines have played
+  await wait(500);
+  const hand = await page.evaluate(() => {
+    const p = window.scene.pawns.get("you");
+    const cam = window.scene.cameras.main, r = window.scene.game.canvas.getBoundingClientRect();
+    const k = r.width / window.scene.game.canvas.width; // the canvas has more pixels than the page shows
+    return { n: p.hands.list.length, x: r.left + (p.root.x - cam.worldView.x) * cam.zoom * k, y: r.top + (p.root.y - cam.worldView.y) * cam.zoom * k };
+  });
+  const holding = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.world.characters.find((c) => c.is_player).holding));
+  check(holding.includes("an apple") && hand.n === 1, `the apple is in your hand and drawn there (${holding.join(", ")})`);
+  await page.screenshot({ path: `${OUT}/${String(++step).padStart(2, "0")}-in-hand.png`,
+    clip: { x: Math.max(0, hand.x - 90), y: Math.max(0, hand.y - 90), width: 180, height: 180 } });
+
+  // 4d. a house with two floors: the Thanksgiving house has an upstairs; one floor is shown at a time
+  await page.click("#menuBtn");
+  await page.click("#pzScenarios");
+  await until(() => !document.getElementById("start").hidden, 5000);
+  await page.click('[data-id="thanksgiving"]');
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("floorBar").hidden && document.querySelectorAll("#floorBar button").length === 2, 10000),
+    "a house with an upstairs gets floor buttons");
+  await page.click('#floorBar button[data-floor="upstairs"]');
+  await wait(600);
+  check(await page.evaluate(() => window.scene.viewFloor === "upstairs"), "the upstairs button shows the upstairs");
+  await shot("upstairs");
+  await page.click('#people .person[data-id="marcus"]'); // he's out back, on the ground floor
+  await wait(800);
+  check(await page.evaluate(() => window.scene.viewFloor === ""), "clicking someone on another floor shows their floor");
+  await page.click('#floorBar button[data-floor="upstairs"]');
+  await wait(400);
+  await page.keyboard.press("PageDown");
+  await wait(400);
+  check(await page.evaluate(() => window.scene.viewFloor === ""), "Page Down goes back to the ground floor");
+
   // 5. back to the scenario list, then the builder
   await page.click("#menuBtn");
   await page.click("#pzScenarios");
@@ -158,6 +220,10 @@ try {
     await page.keyboard.press("Tab");
     check(await until(() => fetch("/api/build").then((r) => r.json()).then((s) => s.draft.characters.some((c) => c.role === "the neighbour")), 5000),
       "changing a role in the card changes the draft");
+    check(await until(() => /Finally some quiet/.test(document.querySelector("#bPeople details[open]")?.textContent ?? ""), 5000),
+      "the card lists what changes their mood (Mood from the place)");
+    await page.evaluate(() => [...document.querySelectorAll("#bPeople details[open] [data-unbother]")].pop()?.scrollIntoView({ block: "center" }));
+    await shot("builder-card");
     await page.click("#bPeople details[open] [data-more]"); // the role is saved by now; More closes the card
     check(await until(() => !document.getElementById("bLib").hidden && !!document.querySelector("#bLibForm [data-f=voice]"), 5000),
       "More opens their character library form");
@@ -184,6 +250,11 @@ try {
   if (theirs) check(await page.$$eval("#log .fixbtn", (b) => b.length) > 0, "lines by people in the library have a 'wouldn't say that' button");
   else console.log("skip the 'wouldn't say that' button: no one in the library said or did anything this turn");
   await wait(2500);
+  // the inspector shows what someone needs (the sample's Sam needs a coffee)
+  await page.evaluate(() => [...document.querySelectorAll("#people .person")].find((e) => /Sam/.test(e.textContent ?? ""))?.click());
+  check(await until(() => /Needs\s*coffee/.test(document.getElementById("inspector")?.textContent ?? ""), 5000),
+    "the inspector shows their needs");
+  await shot("inspector-needs");
   await page.mouse.click(700, 450);
   await page.keyboard.press("Escape");
   await wait(300);
@@ -235,6 +306,26 @@ try {
   await page.click("#cDelete");
   await page.click("#cDelete");
   check(await until(() => !document.querySelector('#startList .lvl[data-id="grandma"]'), 5000), "Delete (clicked twice) removes the character");
+
+  // the Objects tab: an inventory. A category rail, a grid of slots; arrow keys move through them
+  await page.click('.st-tabs button[data-tab="objects"]');
+  check(await until(() => !!document.querySelector('#startList .slot[data-id="apple"]'), 5000), "the Objects tab lists the apple");
+  await page.click('#startList .rcat[data-cat="food"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="food/fruit"]'), 3000), "picking Food opens its sub-categories");
+  const inFood = await page.$$eval("#startList .slot", (els) => els.map((e) => e.dataset.id));
+  check(inFood.includes("apple") && !inFood.includes("sofa"), `Food shows only food (${inFood.join(", ")})`);
+  await page.click('#startList .slot[data-id="apple"]');
+  check(await until(() => document.querySelector("#oCat")?.value === "food/fruit", 5000), "the apple shows its category, fruit");
+  check(await until(() => (document.querySelector("#startDetail .opic img")?.naturalWidth ?? 0) > 50, 5000), "the picked object is drawn, large");
+  await page.keyboard.press("ArrowRight");
+  check(await until(() => document.querySelector("#startList .slot.sel")?.dataset.id !== "apple", 2000), "the arrow keys move to the next slot");
+  await page.click('#startList .rcat[data-cat=""]');
+  await wait(800); // the slot pictures load
+  await shot("objects");
+  await page.click('#startList .chip[data-f="other"]');
+  check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Not sorted hides sorted objects");
+  await page.click('#startList .chip[data-f="all"]');
+  await page.click('.st-tabs button[data-tab="scenarios"]');
 } catch (e) {
   check(false, `the playthrough crashed: ${e.message}`);
   await shot("crash").catch(() => {});

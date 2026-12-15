@@ -2,6 +2,7 @@ The order of items says nothing about priority.
 
 ## From me
 
+- Moving as a stat: a condition could change how fast someone walks (on crutches, a toddler, carrying something heavy), like hearing and sight do now (docs/SENSES.md).
 - Work more on character spec (mood...): current one is good enough but worth look more into
 
 - Characters that act like real people. Since generation is agentic, characters could work in a similar way
@@ -30,16 +31,18 @@ The order of items says nothing about priority.
 
 - Keep talking to the builder: treat a new scenario like a coding agent I build with and keep talking to.
 
-- Sound effects: not needed for now. Music only.
-
 - Speed: game feels slow, the latency is high, this is big friction in a game (e.g. loading screen games)
+  Measured and two fixes done (about 2 to 3 s a turn): docs/SPEED.md. Next: show lines as they're written.
 
 - Tutorial: in game on screen tutorial, a manual that can always open like rimworld. Tutorial for both editor and game. PLAYING guide rendered in the page gamelike in menu and esc popup.
 
-- Everything is an object, including what's in your hands: an apple in the fruit bowl is a real object with
-  its own uses (eat, give, put down), so new verbs are catalog entries, not new fields. Design: docs/OBJECTS.md.
+- More advanced object system: object can have attributes like thickness, this would affect how sound can penetrate (e.g. if I say I my room is not very sound proofed, this would mean building giving the walls a low thickness and then our hearing scope should have some sort of algo). I think this is more like physical attributes that we haven't been thinking about.
 
 ## From Claude
+
+- Map size in prompts: the builder's `look` has the whole map as ASCII, one character per tile (a 100x70 map is
+  about 7,000 characters), and scene prompts list every place on the map ("at:sofa14 (the big sofa)"). Fine for
+  now. Watch both as maps grow; if turns get slow, show each scene only the places near the people in it.
 
 - Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on
   top. Each object on the map needs a direction (up, right, down, left); Turn steps through them; the browser
@@ -52,7 +55,7 @@ The order of items says nothing about priority.
 
 - Pet bed: decide whether to keep "pet bed" as a furniture kind.
 
-- Docs: add the pause menu, music and sitting on seats to docs/MECHANISMS.md.
+- Docs: add the pause menu and music to docs/MECHANISMS.md (sitting on seats is in).
 
 - Credits screen: 8 downloaded audio files are CC-BY and must be credited in the game. The text is ready in
   web/public/audio/CREDITS.md.

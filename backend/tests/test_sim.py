@@ -8,10 +8,11 @@ from fastapi.testclient import TestClient
 
 from rehearsal import actions, server, storyteller
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
-from rehearsal.engine import apply_clip, break_in, break_in_action, check_breaks, make_clip, take_turn, tick
+from rehearsal.engine import (apply_clip, break_in, break_in_action, broke, check_breaks, make_clip, situations,
+                              take_turn, tick)
 from rehearsal.perception import as_witnessed, perceive, scenes, witnesses
 from rehearsal.scenes import MockDirector, SceneOut
-from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Thought, World
+from rehearsal.state import Beat, ClipEffect, ClipEnd, Moment, Situation, Thought, World
 from rehearsal.world_map import area_of, blocked, hearing, path, perceives, resolve, sees
 
 YOU, MARCUS, PRIYA = (6, 7), (9, 7), (14, 7)
@@ -127,10 +128,22 @@ def test_numbers_from_the_model_are_limited():
     clip = make_clip(w, ["you", "marcus", "priya"], out, 0, 0)
     apply_clip(w, clip)
     p = w.char("priya")
-    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 240
+    assert p.thoughts[-1].mood == -20 and p.thoughts[-1].minutes_left == 24 * 60
     assert len(p.memories) == 1 and p.memories[0].delta == -20
     assert tuple(p.pos) == PRIYA and p.activity == "typing" and p.beliefs == ["b"]
 
+
+
+def test_opinion_about_the_player_by_any_name_is_kept():
+    """The model calls the player "player" or by name; those opinions used to be dropped (id is "you")."""
+    w = world()
+    out = scene_out(effects=[
+        ClipEffect(id="o1", character="priya", kind="opinion", label="called me out", delta=-5, about="player"),
+        ClipEffect(id="o2", character="marcus", kind="opinion", label="backed me up", delta=4, about="Priya"),
+    ])
+    apply_clip(w, make_clip(w, ["you", "marcus", "priya"], out, 0, 0))
+    assert [(m.about, m.delta) for m in w.char("priya").memories] == [("you", -5)]
+    assert [(m.about, m.delta) for m in w.char("marcus").memories] == [("priya", 4)]
 
 def test_folded_clip_is_one_summary_line_seen_by_its_members():
     w = world()
@@ -327,8 +340,10 @@ def test_mood_thoughts_fade_and_low_mood_walks_out():
     tick(w, 121)
     assert w.char("priya").thoughts == []
     w.char("marcus").thoughts.append(Thought(label="Crushed", mood=-60, minutes_left=50))
-    check_breaks(w)
-    assert w.char("marcus").status == "left"
+    check_breaks(w, random.Random(0), 60)  # an hour at the bottom: an extreme break is all but certain
+    assert w.char("marcus").breaking.tier == "extreme"
+    broke(w, w.char("marcus"))
+    assert w.char("marcus").status == "left" and w.char("marcus").breaking is None
     w.clock = 60 * 60
     w.fired_events = ["slack_ping", "priya_coffee"]
     storyteller.maybe_fire(w, random.Random(0))
@@ -1076,7 +1091,7 @@ def test_noise_is_heard_nearby_and_covers_talk(monkeypatch):
     me, sam = w.player(), w.char("sam")
     me.pos, sam.pos = (tv.x, tv.y + 1), (tv.x + 3, tv.y + 1)
     before = hearing(w, tuple(sam.pos), tuple(me.pos))
-    assert "can hear" not in perceive(w, me)
+    assert "You can hear: no TV, music or other sound" in perceive(w, me)  # quiet is said, not left blank
     tv.state = "on"
     assert "You can hear: the TV playing" in perceive(w, me)
     after = hearing(w, tuple(sam.pos), tuple(me.pos))
@@ -1092,13 +1107,13 @@ def test_the_workshop_makes_new_objects_and_floors():
     from rehearsal.picture import object_png
     d = Draft(json.loads((server.SCENARIOS / "roommates.json").read_text()))
     # mistakes come back as plain messages, and nothing is saved
-    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "entry": {"color": "#ffffff"}})[0]
+    assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "category": "furniture/seating", "entry": {"color": "#ffffff"}})[0]
     out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
     assert ok and out.endswith("Yours: none yet")
     bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
-    msg, ok = d.run("make_object", {"name": "mossifier", "entry": bad})
+    msg, ok = d.run("make_object", {"name": "mossifier", "category": "tools/yard", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
-    msg, ok = d.run("make_object", {"name": "blob", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
+    msg, ok = d.run("make_object", {"name": "blob", "category": "other", "new_category": "test blobs", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
     assert not ok and "zero" in msg and "blob" not in catalog.KINDS
     # a floor, then an object whose use changes floors into it
     assert d.run("make_tile", {"name": "Short Grass", "entry": {"color": "#7a9650", "stripe": "#889f5c"}})[1]
@@ -1107,7 +1122,7 @@ def test_the_workshop_makes_new_objects_and_floors():
                  {"go": "here"}, {"take_along": True},
                  {"cover": {"radius": 2, "each_tile": [{"tile": {"to": "short grass", "only": "grass"}}]}},
                  {"take_along": False}]}]}
-    msg, ok = d.run("make_object", {"name": "Lawn Mower", "entry": mower})
+    msg, ok = d.run("make_object", {"name": "Lawn Mower", "category": "tools/yard", "entry": mower})
     assert ok and "Mow the lawn" in msg, msg
     assert {p.name for p in catalog.MINE.glob("*.json")} == {"short_grass.json", "lawn_mower.json"}
     assert object_png("lawn mower")[:4] == b"\x89PNG" and "lawn mower" in catalog.BLOCKING
@@ -1556,17 +1571,17 @@ def test_things_in_hands_are_objects():
         c.routines = []
     me, sam = w.player(), w.char("sam")
     desk = next(f for f in w.room.furniture if f.kind == "desk")
-    w.room.furniture.append(Furniture(id="apple_1", kind="apple", x=desk.x, y=desk.y))
+    w.room.furniture.append(Furniture(id="desk_apple", kind="apple", x=desk.x, y=desk.y))
     labels = [m.label for m in menu(w, desk.x, desk.y)]
     assert "Take the apple" in labels and "Eat the apple" in labels  # (a use of the apple, there on the desk)
-    uses.run(w, me, "apple_1:Take {the}")
-    assert me.holding == ["an apple"] and not any(f.id == "apple_1" for f in w.room.furniture)
-    assert not uses.uses_of(things.find(w, "apple_1"), sam)  # it's in your hands, not Sam's
+    uses.run(w, me, "desk_apple:Take {the}")
+    assert me.holding == ["an apple"] and not any(f.id == "desk_apple" for f in w.room.furniture)
+    assert not uses.uses_of(things.find(w, "desk_apple"), sam)  # it's in your hands, not Sam's
     mine = [m.label for m in menu(w, *me.pos)]
     assert {"Eat the apple", "Put the apple down", "Give the apple to Sam", "Throw the apple away"} <= set(mine)
-    things.set_condition(w, things.find(w, "apple_1"), "half-eaten")
+    things.set_condition(w, things.find(w, "desk_apple"), "half-eaten")
     assert me.holding == ["an apple (half-eaten)"]
-    uses.run(w, me, "apple_1:Eat {the}")
+    uses.run(w, me, "desk_apple:Eat {the}")
     assert me.holding == ["an apple core"]
     # put down: onto a table within reach, otherwise the floor where you stand
     core = things.held(w, me)[0]
@@ -1619,11 +1634,11 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
     box = {"size": [1, 1], "on_top": True, "contains": {"chocolate": 6}, "look": [{"rect": [8, 14, 32, 20], "fill": "#6b3e26"}]}
-    msg, ok = d.run("make_object", {"name": "chocolate box", "entry": box})[:2]
+    msg, ok = d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[:2]
     assert not ok and "make what goes in it first (chocolate)" in msg
-    assert d.run("make_object", {"name": "chocolate", "entry": {"size": [1, 1], "on_top": True, "portable": True,
+    assert d.run("make_object", {"name": "chocolate", "category": "food/snacks", "entry": {"size": [1, 1], "on_top": True, "portable": True,
         "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
-    assert d.run("make_object", {"name": "chocolate box", "entry": box})[1]
+    assert d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[1]
     desk = next(f for f in d.room().furniture if f.kind == "desk")
     assert d.run("place_furniture", {"kind": "chocolate box", "tile": [desk.x, desk.y], "id": "choc"})[1]
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
@@ -1647,6 +1662,8 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
+    stir = scene_out(beats=[Beat(at=1, character="sam", says="", action="stirs the pasta", move_to="", door="", causes=[])])
+    assert scenes.check_things("cli", w, ["you", "sam"], stir) == [] and not calls  # no line names the apple
     fixed = scenes.check_things("cli", w, ["you", "sam"], out)
     assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
     clip = make_clip(w, ["you", "sam"], out, 0, 0)
@@ -1654,3 +1671,679 @@ def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
     assert sam.holding == []
     gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
     assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+
+
+
+def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
+    """Leo "whips a dinner roll behind his back": nothing in the game was a roll, so it used to be just words.
+    The action now triggers the check, which adds {thing: "new:a dinner roll"}, and the roll is in his hands;
+    a later beat that eats it takes it away."""
+    from rehearsal import llm, scenes, things
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    leo = w.char("leo")
+    out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
+                                door="", causes=[])])
+
+    def fake(backend, system, prompt, model):
+        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", why="brings out a roll nobody holds",
+                                                         conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    assert scenes.check_things("cli", w, ["you", "leo"], out)
+    apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
+    roll = things.find_held(w, leo, "dinner roll")
+    assert roll and leo.holding
+    eat = scene_out(beats=[Beat(at=1, character="leo", says="", action="stuffs the rest in his mouth", move_to="", door="",
+                                causes=[], conditions=[ThingCondition(thing=roll.id, condition="gone")])])
+    monkeypatch.setattr(llm, "ask_json", lambda *a: scenes.ThingFixes(fixes=[]))
+    apply_clip(w, make_clip(w, ["you", "leo"], eat, 0, 0))
+    assert not things.held(w, leo)
+
+def two_floors():
+    """A small house: a ground floor (living room) and an upstairs (bedroom) drawn beside it, joined by stairs.
+    The bedroom block sits over the living room."""
+    from rehearsal.state import Area, Cell, Character, Floor, Furniture, Room, World
+    rows = []
+    for y in range(8):
+        row = ""
+        for x in range(20):
+            inner_g = 1 <= x <= 7 and 1 <= y <= 6
+            inner_u = 11 <= x <= 17 and 1 <= y <= 6
+            edge_g = 0 <= x <= 8 and 0 <= y <= 7 and not inner_g
+            edge_u = 10 <= x <= 18 and 0 <= y <= 7 and not inner_u
+            row += "L" if inner_g else "B" if inner_u else "#" if (edge_g or edge_u) else "."
+        rows.append(row)
+    room = Room(width=20, height=8, tiles=rows,
+                key={"L": Cell(area="living room", floor="#c9a27a"), "B": Cell(area="bedroom", floor="#9aa3b5"),
+                     "#": Cell(wall=True)},
+                areas=[Area(name="living room", x=1, y=1, w=7, h=6), Area(name="bedroom", x=11, y=1, w=7, h=6)],
+                furniture=[Furniture(id="stairs_down", kind="stairs", x=7, y=1, h=2, link="stairs_up"),
+                           Furniture(id="stairs_up", kind="stairs", x=17, y=1, h=2, link="stairs_down"),
+                           Furniture(id="bed", kind="bed", x=12, y=4, w=2, h=2)],
+                spots={"sofa": (2, 5), "bed": (12, 3)},
+                floors=[Floor(name="upstairs", level=1, x=10, y=0, w=10, h=8, over=(0, 0))])
+    people = [Character(id="you", name="You", role="player", color="#4f8fe0", is_player=True, pos=(2, 5)),
+              Character(id="kid", name="Kid", role="kid", color="#e0884f", pos=(12, 6))]
+    return World(scenario_id="t", title="t", premise="", setting="", player_goal="", room=room, characters=people,
+                 start_time="18:00")
+
+
+def test_two_floors_stairs_sight_and_hearing():
+    """Walking upstairs goes by the stairs; nobody sees through a floor; talk through a floor is fragments at
+    best, and only from close above or below; prompts say which floor someone is on."""
+    from rehearsal import world_map
+    from rehearsal.perception import perceive
+    w = two_floors()
+    r = w.room
+    route = world_map.path(r, (2, 5), (12, 3))
+    assert route and (7, 1) in route and (17, 1) in route  # up the stairs
+    assert route.index((17, 1)) == route.index((7, 1)) + 1  # straight from the bottom step to the top one
+    assert not world_map.walkable(r, (19, 3)) and world_map.walkable(r, (9, 3)) and r.level((12, 3)) == 1 and r.on_plan((12, 3)) == (2, 3)
+    assert not world_map.sees(r, (2, 5), (12, 5))  # the bedroom is right above, but there's a floor between
+    assert world_map.hearing(w, (2, 6), (12, 6)) == "partial"  # right below: fragments
+    assert world_map.hearing(w, (7, 6), (11, 1)) == "none"  # far across and through the floor
+    assert "Where: in the bedroom (upstairs)" in perceive(w, w.char("kid"))
+    assert "You can see: nobody" in perceive(w, w.char("kid"))
+
+
+def test_the_builder_adds_floors_and_stairs():
+    """add_floor reserves a block beside the map over part of the ground floor; draw_room draws inside it;
+    add_stairs puts joined stairs at the same spot on both floors; look lists them; the map check is clean."""
+    from rehearsal import draft, world_map
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    room = d.room()
+    b = room.building
+    msg, ok = d.run("add_floor", {"name": "upstairs", "level": 1})[:2]
+    assert ok, msg
+    up = d.room().floors[0]
+    assert (up.w, up.h, up.over) == (b.w, b.h, (b.x, b.y)) and up.x >= room.width
+    assert d.room().building == room.building  # the frame stays on the ground floor
+    msg, ok = d.run("draw_room", {"name": "attic bedroom", "rect": [up.x + 1, up.y + 1, 8, 5]})[:2]
+    assert ok, msg
+    r0 = d.room()
+    ground = next(t for t in r0.area_tiles("living room") if t[0] - b.x + up.x in range(up.x + 2, up.x + 8)
+                  and t[1] in range(up.y + 1, up.y + 4) and all(world_map.walkable(r0, (t[0], t[1] + i)) for i in range(2)))
+    msg, ok = d.run("add_stairs", {"at": list(ground), "to": "upstairs"})[:2]
+    assert ok, msg
+    r = d.room()
+    top = next(f for f in r.furniture if f.kind == "stairs" and r.floor_at((f.x, f.y)))
+    assert r.on_plan((top.x, top.y)) == ground  # right above
+    assert world_map.path(r, ground, (top.x + 1, top.y + 1))
+    look = d.run("look", {})[0]
+    assert "FLOORS" in look and "upstairs (level 1)" in look and "goes to" in look and "Map problems" not in look
+
+
+def test_nobody_mixes_up_their_own_lines_with_the_players():
+    """In a person's prompt the player is 'the player' and their own lines are '<name> (you)', never a bare
+    'You' for both (Leo's own snack run read as the player's). Someone who sets off on an errand step is seen
+    leaving by whoever could see them, even if the line happens out of their sight."""
+    from rehearsal import errands, perception
+    from rehearsal.engine import log as engine_log
+    from rehearsal.state import Errand, ErrandStep
+    w = server.load_scenario("thanksgiving")
+    for c in w.npcs():
+        c.routines = []
+    leo, me = w.char("leo"), w.player()
+    me.pos = (leo.pos[0] + 1, leo.pos[1])
+    mine = engine_log(w, "speech", "hey", "you")
+    leo.errand = Errand(goal="sneak a snack", steps=[ErrandStep(text="wanders into the kitchen", move_to="at:counter17")],
+                        until=w.clock)
+    w.clock += 60
+    errands.run(w)
+    went = next(l for l in w.log if l.errand == "sneak a snack")
+    assert went.witnesses.get("you") == "saw"  # you saw him leave your room
+    seen_by_leo = [perception.as_witnessed(w, l, "leo") for l in (mine, went)]
+    assert seen_by_leo[0].endswith('the player: "hey"') and "Leo (you) wanders" in seen_by_leo[1]
+    assert "You (the player)" in perception.as_witnessed(w, mine, "you")
+
+
+def test_things_brought_out_get_drawn_in_the_background(monkeypatch):
+    """A roll in Leo's hands that the catalog can't draw: the drawer asks the model once for an entry (shown the
+    builder's make_object rules), checks it draws, saves it marked made in play, and the roll becomes that kind
+    with its uses. A bad first answer gets one retry with the error; the mock backend draws nothing."""
+    from rehearsal import catalog, drawer, llm, things
+    w = server.load_scenario("thanksgiving")
+    leo = w.char("leo")
+    things.make(w, leo, "a dinner roll")
+    try:
+        _draw_a_roll(monkeypatch, w, leo)
+    finally:
+        catalog.KINDS.pop("dinner roll", None)
+
+
+def _draw_a_roll(monkeypatch, w, leo):
+    from rehearsal import catalog, drawer, llm, things
+    assert drawer.unknown(w) == ["dinner roll"]
+    drawer.queue(w, "mock")
+    assert "dinner roll" not in catalog.KINDS  # offline: stays a lump
+    prompts = []
+    good = {"category": "food/baked", "color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
+            "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"gone": True}]}]}
+
+    def fake(backend, system, prompt, model, effort="low"):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            return drawer.Drawn(entry='{"look": [{"line": [0, 0, 1]}]}')  # can't be drawn
+        return drawer.Drawn(entry=json.dumps({"dinner roll": good}))  # wrapped in its name, as the model does
+    monkeypatch.setattr(llm, "ask_json", fake)
+    assert drawer.draw("cli", "dinner roll")
+    assert len(prompts) == 2 and "last try failed" in prompts[1] and "make_object" not in prompts[0]
+    assert catalog.KINDS["dinner roll"].made_in_play and (catalog.MINE / "dinner_roll.json").exists()
+    drawer.settle(w)
+    roll = things.held(w, leo)[0]
+    assert roll.kind == "dinner roll" and drawer.unknown(w) == []
+
+
+def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
+    """The drawer is shown the carried things already in the catalog; "a cold beer" is the beer, so the model
+    answers same_as and the name becomes one of the beer's aliases, drawn as a beer, with no new entry."""
+    from rehearsal import catalog, drawer, llm, things
+    old = catalog.KINDS["beer"]
+    seen = []
+    monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
+    w = server.load_scenario("thanksgiving")
+    things.make(w, w.char("leo"), "a cold beer")
+    try:
+        assert drawer.unknown(w) == ["cold beer"] and drawer.draw("cli", "cold beer")
+        assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
+        drawer.settle(w)
+        assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+        catalog.reload()  # a restart keeps it
+        assert "cold beer" in catalog.KINDS["beer"].aliases
+    finally:
+        catalog.KINDS["beer"] = old
+
+
+def test_every_kind_has_a_category_and_other_is_logged():
+    """Every built-in kind sits in one category of the tree; a new entry must name a real one; one saved as
+    "other" goes in the gap log; a saved entry whose category no longer exists loads as "other"."""
+    from rehearsal import catalog, draft
+    assert all(k.category in catalog.CATEGORIES for k in catalog.CATALOG.objects.values())
+    assert catalog.CATALOG.objects["apple"].category == "food/fruit" and "other" in catalog.CATEGORIES
+    with pytest.raises(ValueError, match="no category"):
+        catalog.check_entry("croissant", kind={"category": "pastry", "look": []})
+    try:
+        look = {"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}
+        with pytest.raises(ValueError, match="give it a category"):
+            catalog.check_entry("gizmo", kind=look)
+        with pytest.raises(ValueError, match="new_category"):
+            catalog.check_entry("gizmo", kind={**look, "category": "other"})
+        k = catalog.check_entry("gizmo", kind={**look, "category": "other"}, new_category="gadgets")
+        catalog.save_entry("gizmo", k, "gadgets")
+        gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
+        assert gap["kind"] == "uncategorized" and "gizmo" in gap["asked"] and gap["wanted"] == "gadgets"
+        assert json.loads((catalog.MINE / "gizmo.json").read_text())["objects"]["gizmo"]["category"] == "other"
+        catalog.add_entries({"widget": {"category": "gone/away", "look": []}})
+        assert catalog.KINDS["widget"].category == "other"
+    finally:
+        catalog.KINDS.pop("gizmo", None), catalog.KINDS.pop("widget", None)
+
+
+def test_the_objects_tab_lists_kinds_and_sorts_them(tmp_path):
+    """GET /api/objects lists every kind with its category and where it came from; moving a built-in kind to
+    another category is kept in catalog/mine/_sorted.json and survives a restart."""
+    from fastapi.testclient import TestClient
+    from rehearsal import catalog
+    client = TestClient(server.app)
+    d = client.get("/api/objects").json()
+    apple = next(o for o in d["objects"] if o["name"] == "apple")
+    assert apple["category"] == "food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
+    assert "carried" in apple["traits"] and d["categories"]["food/fruit"]["label"]
+    try:
+        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200
+        assert client.post("/api/objects/apple/category", json={"category": "nope"}).status_code == 400
+        catalog.reload()
+        assert catalog.KINDS["apple"].category == "food/snacks"
+    finally:
+        (catalog.MINE / "_sorted.json").unlink(missing_ok=True)
+        catalog.reload()
+    assert catalog.KINDS["apple"].category == "food/fruit"
+
+
+def test_a_category_gives_its_kinds_defaults():
+    """A croissant written as just {category: food/baked, look} is carried, stands on tables and can be eaten,
+    from food's defaults; its saved file has only what was written. A kind with uses of its own keeps only
+    those (the orange's Peel and eat, no plain Eat); its own fields win over the category's."""
+    from rehearsal import catalog
+    try:
+        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
+        catalog.save_entry("croissant", raw)
+        k = catalog.KINDS["croissant"]
+        assert k.portable and k.on_top and [u.label for u in k.uses] == ["Eat {the}"]
+        saved = json.loads((catalog.MINE / "croissant.json").read_text())["objects"]["croissant"]
+        assert "uses" not in saved and "portable" not in saved
+        assert [u.label for u in catalog.KINDS["orange"].uses] == ["Peel and eat {the}"]
+        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "portable": False,
+                                                       "look": [{"circle": ["T/2", "T/2", 8], "fill": "#cc0000"}]})
+        assert not catalog.resolve(fake).portable
+        tab = next(o for o in catalog.listing() if o["name"] == "croissant")
+        assert set(tab["from_category"]) == {"portable", "on_top", "uses"}
+    finally:
+        catalog.KINDS.pop("croissant", None), catalog.RAW.pop("croissant", None)
+def test_breaks_come_by_chance_and_tier():
+    """Below 35 a minor break comes on average after 30 game minutes; a turn of 1 minute rarely brings one."""
+    hits = 0
+    for seed in range(200):
+        w = world()
+        c = w.char("priya")
+        c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))  # 55 + 4 - 8 - 20 = 31: minor
+        check_breaks(w, random.Random(seed), 1)
+        hits += c.breaking is not None
+        assert c.breaking is None or c.breaking.tier == "minor"
+    assert 2 <= hits <= 15  # about 1 - e^(-1/30) = 3%
+
+
+def test_a_break_plays_in_the_next_scene_then_brings_relief():
+    w = world()
+    c = w.char("priya")
+    c.when_upset = "goes quiet and reorganises her desk"
+    c.thoughts.append(Thought(label="Blindsided", mood=-20, minutes_left=600))
+    from rehearsal.state import Break
+    c.breaking = Break(tier="minor", since=0)
+    from rehearsal.scenes import _blocks
+    block = _blocks(w, ["you", "marcus", "priya"])
+    assert "BREAKING POINT (minor)" in block and "reorganises her desk" in block
+    w = take_turn(w, MockDirector(), PlayerAction())  # nothing new happened, but her break makes the scene run
+    p = w.char("priya")
+    assert p.breaking is None and any(t.label == "Let it out" for t in p.thoughts) and p.status == "present"
+
+
+def test_mood_from_surroundings_comes_and_goes():
+    w = world()
+    marcus = w.char("marcus")
+    marcus.bothers = [Situation(label="Priya's right there", mood=-3, person="priya"),
+                      Situation(label="Coffee smell", mood=2, near="coffee"),
+                      Situation(label="Packed kitchen", mood=-2, area="kitchen", crowd=2)]
+    situations(w)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" in labels and "Packed kitchen" not in labels
+    near_coffee = "Coffee smell" in labels
+    w.char("priya").status = "left"
+    tick(w, 60)
+    labels = {t.label for t in marcus.thoughts if t.situational}
+    assert "Priya's right there" not in labels and ("Coffee smell" in labels) == near_coffee
+    assert len([t for t in marcus.thoughts if t.label == "Coffee smell"]) <= 1  # recomputed, never piled up
+
+
+def test_builder_sets_what_bothers_people_and_asks_how_they_get_upset():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in d.data["characters"]:
+        c.pop("when_upset", None)
+        c.pop("profile", None)
+    look = d.run("look", {})[0]
+    assert "nobody knows what" in look and "Sam" in look.split("nobody knows what")[1]
+    assert d.run("change_person", {"id": "sam", "when_upset": "a bit: stirs harder; a lot: leaves the room"})[1]
+    w = d.world()[0]
+    assert w.char("sam").when_upset.startswith("a bit")
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "x", "mood": -3, "area": "nowhere"}]})[:2]
+    assert not good and "no area" in msg
+    msg, good = d.run("set_bothers", {"person": "sam", "bothers": [{"label": "Jordan's around", "mood": -3, "person": "jordan"}]})[:2]
+    assert good and "mood while person jordan: Jordan's around (-3)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").bothers[0].person == "jordan"
+
+
+def _one_apple_left():
+    """Roommates with a fruit bowl that has one apple, both roommates off to grab it at 10 and 11 minutes."""
+    from rehearsal import things
+    from rehearsal.state import ErrandStep, Furniture, Routine, World
+    w = server.load_scenario("roommates")
+    desk = next(f for f in w.room.furniture if f.kind == "desk")
+    w.room.furniture.append(Furniture(id="bowl", kind="fruit bowl", x=desk.x, y=desk.y))
+    w = World.model_validate(w.model_dump())
+    for t in [t for t in w.things if t.inside == "bowl"][1:]:
+        things.gone(w, t)
+    for cid, at in (("sam", 10), ("jordan", 11)):
+        c = w.char(cid)
+        c.errand = None
+        h, m = (int(v) for v in w.start_time.split(":"))
+        c.routines = [Routine(what="grab an apple", at=f"{(h + (m + at) // 60) % 24:02d}:{(m + at) % 60:02d}",
+                              steps=[ErrandStep(text="takes an apple from the fruit bowl", use="bowl:Take an apple from {the}")])]
+    return w
+
+
+def test_the_second_one_to_the_last_apple_finds_it_gone():
+    w = _one_apple_left()
+    w.clock += 15 * 60
+    tick(w, 15 * 60)
+    assert w.char("sam").holding == ["an apple"] and w.char("jordan").holding == []
+    line = next(l for l in w.log if l.speaker == "jordan")
+    assert line.text == "reaches for an apple in the fruit bowl, but there's none left: Sam has the last one."
+    assert any(t.label == "Sam took the last apple" for t in w.char("jordan").thoughts)
+    assert w.char("jordan").errand is None
+    # Sam saw it (they're both at the bowl): news for both, so they get a scene together
+    from rehearsal.perception import has_news
+    assert "sam" in line.witnesses and has_news(w, w.char("sam"))
+
+
+def test_needs_run_down_start_their_routine_and_get_filled():
+    from rehearsal import things, uses
+    from rehearsal.state import ErrandStep, Need, Routine
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    sam.errand, sam.routines = None, [Routine(what="have a smoke", need="smoke", every=1,
+                                              steps=[ErrandStep(text="goes out for a smoke", minutes=5)])]
+    sam.needs = [Need(name="smoke", level=40, per_hour=15, low=30, feeling="Needs a smoke", mood=-3),
+                 Need(name="hunger", level=90, per_hour=5, feeling="Hungry", filled_by=["Eat"])]
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 40 - 7.5: not low yet
+    assert not any(l.speaker == "sam" for l in w.log)
+    assert not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    w.clock += 30 * 60
+    tick(w, 30 * 60)  # 25: low, so the routine starts
+    assert any("goes out for a smoke" in l.text for l in w.log if l.speaker == "sam")
+    w.clock += 10 * 60
+    tick(w, 10 * 60)  # the smoke is done: full again, and the feeling is gone
+    smoke = next(n for n in sam.needs if n.name == "smoke")
+    assert smoke.level > 95 and not any(t.label == "Needs a smoke" for t in sam.thoughts)
+    # hunger: eating fills it
+    hunger = next(n for n in sam.needs if n.name == "hunger")
+    hunger.level = 10
+    tick(w, 1)
+    assert any(t.label == "Hungry" and t.situational for t in sam.thoughts)
+    apple = things.make(w, sam, "apple")
+    uses.run(w, sam, f"{apple.id}:Eat {{the}}")
+    assert hunger.level == 100
+
+
+def test_builder_sets_needs():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    msg, good = d.run("set_needs", {"person": "sam", "needs": [{"name": "hunger", "level": 30, "per_hour": 8,
+                                                               "feeling": "Starving", "filled_by": ["Eat"]}]})[:2]
+    assert good, msg
+    assert "need hunger: starts 30, -8/h, low below 30 (Starving)" in d.run("look", {})[0]
+    assert d.world()[0].char("sam").needs[0].level == 30
+
+
+def test_mood_from_a_nearby_object_needs_the_same_floor():
+    """Floors are drawn side by side, so the bedroom upstairs is only a few raw tiles from the living room's TV.
+    "Near the TV" must not count across floors: the kid upstairs isn't bothered, someone next to it is."""
+    from rehearsal.engine import holds
+    from rehearsal.state import Furniture, Situation
+    w = two_floors()
+    w.room.furniture.append(Furniture(id="tv", kind="tv", x=7, y=4))
+    kid = w.char("kid")
+    s = Situation(label="TV noise", mood=-3, near="tv")
+    kid.pos = (11, 4)  # upstairs, 4 raw tiles from the TV
+    assert w.room.level(tuple(kid.pos)) == 1 and not holds(w, kid, s)
+    kid.pos = (5, 4)  # downstairs by the TV
+    assert holds(w, kid, s)
+
+
+def test_containers_start_with_their_kind_or_their_own_contents():
+    """A container starts with its kind's contents, unless the scenario gives this one its own: {} for an empty
+    bowl, {"apple": 1} for the last apple. A "filled" mark saved into a scenario is ignored (Thanksgiving's bowl
+    and cooler once started empty because of it); saves keep it, so a bowl emptied in play stays empty."""
+    from rehearsal import draft, things
+    from rehearsal.layout import resolve_scenario
+    from rehearsal.state import World
+    w = server.load_scenario("thanksgiving")
+    bowl = next(f for f in w.room.furniture if f.id == "fruit_bowl")
+    cooler = next(f for f in w.room.furniture if f.id == "cooler")
+    assert len(things.inside(w, bowl)) == 7 and len(things.inside(w, cooler)) == 6
+    marked = w.room.model_dump(mode="json")  # filled is now true on both
+    d, _ = resolve_scenario({"title": "t", "characters": [], "room": marked})
+    assert not any(f.get("filled") for f in d["room"]["furniture"])
+    # this bowl's own contents, set with the builder
+    dr = draft.Draft()
+    dr.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json", exclude={"things"})))
+    for f in dr.data["room"]["furniture"]:
+        f.pop("filled", None)
+    msg, good = dr.run("change_furniture", {"id": "fruit_bowl", "contains": {}})[:2]
+    assert good and "starts with nothing" in msg, msg
+    msg, good = dr.run("change_furniture", {"id": "cooler", "contains": {"beer": 1}})[:2]
+    assert good and "1 beer" in msg, msg
+    w = World.model_validate(resolve_scenario(dr.data)[0])
+    assert things.inside(w, next(f for f in w.room.furniture if f.id == "fruit_bowl")) == []
+    assert len(things.inside(w, next(f for f in w.room.furniture if f.id == "cooler"))) == 1
+    # only containers, only kinds that exist
+    assert not dr.run("change_furniture", {"id": "tv15", "contains": {"beer": 1}})[1]
+    assert not dr.run("change_furniture", {"id": "cooler", "contains": {"moonshine": 1}})[1]
+    # a save keeps an emptied bowl empty
+    for t in things.inside(w, next(f for f in w.room.furniture if f.id == "cooler")):
+        things.gone(w, t)
+    w2 = World.model_validate(w.model_dump())
+    assert things.inside(w2, next(f for f in w2.room.furniture if f.id == "cooler")) == []
+
+
+def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():
+    """The player's "take an apple from the fruit bowl" with the bowl empty used to log "You take an apple" with
+    nothing in hand. Now they walk there and the log says there's none left, and who has one."""
+    from rehearsal import things
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    w = _one_apple_left()
+    last = next(t for t in w.things if t.inside == "bowl")
+    things.take(w, w.char("sam"), last)
+    step = PlanStep(text="take an apple from the fruit bowl", move_to="", door="", minutes=0, use="bowl:Take an apple from {the}")
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, [step], set(), checkpoints=False)
+    line = [l for l in w.log if l.speaker == "you"][-1]
+    assert line.text == "reach for an apple in the fruit bowl, but there's none left: Sam has the last one."  # "You reach..."
+    assert w.player().holding == []
+
+
+def _thanksgiving_steps(*steps):
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    w = server.load_scenario("thanksgiving")
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    left = run_steps(w, clip, list(steps), set(), checkpoints=False)
+    return w, left
+
+
+def _step(text, use="", if_fails="stop"):
+    return PlanStep(text=text, move_to="", door="", minutes=0, use=use, if_fails=if_fails)
+
+
+def test_a_beer_taken_earlier_in_the_plan_is_handed_over():
+    """"Grab a beer from the cooler and hand it to Marcus": the beer doesn't exist in your hand when the plan is
+    written, so the give step names it by kind and is matched when it runs (docs/PLANS.md)."""
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"))
+    assert w.player().holding == [] and w.char("marcus").holding.count("a beer") == 2 and left == []
+
+
+def test_a_category_matches_what_is_held():
+    w, _ = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                               _step("give Marcus the drink", "held:drink:Give {the} to {name}@marcus"))
+    assert w.player().holding == []
+
+
+def test_nothing_in_hand_fails_honestly_and_stops_the_plan():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"),
+                               _step("say hi to Nani", "", "stop"))
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert mine == ["try to hand the beer to Marcus, but you're not holding a beer."]
+
+
+def test_a_step_marked_skip_lets_the_plan_go_on():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus", "skip"),
+                               _step("wave at Nani"))
+    assert [l.text for l in w.log if l.speaker == "you"][-1] == "wave at Nani."
+
+
+def test_an_empty_container_stops_the_plan():
+    from rehearsal import things
+    w = server.load_scenario("thanksgiving")
+    cooler = next(f for f in w.room.furniture if f.id == "cooler")
+    for t in things.inside(w, cooler):
+        things.gone(w, t)
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, [_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")], set(), checkpoints=False)
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert len(mine) == 1 and "none left" in mine[0]
+
+
+def test_the_planner_is_shown_what_held_things_can_do():
+    from rehearsal.actions import place_description
+    d = place_description(server.load_scenario("thanksgiving"))
+    line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
+    assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line
+
+
+def test_a_check_that_fails_stops_the_plan_with_the_reason():
+    """"Hand Marcus a beer if he's still out back": the step checks he's here when it comes."""
+    from rehearsal import uses
+    w = server.load_scenario("thanksgiving")
+    w.char("marcus").status = "left"
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    s = _step("hand Marcus a beer", "held:beer:Give {the} to {name}@marcus")
+    s.checks = ["here:marcus"]
+    run_steps(w, clip, [s, _step("wave")], set(), checkpoints=False)
+    assert [l.text for l in w.log if l.speaker == "you"] == ["try to hand Marcus a beer, but Marcus isn't around."]
+    # each check form, asked of the world as it is
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    assert uses.check(w, "has:cooler:beer") == "" and uses.check(w, "has:cooler:drink") == ""
+    assert uses.check(w, "has:fruit_bowl:beer") == "there's no beer in the fruit bowl"
+    assert uses.check(w, "holding:beer", me) == "there's no beer in hand"
+    assert uses.check(w, "holding:drink", w.char("marcus")) == ""
+    assert uses.check(w, "state:tv15:on") == "" and uses.check(w, "state:tv15:off") == "the TV is on"
+
+
+def test_errands_bind_what_is_in_hand_and_give_up_on_a_failed_check():
+    """Errands use the same rules as the player's plans: held:<kind> is matched when the step runs, and a
+    failed check ends the errand with the reason."""
+    from rehearsal.state import ErrandStep, Routine
+    w = server.load_scenario("thanksgiving")
+    for c in w.characters:
+        c.routines, c.errand = [], None
+    h, m = (int(v) for v in w.start_time.split(":"))
+    soon = f"{h:02d}:{m + 1:02d}"
+    w.char("marcus").routines = [Routine(what="have another beer", at=soon, steps=[
+        ErrandStep(text="takes a beer from the cooler", use="cooler:Take a beer from {the}"),
+        ErrandStep(text="cracks it open and drinks", use="held:beer:Drink {the}", minutes=1)])]
+    w.char("nani").routines = [Routine(what="scold Dad", at=soon, steps=[
+        ErrandStep(text="goes to find Dad", move_to="near:dad", checks=["here:dad"])])]
+    w.char("dad").status = "left"
+    w.clock += 10 * 60
+    tick(w, 10 * 60)
+    marcus = w.char("marcus").holding
+    assert "a beer" in marcus and any("empty bottle" in h for h in marcus), marcus
+    assert [l.text for l in w.log if l.speaker == "nani"] == ["gives up on scold Dad: Dad isn't around."]
+
+
+def test_a_scene_beat_naming_what_is_in_hand_gets_the_one_held_now():
+    from rehearsal.engine import _fill_from_use
+    from rehearsal.state import ErrandStep
+    w = server.load_scenario("thanksgiving")
+    b = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    held = next(t for t in w.things if t.held_by == "marcus")
+    assert _fill_from_use(w, b, w.char("marcus")) and b.use == f"{held.id}:Drink {{the}}"
+    nothing = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    assert _fill_from_use(w, nothing, w.char("nani")) is None
+
+
+def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:drink:Drink {the}", "checks": ["has:cooler:beer"]}]}]})[:2]
+    assert good, msg
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
+    assert not good and "no kind or category 'moonshine'" in msg
+
+
+# ---------------------------------------------------------------- senses (docs/SENSES.md)
+
+def test_a_condition_scales_hearing_and_sight():
+    """Nani is hard of hearing (hearing 0.5): where Dad hears a line clearly, she gets fragments. Someone short-
+    sighted (sight 0.5) doesn't see across a room that others see across. With no conditions, nothing changes."""
+    from rehearsal.perception import visible_people, witnesses
+    from rehearsal.state import Condition, sense
+    from rehearsal.world_map import hearing
+    w = server.load_scenario("thanksgiving")
+    nani, dad, me = w.char("nani"), w.char("dad"), w.player()
+    next(f for f in w.room.furniture if f.id == "tv15").state = ""  # the TV off: only distance counts here
+    assert sense(nani, "hearing") == 0.5 and sense(dad, "hearing") == 1.0
+    me.pos, dad.pos, nani.pos = [10, 6], [14, 6], [10, 10]  # both 4 tiles away, open floor
+    assert hearing(w, tuple(me.pos), tuple(dad.pos)) == "clear"
+    assert hearing(w, tuple(me.pos), tuple(nani.pos), sense(nani, "hearing")) == "partial"
+    heard = witnesses(w, "speech", me.id)
+    assert heard["dad"] == "clear" and heard["nani"] == "partial"
+    # conditions multiply; sight works the same way
+    nani.conditions.append(Condition(label="headphones on", effects={"hearing": 0.2}))
+    assert sense(nani, "hearing") == 0.1
+    seen_before = "dad" in visible_people(w, nani)
+    nani.conditions = [Condition(label="blind", effects={"sight": 0})]
+    assert seen_before and "dad" not in visible_people(w, nani)
+
+
+def test_the_builder_sets_conditions_only_with_stats_the_game_knows():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, good = d.run("change_person", {"id": "dad", "conditions": [{"label": "earbuds in", "effects": {"hearing": 0.3}}]})[:2]
+    assert good, msg
+    assert next(c for c in d.data["characters"] if c["id"] == "dad")["conditions"][0]["effects"] == {"hearing": 0.3}
+    msg, good = d.run("change_person", {"id": "dad", "conditions": [{"label": "fast", "effects": {"speed": 2}}]})[:2]
+    assert not good and "no stat speed" in msg
+
+
+def test_an_event_is_noticed_from_its_place_by_its_senses():
+    """The oven timer (heard, a shout from the stove): clear in the kitchen, muffled in the next room and upstairs,
+    not heard out back. Smoke you can only see reaches only people who can see the kitchen. The scene writer is told
+    where it happened."""
+    from rehearsal import storyteller
+    from rehearsal.state import StoryEvent
+    w = server.load_scenario("thanksgiving")
+    storyteller.fire(w, "timer")
+    line = w.log[-1]
+    assert line.text.endswith("(in the kitchen)")
+    assert line.witnesses["mom"] == "clear" and line.witnesses["priya"] == "clear"
+    assert line.witnesses["you"] == "partial" and line.witnesses["leo"] == "partial"  # next room; upstairs
+    assert "marcus" not in line.witnesses
+    from rehearsal.perception import as_witnessed
+    assert "(muffled, from elsewhere)" in as_witnessed(w, line, "leo")
+    w.events.append(StoryEvent(id="smoke", earliest_minute=1, text="Smoke curls out of the oven.", at="stove",
+                               perceived_by=["seeing"]))
+    storyteller.fire(w, "smoke")
+    seen = w.log[-1].witnesses
+    assert set(seen) == {"mom", "priya", "biscuit"} and all(v == "saw" for v in seen.values())
+
+
+def test_an_event_without_a_place_keeps_the_old_rule():
+    from rehearsal import storyteller
+    from rehearsal.state import StoryEvent
+    w = server.load_scenario("thanksgiving")
+    w.events.append(StoryEvent(id="call", earliest_minute=1, text="Mom's phone rings.", thoughts={"mom": {"label": "Who now?", "mood": -1, "minutes_left": 5}}))
+    storyteller.fire(w, "call")
+    line = w.log[-1]
+    assert line.text == "Mom's phone rings." and line.witnesses["mom"] == "clear"
+    w.events.append(StoryEvent(id="all", earliest_minute=1, text="The power flickers.", everyone=True))
+    storyteller.fire(w, "all")
+    assert len(w.log[-1].witnesses) == sum(c.status == "present" for c in w.characters)
+
+
+def test_the_scene_writer_is_told_when_it_is_quiet_and_who_hears_less():
+    """Dad mentioned music when nothing was playing: the writer now always gets what can be heard, quiet included,
+    a rule not to add sounds, and each person's conditions."""
+    from rehearsal.perception import perceive
+    from rehearsal.scenes import SYSTEM
+    w = server.load_scenario("thanksgiving")
+    assert "You can hear: the TV playing" in perceive(w, w.char("dad"))  # the football is on
+    next(f for f in w.room.furniture if f.id == "tv15").state = ""
+    assert "You can hear: no TV, music or other sound" in perceive(w, w.char("dad"))
+    assert "About you: hard of hearing" in perceive(w, w.char("nani"))
+    assert "Don't mention\nmusic" in SYSTEM or "Don't mention music" in SYSTEM
+
+
+def test_walls_and_floors_both_add_distance_to_a_sound():
+    """A wall used to double a sound's distance while a floor added 6 tiles, so the timer reached upstairs but
+    not the next room. Both now add a fixed amount."""
+    from rehearsal.world_map import THROUGH_WALL, dist, sound_distance
+    w = server.load_scenario("thanksgiving")
+    stove, me = (26, 7), (12, 6)
+    assert sound_distance(w, stove, me) == dist(stove, me) + THROUGH_WALL

@@ -63,10 +63,10 @@ def _block(w: World, c) -> str:
 
 def _mine(w: World, line, c) -> str | None:
     """A log line as this person witnessed it. Their own lines say "Me (Sam)", because "you" here means the player
-    (the in-game prompt calls them "You", which made Claude write their own actions as the player's)."""
+    (the in-game prompt calls them "Sam (you)")."""
     s = as_witnessed(w, line, c.id)
     if s and line.speaker == c.id:
-        s = s.replace("] You", f"] Me ({c.name})", 1)
+        s = s.replace(f"] {c.name} (you)", f"] Me ({c.name})", 1)
     return s
 
 

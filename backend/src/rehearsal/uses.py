@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from rehearsal.catalog import KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
-from rehearsal.state import Character, Furniture, World
+from rehearsal.state import Character, Furniture, World, sense
 
 log_ = logging.getLogger("rehearsal")
 
@@ -137,6 +137,84 @@ def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = 
                 move_to=ps[-1].move_to, door=next((p.door for p in ps if p.door), ""), minutes=sum(p.minutes for p in ps))
 
 
+HELD = "held:"  # a reference to something in hand by kind or category: "held:beer:Give {the} to {name}@marcus"
+
+
+def matches(t: Furniture, want: str) -> bool:
+    """Is this object what a plan described: its kind, its name, or its category (or one under it)?"""
+    from rehearsal.things import bare, name
+    k = KINDS.get(t.kind)
+    cat = k.category if k else ""
+    return t.kind == want or bare(name(t)) == bare(want) or cat == want or cat.startswith(want + "/")
+
+
+def bind(w: World, r: str, who: Character) -> tuple[str, str]:
+    """A plan names what the person will hold by kind or category, since it may not exist yet when the plan is
+    written (docs/PLANS.md). Bound when the step runs: "held:beer:Give..." becomes "beer_2:Give..." for the beer
+    they hold now. Returns (the reference, "") or ("", what they aren't holding). Other references pass through."""
+    if not r.startswith(HELD):
+        return r, ""
+    want, _, rest = r[len(HELD):].partition(":")
+    from rehearsal import things
+    t = next((t for t in things.held(w, who) if matches(t, want)), None)
+    return (f"{t.id}:{rest}", "") if t else ("", want)
+
+
+CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
+          "state:<object id>:<state>")
+
+
+def check(w: World, cond: str, who: Character | None = None) -> str:
+    """A condition a plan or errand step needs before it runs (docs/PLANS.md), asked of the world as it is now.
+    "" if it holds, otherwise why not, worded to follow "but": "Marcus isn't around", "there's no beer in the
+    cooler". The forms are CHECKS; an unknown one is logged and passes."""
+    from rehearsal import things
+    what, _, rest = cond.partition(":")
+    obj = lambda i: next((x for x in [*w.room.furniture, *w.things] if x.id == i), None)
+    if what == "holding" and who:
+        return "" if any(matches(t, rest) for t in things.held(w, who)) else f"there's no {rest.split('/')[-1]} in hand"
+    if what == "here":
+        c = next((c for c in w.characters if c.id == rest), None)
+        return "" if c and c.status == "present" else f"{c.name if c else rest} isn't around"
+    if what == "has":
+        fid, _, want = rest.partition(":")
+        f = obj(fid)
+        if not f:
+            return f"there's no {fid.replace('_', ' ')}"
+        return "" if any(matches(t, want) for t in things.inside(w, f)) else f"there's no {want.split('/')[-1]} in {the(f)}"
+    if what == "state":
+        fid, _, st = rest.partition(":")
+        f = obj(fid)
+        if not f:
+            return f"there's no {fid.replace('_', ' ')}"
+        now = state_of(f)
+        return "" if now == st else f"{the(f)} is {now}" if now else f"{the(f)} isn't {st}"
+    log_.warning("unknown check %r", cond)
+    return ""
+
+
+def first_failed(w: World, conds: list[str], who: Character | None = None) -> str:
+    """Why the first condition that doesn't hold fails, or "" if they all hold."""
+    return next((r for r in (check(w, c, who) for c in conds) if r), "")
+
+
+def held_listing(w: World, who: Character) -> str:
+    """For the planner: what each kind the person could pick up here can be used for once in hand, by kind
+    ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""
+    kinds = list(dict.fromkeys(t.kind for t in w.things if t.inside or not t.held_by))
+    kinds += [t.kind for t in w.things if t.held_by == who.id and t.kind not in kinds]
+    out = []
+    for kd in kinds:
+        k = KINDS.get(kd)
+        if not k or not k.portable:
+            continue
+        us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
+        names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
+        if names:
+            out.append(f"{kd} ({k.category}): " + " | ".join(names))
+    return "; ".join(out)
+
+
 def ref(f: Furniture, u: Use, person: str = "", part: int | None = None) -> str:
     """"tv12:Turn the TV on"; done for someone, "...@priya"; one part of a use with several walks, "...#2"."""
     return f"{f.id}:{u.label}" + (f"@{person}" if person else "") + (f"#{part}" if part else "")
@@ -216,6 +294,8 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
                 done.append(f"{who.name} went over {n} tiles")
         else:
             _effect(w, who, f, e, item, other, done)
+    from rehearsal.engine import fill_needs
+    fill_needs(who, fill(u.label, f))  # "Eat the apple" fills hunger
     return "; ".join(done)
 
 
@@ -286,7 +366,7 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
         at = (f.x, f.y)
         line = log(w, "event", f"Sound: {e.noise.sound} (from the {area_of(w.room, at)})")
         line.witnesses = {c.id: "clear" for c in w.characters if c.status == "present"
-                          and (c.id == who.id or carries(w, at, (c.pos[0], c.pos[1]), e.noise.reach))}
+                          and (c.id == who.id or carries(w, at, (c.pos[0], c.pos[1]), e.noise.reach, sense(c, "hearing")))}
         done.append(f"{e.noise.sound}, heard by {len(line.witnesses)}")
     if e.remove and f in w.room.furniture:
         w.room.furniture.remove(f)

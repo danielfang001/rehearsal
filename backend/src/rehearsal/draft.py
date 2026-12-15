@@ -18,13 +18,13 @@ from typing import Callable, Literal
 from pydantic import BaseModel, ValidationError
 
 from rehearsal import library
-from rehearsal.catalog import KINDS, Kind, TileKind, doorways, in_wall, kind_of
+from rehearsal.catalog import KINDS, Kind, TileKind, category_list, doorways, in_wall, kind_of
 from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Room, Routine, World
+from rehearsal.state import Need, Room, Routine, Situation, World, Condition, STATS
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -207,6 +207,13 @@ def look(d: Draft) -> str:
             f"{' landmark ' + f.landmark if f.landmark else ''}"
             f"{' holding ' + things.contents(w, f) if things.contents(w, f) else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
+        if w.room.floors:
+            stairs = [f for f in w.room.furniture if f.link]
+            out.append("FLOORS (each drawn as its own block beside the ground floor; '.' in a block is open air): " + "; ".join(
+                f"{f.name} (level {f.level}) is the block [{f.x}, {f.y}] to [{f.x + f.w - 1}, {f.y + f.h - 1}]; its tile "
+                f"[{f.x}, {f.y}] is over ground tile [{f.over[0]}, {f.over[1]}]" for f in w.room.floors)
+                + ". STAIRS: " + (", ".join(f"{f.id} at [{f.x}, {f.y}] goes to {f.link}" for f in stairs) or "none"))
+    missing_upset = []
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -216,6 +223,20 @@ def look(d: Draft) -> str:
         prof = library.get(c["profile"]) if c.get("profile") else None
         if prof and prof.habits:
             out.append(f"  habits (library): {'; '.join(prof.habits)}")
+        upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
+        if not c.get("is_player"):
+            out.append(f"  when upset: {upset or '(unknown)'}")
+            if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
+                missing_upset.append(c["name"])
+        for n in c.get("needs", []):
+            need = Need(**n)
+            fed = [r["what"] for r in c.get("routines", []) if r.get("need") == need.name]
+            out.append(f"  need {need.name}: starts {need.level:.0f}, -{need.per_hour:g}/h, low below {need.low:g}"
+                       f" ({need.feeling or 'no feeling'}); filled by uses with {need.filled_by or 'nothing'}"
+                       + (f" and routine {', '.join(fed)}" if fed else ""))
+        for b in c.get("bothers", []):
+            when = ", ".join(f"{k} {v}" for k, v in b.items() if k not in ("label", "mood") and v)
+            out.append(f"  mood while {when}: {b['label']} ({b['mood']:+d})")
         for r in c.get("routines", []):
             when = ", ".join(x for x in (f"every {r['every']:g} min" if r.get("every") else "",
                                          f"from {r['start']}" if r.get("start") else "", f"until {r['end']}" if r.get("end") else "",
@@ -227,6 +248,9 @@ def look(d: Draft) -> str:
     lib = library.all_profiles()
     out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
         f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
+    if missing_upset:
+        problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
+                    "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
 
@@ -247,7 +271,8 @@ def view_from(d: Draft, a: ViewFrom) -> str:
     c = next((c for c in w.characters if c.id == a.person), None)
     if c is None:
         raise ValueError(f"no person {a.person!r}")
-    hear = [f"{o.name}: {hearing(w, tuple(c.pos), tuple(o.pos))}" for o in w.characters if o.id != c.id]
+    from rehearsal.state import sense
+    hear = [f"{o.name}: {hearing(w, tuple(o.pos), tuple(c.pos), sense(c, 'hearing'))}" for o in w.characters if o.id != c.id]
     return perceive(w, c) + "\nWould hear each person talking normally: " + ", ".join(hear)
 
 
@@ -625,10 +650,13 @@ class FurnChange(BaseModel):
     label: str = ""
     landmark: str = ""
     state: str = ""
+    contains: dict[str, int] | None = None  # a container's starting contents, by kind: {} empty; leave out to keep
     remove: bool = False
 
 
-@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value.")
+@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value. "
+      "`contains` sets what a container (a fruit bowl, a cooler) starts with, by kind: {\"apple\": 1} for one last "
+      "apple, {} for empty. Without it, it starts with what its kind holds.")
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
@@ -649,6 +677,14 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         f.w, f.h = a.size[0], a.size[1]
     f.label = a.label or f.label
     f.state = a.state or f.state
+    if a.contains is not None:
+        k = KINDS.get(f.kind)
+        if not k or not k.contains:
+            raise ValueError(f"{a.id} isn't a container")
+        bad = [kd for kd in a.contains if kd not in KINDS]
+        if bad:
+            raise ValueError(f"no kind {', '.join(bad)} in the catalog")
+        f.contains = {kd: max(0, min(n, 50)) for kd, n in a.contains.items()}
     if a.landmark:
         room.spots.pop(f.landmark, None) if f.landmark else None
         f.landmark = a.landmark
@@ -660,7 +696,68 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
         if off:
             raise ValueError(f"{', '.join(off)} would no longer fit on {a.id}; move or remove them first")
     d.save_room(room)
-    return f"Changed {a.id}. " + _summary(d)
+    starts = "" if f.contains is None else f" It starts with {', '.join(f'{n} {kd}' for kd, n in f.contains.items()) or 'nothing'} in it."
+    return f"Changed {a.id}.{starts} " + _summary(d)
+
+
+class AddFloor(BaseModel):
+    name: str  # "upstairs", "second floor", "basement"
+    level: int = 1  # 1 is above the ground floor, 2 above that, -1 a basement
+    over: list[int] = []  # [x, y, width, height] of the ground floor it covers; [] = the whole building
+
+
+@tool(AddFloor, "Add a floor above (or below) the ground floor: a house with an upstairs, an office on the third "
+                "floor, a basement. The map grows east and the new floor gets its own empty block there (open air), "
+                "the same size as the part of the ground floor it covers. Draw its rooms in that block with draw_room "
+                "and paint, add furniture as usual, then join the floors with add_stairs. Only the shown floor is "
+                "drawn in the game; nobody sees through a floor, and talk through one is muffled.")
+def add_floor(d: Draft, a: AddFloor) -> str:
+    from rehearsal.state import Floor
+    room = d.room()
+    if any(f.name == a.name for f in room.floors):
+        raise ValueError(f"there's already a floor called {a.name}")
+    if a.level == 0:
+        raise ValueError("level 0 is the ground floor; use 1 for upstairs or -1 for a basement")
+    b = room.building
+    ox, oy, w, h = a.over if len(a.over) == 4 else ((b.x, b.y, b.w, b.h) if b else (0, 0, room.width, room.height))
+    x = room.width + 1  # one tile of ground between blocks
+    room.resize(east=w + 1)
+    room.floors.append(Floor(name=a.name, level=a.level, x=x, y=oy, w=w, h=h, over=(ox, oy)))
+    d.save_room(room)
+    return (f"Added {a.name}: its block is [{x}, {oy}] to [{x + w - 1}, {oy + h - 1}], over ground [{ox}, {oy}] to "
+            f"[{ox + w - 1}, {oy + h - 1}] (a tile [x, y] there is over ground [x - {x - ox}, y]). Draw its rooms "
+            f"inside the block, then add_stairs. " + _summary(d))
+
+
+class AddStairs(BaseModel):
+    at: list[int]  # [x, y]: where the stairs start, on the lower floor (they're 1 wide, 2 long, going south)
+    to: str  # the floor they lead to: a floor's name, or "ground"
+    label: str = "the stairs"
+
+
+@tool(AddStairs, "Put stairs between two floors: at a tile of one floor, and at the same spot of the floor they lead "
+                 "to (worked out for you), joined so people can walk up and down. Both spots need 1x2 of free floor.")
+def add_stairs(d: Draft, a: AddStairs) -> str:
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import walkable
+    room = d.room()
+    start = (a.at[0], a.at[1])
+    target = None if a.to in ("ground", "ground floor", "") else next((f for f in room.floors if f.name == a.to), None)
+    if a.to not in ("ground", "ground floor", "") and target is None:
+        raise ValueError(f"no floor called {a.to}; floors: {', '.join(f.name for f in room.floors) or 'none'}")
+    if room.floor_at(start) is target:
+        raise ValueError("the stairs must lead to another floor")
+    px, py = room.on_plan(start)
+    end = (px - target.over[0] + target.x, py - target.over[1] + target.y) if target else (px, py)
+    for t in (start, end):
+        if not all(walkable(room, (t[0], t[1] + i)) for i in range(2)):
+            raise ValueError(f"[{t[0]}, {t[1]}] and the tile south of it must be free floor (draw the room there first)")
+    n = sum(1 for f in room.furniture if f.kind == "stairs")
+    lower, upper = f"stairs_{n + 1}", f"stairs_{n + 2}"
+    room.furniture += [Furniture(id=lower, kind="stairs", x=start[0], y=start[1], h=2, label=a.label, link=upper),
+                       Furniture(id=upper, kind="stairs", x=end[0], y=end[1], h=2, label=a.label, link=lower)]
+    d.save_room(room)
+    return f"Stairs {lower} at [{start[0]}, {start[1]}] and {upper} at [{end[0]}, {end[1]}], joined. " + _summary(d)
 
 
 class Resize(BaseModel):
@@ -718,7 +815,12 @@ class PersonChange(BaseModel):
     profile: str = ""  # link this person to a character in the library
     holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
-    clear: list[Literal["role", "private", "activity", "traits", "holding"]] = []  # fields to empty (an empty value above keeps)
+    when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
+    unsaid: str = ""  # ...and what they never say out loud
+    # what changes how they hear or see: [{"label": "hard of hearing", "effects": {"hearing": 0.5}}]; the label is
+    # free, the effects are stats from STATS (state.py), each a multiplier (1 ordinary). Replaces theirs.
+    conditions: list[Condition] = []
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -733,15 +835,20 @@ def change_person(d: Draft, a: PersonChange) -> str:
             raise ValueError("the player can't be removed")
         d.data["characters"] = [x for x in chars if x["id"] != a.id]
         return f"Removed {c['name']}. " + _summary(d)
-    for k in ("name", "role", "private", "activity", "start", "profile"):
+    for k in ("name", "role", "private", "activity", "start", "profile", "when_upset", "unsaid"):
         if getattr(a, k):
             c[k] = getattr(a, k)
     if a.traits:
         c["traits"] = a.traits
     if a.holding:
         c["holding"] = a.holding
+    if a.conditions:
+        bad = sorted({s for x in a.conditions for s in x.effects if s not in STATS})
+        if bad:
+            raise ValueError(f"no stat {', '.join(bad)}: conditions can change {', '.join(STATS)}")
+        c["conditions"] = [{"label": x.label, "effects": {s: max(0.0, min(3.0, v)) for s, v in x.effects.items()}} for x in a.conditions]
     for k in a.clear:
-        c[k] = [] if k in ("traits", "holding") else ""
+        c[k] = [] if k in ("traits", "holding", "conditions") else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:
@@ -766,11 +873,14 @@ class RoutinesSet(BaseModel):
       "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
       "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
       "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
-      "menu; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "menu, or for something they'll be holding by then (taken in an earlier step) \"held:<kind or category>:<label>\" "
+      "(\"held:beer:Drink {the}\"), matched when the step runs; optional `checks`, conditions that must hold before "
+      "the step or they give up: \"here:<person id>\", \"has:<object id>:<kind or category>\", \"holding:<kind "
+      "or category>\", \"state:<object id>:<state>\"; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
+      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
       "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
       "routines out by itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
@@ -793,12 +903,85 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
         for s in r.steps if w else []:
             if s.move_to and resolve(w, s.move_to, a.person) is None:
                 problems.append(f"{r.what}: can't find the place {s.move_to!r}")
-            if s.use and not uses.find(w, s.use):
+            if s.use.startswith(uses.HELD):
+                want = s.use[len(uses.HELD):].partition(":")[0]
+                if want not in KINDS and not any(k.category == want or k.category.startswith(want + "/")
+                                                         for k in KINDS.values()):
+                    problems.append(f"{r.what}: no kind or category {want!r} for {s.use!r}")
+            elif s.use and not uses.find(w, s.use):
                 problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
     if problems:
         raise ValueError("; ".join(problems))
     c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
     return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
+
+
+
+class BothersSet(BaseModel):
+    person: str
+    bothers: list[Situation]  # replaces all of theirs; [] removes them
+
+
+@tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
+      "Each: `label` (the thought, as they'd feel it: \"TV blaring during dinner\"), `mood` (-10..10; small things "
+      "-2 to -4 or +2 to +4), and one or more conditions that must all hold: `near` (an object id or kind within 5 "
+      "tiles or in their area) with optional `state` (\"on\"), `person` (a person id who is around, sees or hears "
+      "them), `area` (they're in it), `crowd` (at least this many others in their area), `alone` (nobody around). "
+      "The game checks them as time passes, with no model call: the thought is there while it's true and goes "
+      "when it isn't. Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
+      "at dinner; Dad relaxes in the garden; Sam tenses up when Jordan is around if they're fighting).")
+def set_bothers(d: Draft, a: BothersSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's mood isn't simulated")
+    w, _ = d.world()
+    ids = {x["id"] for x in d.data.get("characters", [])}
+    areas = {x.name for x in w.room.areas}
+    things_ = {f.id for f in w.room.furniture} | {f.kind for f in w.room.furniture}
+    problems = []
+    for b in a.bothers:
+        if not (b.near or b.person or b.area or b.crowd or b.alone):
+            problems.append(f"{b.label}: give at least one condition")
+        if b.near and b.near not in things_:
+            problems.append(f"{b.label}: no object or kind {b.near!r} on the map")
+        if b.person and (b.person not in ids or b.person == a.person):
+            problems.append(f"{b.label}: no other person {b.person!r}")
+        if b.area and b.area not in areas:
+            problems.append(f"{b.label}: no area {b.area!r} (areas: {', '.join(sorted(areas))})")
+        if b.state and not b.near:
+            problems.append(f"{b.label}: `state` needs `near`")
+    if problems:
+        raise ValueError("; ".join(problems))
+    c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
+                    for b in a.bothers]
+    return f"{c['name']}'s mood now changes with: " + ("; ".join(f"{b.label} ({b.mood:+d})" for b in a.bothers) or "nothing")
+
+class NeedsSet(BaseModel):
+    person: str
+    needs: list[Need]  # replaces all of theirs; [] removes them
+
+
+@tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
+      "a smoke, some quiet. Each: `name` (\"hunger\"), `level` at the start (100 full, 0 empty; skipped lunch: "
+      "30), `per_hour` (how much it drops each game hour: hunger ~8, a smoker's smoke ~15), `low` (below this they "
+      "feel it, default 30), `feeling` (the thought while low: \"Starving\"), `mood` (-2 to -8) and `filled_by` "
+      "(words of uses that fill it: [\"Eat\"], [\"Drink\"]). A routine with `need` set starts when it's low and "
+      "fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
+      "people need none.")
+def set_needs(d: Draft, a: NeedsSet) -> str:
+    c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
+    if c is None:
+        raise ValueError(f"no person {a.person}")
+    if c.get("is_player"):
+        raise ValueError("the player's needs aren't simulated")
+    names = [n.name for n in a.needs]
+    if len(set(names)) < len(names):
+        raise ValueError("two needs with the same name")
+    c["needs"] = [n.model_copy(update={"level": max(0, min(100, n.level)), "low": max(1, min(99, n.low))})
+                  .model_dump(exclude_defaults=True) | {"name": n.name} for n in a.needs]
+    return f"{c['name']} now has needs: " + (", ".join(f"{n.name} (starts {n.level:.0f}, -{n.per_hour:g}/h)" for n in a.needs) or "none")
 
 
 class LibrarySave(BaseModel):
@@ -926,11 +1109,18 @@ def report_gap(d: Draft, a: Gap) -> str:
 
 class MakeObject(BaseModel):
     name: str  # what it's called, lower case: "lawn mower"
-    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md)
+    category: str  # what it's for, the most specific that fits: "tools/yard"; "other" only if none does
+    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md); its own category is ignored
+    new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
-                  "you made before. `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
+                  "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
+                  "\"food\"); \"other\" only if none does, and then `new_category` says what category it would need (it goes "
+                  "in the gap log, so the list can grow). A category gives its kinds what's "
+                  "in [gives ...]: don't write those again, only what's different (an orange's own \"Peel and eat\" "
+                  "replaces food's Eat; any uses of its own replace the category's). Categories: "
+                  + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
                   "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
@@ -956,7 +1146,8 @@ class MakeObject(BaseModel):
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png
-    k = catalog.check_entry(a.name, kind=a.entry.model_dump(exclude_none=True))
+    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_none=True), "category": a.category.strip()},
+                            new_category=a.new_category)
     name = a.name.lower().strip()
     missing = [x for x in k.contains if x not in catalog.KINDS]
     if missing:
@@ -971,7 +1162,7 @@ def make_object(d: Draft, a: MakeObject) -> str:
         else:
             del catalog.KINDS[name]
         raise ValueError(f"its look can't be drawn: {e}")
-    catalog.save_entry(name, k)
+    catalog.save_entry(name, k, a.new_category)
     uses = "; ".join(u.label for u in k.uses) or "none"
     return (f"Saved {a.name.lower().strip()} to the catalog (uses: {uses}). Look at it with see_object, and place "
             f"it with place_furniture (kind {a.name.lower().strip()!r}).")
@@ -1000,8 +1191,8 @@ class ShowEntry(BaseModel):
 def show_entry(d: Draft, a: ShowEntry) -> str:
     from rehearsal import catalog
     n = catalog.kind_of(a.name)
-    if n in catalog.KINDS:
-        return json.dumps(catalog.KINDS[n].model_dump(exclude_none=True, exclude_defaults=True))
+    if n in catalog.KINDS:  # as written: what its category adds isn't part of the entry (catalog.resolve)
+        return json.dumps(catalog.RAW.get(n, catalog.KINDS[n]).model_dump(exclude_none=True, exclude_defaults=True))
     if a.name.lower().strip() in catalog.TILES:
         return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))
     return (f"There's no object or floor called {a.name} yet (so make it with make_object). " + "Yours: "

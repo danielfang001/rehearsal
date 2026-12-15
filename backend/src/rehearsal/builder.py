@@ -16,6 +16,8 @@ import re
 
 from rehearsal.catalog import KINDS
 from rehearsal.looks import Looks
+from typing import Literal
+
 from pydantic import BaseModel
 
 from rehearsal import llm
@@ -85,7 +87,12 @@ class Event(BaseModel):
     id: str
     earliest_minute: float
     text: str
-    everyone: bool
+    everyone: bool  # without `at`: everyone present notices it
+    # where it happens (an object id, landmark or area) and the senses that notice it there: an oven timer is
+    # heard ["hearing"], smoke is seen ["seeing"], a smoke alarm both; `loudness` is how far it's heard
+    at: str = ""
+    perceived_by: list[Literal["hearing", "seeing"]] = []
+    loudness: Literal["", "talk", "shout", "alarm"] = ""
     thoughts: list[EventEffect]
     moves: list[EventMove]
     needs: list[str]
@@ -307,7 +314,8 @@ def _apply_people(draft: dict, story: Story | None, people: list[Person], remove
     d["characters"] = chars
     if events is not None:
         d["events"] = [{"id": _slug(e.id) or f"event{i}", "earliest_minute": max(1, e.earliest_minute), "text": e.text,
-                        "everyone": e.everyone, "needs": e.needs,
+                        "everyone": e.everyone, "needs": e.needs, "at": e.at, "perceived_by": e.perceived_by,
+                        "loudness": e.loudness,
                         "thoughts": {t.character: {"label": t.label, "mood": max(-20, min(20, t.mood)), "minutes_left": max(1, t.minutes)} for t in e.thoughts},
                         "moves": {m.character: m.place for m in e.moves}} for i, e in enumerate(events)]
     return d

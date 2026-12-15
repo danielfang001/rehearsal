@@ -184,12 +184,14 @@ def contents(w: World, box: Furniture) -> str:
 
 
 def fill(w: World) -> None:
-    """New containers get what their kind says is in a new one (a fruit bowl's fruit), once."""
+    """New containers get what's in a new one, once: the object's own `contains` if the scenario gives one (an
+    empty bowl, one last apple), otherwise its kind's (a fruit bowl's fruit)."""
     from rehearsal import catalog
     for f in w.room.furniture:
         k = catalog.KINDS.get(f.kind)
+        start = f.contains if f.contains is not None else (k.contains if k else None)
         if k and k.contains and not f.filled:
-            for kind, n in k.contains.items():
+            for kind, n in (start or {}).items():
                 for _ in range(max(0, min(n, 50))):
                     w.things.append(Furniture(id=_new_id(w, kind), kind=kind, x=f.x, y=f.y, inside=f.id))
             f.filled = True

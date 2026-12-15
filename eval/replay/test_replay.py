@@ -1,7 +1,7 @@
 """Offline checks of the replay stages that don't need Claude: playing a script, the number checks, what a
 variant changed, and the report.
 
-    cd backend && REHEARSAL_BACKEND=mock uv run pytest ../replay/test_replay.py -q
+    cd backend && REHEARSAL_BACKEND=mock uv run pytest ../eval/replay/test_replay.py -q
 """
 
 import json
@@ -15,7 +15,7 @@ sys.path.insert(0, str(HERE))
 import stages  # noqa: E402
 from rehearsal.scenes import MockDirector  # noqa: E402
 
-CAFE = HERE.parent / "backend" / "scenarios" / "cafe.json"
+CAFE = HERE.parent.parent / "backend" / "scenarios" / "cafe.json"
 
 
 def moment() -> stages.Moment:
@@ -122,9 +122,28 @@ def test_other_example_becomes_a_moment():
                              script=["I'm leaving.", "My last day is Friday."], problem="He walks out of his own office.",
                              signs=["Raj leaves by the walkout rule"])
     m = stages._example_moment(ex, "x-check-1-1")
-    assert m.player == "Ana" and [s.text for s in m.script] == ex.script and all(s.kind == "say" for s in m.script)
+    assert m.player == "Ana" and m.script[0].kind == "walk" and m.script[0].text == "Raj"
+    assert [s.text for s in m.script[1:]] == ex.script and all(s.kind == "say" for s in m.script[1:])
+    assert stages._first_name("Her dad, Rob, who lent her the car") == "Rob" and stages._first_name("A 17-year-old, Maya") == "Maya"
     r = {"setup": "check", "run": 0, "lines": [{"kind": "event", "text": "Raj has had enough and walks out.", "player": False, "who": ""}],
          "start": {"Raj": {"mood": 40, "opinion": {"Ana": 50}}, "Ana": {"mood": 50, "opinion": {}}},
          "end": {"Raj": {"mood": 10, "opinion": {"Ana": 45}, "status": "left"}, "Ana": {"mood": 50, "opinion": {}, "status": "present"}}}
     f = stages.try_facts(r, ["Raj"])
     assert list(f["people"]) == ["Raj"] and f["people"]["Raj"]["left_by_walkout_rule"] and f["people"]["Raj"]["opinion_change"] == {"Ana": -5}
+
+
+def test_walk_step_brings_the_player_over():
+    from rehearsal.layout import resolve_scenario
+    d = json.loads(CAFE.read_text())
+    resolved, _ = resolve_scenario(d)
+    you = next(c for c in resolved["characters"] if c.get("is_player"))
+    leo = next(c for c in resolved["characters"] if not c.get("is_player"))
+    far = max(((x, y) for x in range(resolved["room"]["width"]) for y in range(resolved["room"]["height"])),
+              key=lambda t: abs(t[0] - leo["pos"][0]) + abs(t[1] - leo["pos"][1]))
+    you["pos"] = list(far)
+    m = stages.Moment(id="w", title="", usable=True, why_not="", player="You", others=[leo["name"]], place="", start="",
+                      before="", before_lines="", outcome="", outcome_lines="", rehearsed_prediction="", prediction_lines="",
+                      script=[stages.Step(kind="walk", text=leo["name"], minutes=0, lines="")], checks=[], rubric=[])
+    r = stages.play_once(resolved, m, MockDirector(), 0)
+    end = r["end"][leo["name"]]["pos"]
+    assert max(abs(r["player_pos"][0] - end[0]), abs(r["player_pos"][1] - end[1])) <= 2, (r["player_pos"], end, far)

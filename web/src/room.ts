@@ -4,10 +4,11 @@
 // Mouse: right-click floor = walk there · right-click a person or object = action menu ·
 // left-click a person = inspect · drag = look around.
 
-import { drawObject, hasStates, inWall, KINDS, TILES, type Where } from "./catalog";
+import { CATALOG_VERSION, drawObject, hasStates, inWall, KINDS, loadCatalog, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
-import type { Character, Furniture, LogLine, Rect, Tile, World } from "./api";
+import type { Character, Floor, Furniture, LogLine, Rect, Tile, World } from "./api";
 import { faceURL } from "./face";
+import * as sfx from "./sfx";
 
 export const TILE = 48;
 export const DPR = Math.min(window.devicePixelRatio || 1, 3);
@@ -26,6 +27,8 @@ interface Pawn {
   thinking: Phaser.GameObjects.Text;
   walking?: Phaser.Tweens.Tween;
   tile: Tile;
+  hands: Phaser.GameObjects.Container; // what they hold, drawn small at their sides
+  handsKey: string; // what's drawn there now, so it's only redrawn when it changes
 }
 
 const hex = (c: string) => parseInt(c.replace("#", ""), 16);
@@ -89,7 +92,14 @@ export class RoomScene extends Phaser.Scene {
   onMenu: (tile: Tile, screenX: number, screenY: number) => void = () => {};
   onReady: () => void = () => {};
   onLineShown: (line: LogLine) => void = () => {};
-  onPlaybackDone: () => void = () => {};
+  /** ended=true when the lines played to the end, false when they were cut short. */
+  onPlaybackDone: (ended: boolean) => void = () => {};
+  /** the floors changed (which one is shown, who's on each): for the floor buttons */
+  onFloors: () => void = () => {};
+  /** the floor shown ("" the ground floor). Floors are blocks of the grid side by side; one is shown at a time. */
+  viewFloor = "";
+  private playerFloor = ""; // the player's floor when the view last followed them
+  private covers?: Phaser.GameObjects.Graphics;
   private timers: { at: number; run: () => void; t: Phaser.Time.TimerEvent }[] = [];
 
   constructor() {
@@ -115,7 +125,12 @@ export class RoomScene extends Phaser.Scene {
       this.changed.clear();
       this.drawWorld(world);
       this.drawnScenario = world.scenario_id;
+      this.covers = this.add.graphics().setDepth(40);
+      this.viewFloor = "";
       if (!this.keepCamera) this.fitBuilding(world);
+      const me = world.characters.find((c) => c.is_player);
+      if (me) this.showFloor((this.playerFloor = this.floorAt(me.pos)?.name ?? ""));
+      this.drawCovers();
     } else {
       this.updateFloor(world);
     }
@@ -200,9 +215,12 @@ export class RoomScene extends Phaser.Scene {
     for (const [pid, p] of this.pawns) p.ring.setVisible(pid === id);
   }
 
+  /** Center on someone: first show their floor (so the camera doesn't pan onto a covered one), then pan. */
   focus(id: string) {
     const p = this.pawns.get(id);
-    if (p) this.cameras.main.pan(p.root.x, p.root.y, 500, "Sine.easeInOut");
+    if (!p) return;
+    this.showFloor(this.floorAt(p.tile)?.name ?? "");
+    this.cameras.main.pan(p.root.x, p.root.y, 500, "Sine.easeInOut");
   }
 
   setThinking(on: boolean, world?: World) {
@@ -256,7 +274,7 @@ export class RoomScene extends Phaser.Scene {
       const tile = this.tileAt(p);
       const ev = p.event as MouseEvent;
       // right-click: on bare floor, walk there; on a person, object or wall, show what you can do
-      if (p.button !== 2 || !this.inLot(tile)) return; // left-click on a person selects them (handled by the person)
+      if (p.button !== 2 || !this.inLot(tile) || !this.inView(tile)) return; // left-click on a person selects them (handled by the person)
       const person = over.length > 0 || this.world!.characters.some((c) => c.pos[0] === tile[0] && c.pos[1] === tile[1]);
       const thing = this.thingAt(tile);
       if (person || thing || this.isWall(tile)) return this.onMenu(tile, ev.clientX, ev.clientY);
@@ -478,6 +496,65 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
+  // ---------------------------------------------------------------- floors (docs/FLOORS.md)
+
+  /** The floor a tile belongs to (undefined: the ground floor). */
+  floorAt([x, y]: Tile): Floor | undefined {
+    return this.world?.room.floors?.find((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
+  }
+
+  /** Floors to show buttons for, top first, with how many people are on each. */
+  floors(): { name: string; level: number; people: number }[] {
+    const w = this.world;
+    if (!w?.room.floors?.length) return [];
+    const all = [{ name: "", level: 0 }, ...w.room.floors.map((f) => ({ name: f.name, level: f.level }))];
+    return all.sort((a, b) => b.level - a.level).map((f) => ({
+      ...f, people: w.characters.filter((c) => c.status === "present" && (this.floorAt(c.pos)?.name ?? "") === f.name).length,
+    }));
+  }
+
+  /** Show another floor. The camera stays over the same spot of the house, as if looking up or down. */
+  showFloor(name: string) {
+    if (name === this.viewFloor) return this.onFloors();
+    const origin = (n: string) => {
+      const f = this.world?.room.floors?.find((x) => x.name === n);
+      return f ? [f.x - f.over[0], f.y - f.over[1]] : [0, 0];
+    };
+    const [ax, ay] = origin(this.viewFloor), [bx, by] = origin(name);
+    const cam = this.cameras.main;
+    cam.scrollX += (bx - ax) * TILE;
+    cam.scrollY += (by - ay) * TILE;
+    this.viewFloor = name;
+    this.drawCovers();
+    this.onFloors();
+  }
+
+  /** One floor at a time: everything but the shown floor is covered (in the builder, nothing is). */
+  private drawCovers() {
+    const g = this.covers, w = this.world;
+    if (!g || !w) return;
+    g.clear();
+    const floors = w.room.floors ?? [];
+    if (!floors.length || this.editing) return;
+    g.fillStyle(0x16181c, 1);
+    const shown = floors.find((f) => f.name === this.viewFloor);
+    if (!shown) {
+      // on the ground floor, the other floors' blocks look like more of the ground past the lot
+      g.fillStyle(0x4f5c37, 1);
+      for (const f of floors) g.fillRect(f.x * TILE, f.y * TILE, f.w * TILE, f.h * TILE);
+      return;
+    }
+    const [x0, y0, x1, y1] = [-MARGIN, -MARGIN, w.room.width + MARGIN, w.room.height + MARGIN].map((v) => v * TILE);
+    const [fx0, fy0, fx1, fy1] = [shown.x * TILE, shown.y * TILE, (shown.x + shown.w) * TILE, (shown.y + shown.h) * TILE];
+    g.fillRect(x0, y0, x1 - x0, fy0 - y0).fillRect(x0, fy1, x1 - x0, y1 - fy1);
+    g.fillRect(x0, fy0, fx0 - x0, fy1 - fy0).fillRect(fx1, fy0, x1 - fx1, fy1 - fy0);
+  }
+
+  /** Is this tile on the floor being shown? Clicks elsewhere are on a covered floor. */
+  private inView(tile: Tile) {
+    return !this.world?.room.floors?.length || this.editing || (this.floorAt(tile)?.name ?? "") === this.viewFloor;
+  }
+
   private fitBuilding(world: World) {
     const { width, height } = world.room;
     const cam = this.cameras.main;
@@ -549,6 +626,15 @@ export class RoomScene extends Phaser.Scene {
         if (area === "street" && this.areaAt(world, x, y - 1) === "street" && this.areaAt(world, x, y + 1) === "street" && x % 3 === 0)
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
+    // open air on an upper floor: the floor below, faded, as if looking down past the edge
+    for (const f of world.room.floors ?? [])
+      for (let y = f.y; y < f.y + f.h; y++)
+        for (let x = f.x; x < f.x + f.w; x++) {
+          if ((world.room.tiles[y]?.[x] ?? ".") !== ".") continue;
+          const [bx, by] = [x - f.x + f.over[0], y - f.y + f.over[1]];
+          g.fillStyle(0x16181c).fillRect(x * TILE, y * TILE, TILE, TILE);
+          g.fillStyle(cellAt(world, bx, by).wall ? WALL : this.floorColor(world, bx, by), 0.35).fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
     g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
     this.floorFix = this.add.graphics().setDepth(0.5); // floors changed during play (mowed grass)
     for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
@@ -613,6 +699,7 @@ export class RoomScene extends Phaser.Scene {
   /** Walk a pawn tile by tile along a route. Returns walk time in ms. */
   private walkPawn(p: Pawn, route: [number, number][], animate = true): number {
     if (!route.length) return 0;
+    const start = p.tile;
     p.tile = route[route.length - 1];
     p.walking?.stop();
     let i = 0;
@@ -621,7 +708,17 @@ export class RoomScene extends Phaser.Scene {
       if (i > 0) this.repaint(...route[i - 1]); // the floor they just reached (mowed grass)
       if (i >= route.length) return;
       if (i > 0) for (const id of pushed) this.moveThing(id, ...route[i - 1], animate); // one tile behind
-      const [x, y] = center(...route[i++]);
+      const from = i > 0 ? route[i - 1] : start;
+      const to = route[i++];
+      const [x, y] = center(...to);
+      if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > 1 && this.floorAt(to) !== this.floorAt(from)) {
+        // up or down the stairs: they arrive on the other floor at once, and the view follows the player
+        p.root.setPosition(x, y);
+        if (p.id === this.playerId) this.showFloor((this.playerFloor = this.floorAt(to)?.name ?? ""));
+        else this.onFloors();
+        p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
+        return;
+      }
       p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
     };
     step();
@@ -632,6 +729,14 @@ export class RoomScene extends Phaser.Scene {
   /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
+    for (const p of this.pawns.values()) this.drawHands(p);
+    this.watchCatalog();
+    // the view follows you up and down the stairs, but only when your floor changed: looking at another
+    // floor (someone you clicked) isn't undone by the next turn
+    const me = this.world?.characters.find((c) => c.is_player);
+    const mine = me ? this.floorAt(me.pos)?.name ?? "" : "";
+    if (me && mine !== this.playerFloor) this.showFloor(mine);
+    this.playerFloor = mine;
     // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
     this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
       for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
@@ -639,6 +744,59 @@ export class RoomScene extends Phaser.Scene {
         const t = this.things.get(f.id);
         if (t && (t.x !== f.x || t.y !== f.y)) this.moveThing(f.id, f.x, f.y, false);
       }
+    });
+  }
+
+  /** The kind to draw a held thing as: its own, or (for "a dinner roll" someone brought out, a plain "thing"
+   * until then) the kind drawn for it since, before the next turn makes it that kind. "" if there's none yet. */
+  private heldKind(t: { kind: string; label: string }): string {
+    if (KINDS[t.kind] && !(t.kind === "thing" && t.label)) return t.kind;
+    const n = t.label.toLowerCase().replace(/^(a|an|some|the)\s+/, "").trim();
+    if (KINDS[n]) return n;
+    return Object.keys(KINDS).find((k) => KINDS[k].aliases?.includes(n)) ?? ""; // drawn as a kind it's another name for
+  }
+
+  private catalogTimer?: Phaser.Time.TimerEvent;
+
+  /** While someone holds a thing the catalog can't draw, the backend is drawing it: check every few seconds
+   * (for two minutes at most), then show it. */
+  private watchCatalog() {
+    const waiting = () => (this.world?.things ?? []).some((t) => t.held_by && !this.heldKind(t));
+    if (this.catalogTimer || !waiting()) return;
+    let tries = 0;
+    this.catalogTimer = this.time.addEvent({
+      delay: 4000, loop: true, callback: async () => {
+        const v = (await (await fetch("/api/catalog/version")).json()).version;
+        if (v !== CATALOG_VERSION) {
+          await loadCatalog();
+          for (const p of this.pawns.values()) this.drawHands(p);
+        }
+        if (!waiting() || ++tries >= 30) {
+          this.catalogTimer?.remove();
+          this.catalogTimer = undefined;
+        }
+      },
+    });
+  }
+
+  /** What someone holds, drawn small at their sides from the object's own look: the first in the right hand,
+   * the second in the left. */
+  private drawHands(p: Pawn) {
+    const held = (this.world?.things ?? []).filter((t) => t.held_by === p.id);
+    const key = held.map((t) => `${t.id}:${this.heldKind(t)}:${t.state}:${t.condition}`).join("|");
+    if (key === p.handsKey) return;
+    p.handsKey = key;
+    p.hands.removeAll(true);
+    held.slice(0, 2).forEach((t, i) => {
+      const g = this.add.graphics();
+      const w = Math.max(1, t.w), h = Math.max(1, t.h);
+      const kind = this.heldKind(t);
+      drawObject(g, kind || t.kind, kind === t.kind || !kind ? t.label : "", (-w * TILE) / 2, (-h * TILE) / 2, w, h, TILE, { state: t.state });
+      // small things (an apple, a mug) at about their size on the map; bigger ones shrunk to fit by the body
+      const size = w * h === 1 ? 0.9 : 0.5 / Math.max(w, h);
+      const item = this.add.container(i === 0 ? 19 : -19, 8, [g]).setScale(size);
+      if (/eaten|bitten|half/.test(t.condition)) item.setAlpha(0.75);
+      p.hands.add(item);
     });
   }
 
@@ -671,10 +829,11 @@ export class RoomScene extends Phaser.Scene {
       .setVisible(false).setResolution(TEXT_RES);
     this.tweens.add({ targets: thinking, alpha: 0.2, duration: 500, yoyo: true, repeat: -1 });
 
-    const root = this.add.container(x, y, [ring, body, name, moodBar, thinking]).setDepth(10);
+    const hands = this.add.container(0, 0);
+    const root = this.add.container(x, y, [ring, body, hands, name, moodBar, thinking]).setDepth(10);
     root.setSize(TILE, TILE).setInteractive({ useHandCursor: true });
     root.on("pointerup", (p: Phaser.Input.Pointer) => !this.drag.moved && p.button === 0 && this.onSelect(c.id));
-    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos };
+    return { id: c.id, root, moodBar, ring, thinking, tile: c.pos, hands, handsKey: "" };
   }
 
   /** Make (once) a texture of this person's portrait, then call back with its key. */
@@ -730,11 +889,15 @@ export class RoomScene extends Phaser.Scene {
       let text = line.kind === "speech" ? line.text : line.text === "stays silent." ? "…" : `*${line.text}*`;
       // your own long lines get shortened so they don't cover the people you're talking to
       if (line.speaker === this.playerId && text.length > 70) text = text.slice(0, 67).trimEnd() + "…";
-      schedule(() => { this.bubble(p!, text, line.kind === "action"); this.onLineShown(line); });
+      schedule(() => {
+        this.bubble(p!, text, line.kind === "action");
+        sfx.play(line.speaker === this.playerId ? "blipYou" : "blip", line.kind === "action" ? 0.5 : 1);
+        this.onLineShown(line);
+      });
       // long enough to read, and to see who reacts to whom
       delay += line.kind === "speech" ? Math.min(4500, 1400 + text.length * 45) : 1400;
     }
-    schedule(() => { this.settle(); this.onPlaybackDone(); });
+    schedule(() => { this.settle(); this.onPlaybackDone(true); });
   }
 
   /** Stop playing this turn's lines. finish=true shows the rest at once (as text, not bubbles). */
@@ -744,7 +907,7 @@ export class RoomScene extends Phaser.Scene {
     for (const e of rest) e.t.remove(false);
     if (finish) {
       this.settle();
-      this.onPlaybackDone();
+      this.onPlaybackDone(false);
     }
   }
 

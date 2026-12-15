@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import random
+import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -23,8 +24,8 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import BREAK_MOOD, Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
-from rehearsal.world_map import SEATS, area_of
+from rehearsal.state import Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
+from rehearsal.world_map import SEATS, area_of, where
 
 
 class SceneErrand(BaseModel):
@@ -124,14 +125,25 @@ A scene is a group of people who can see or hear each other. You get one block p
 marked as known ONLY to that character: what they see, what they've heard (exactly as they heard it:
 fragments if they were far, nothing if they couldn't hear), their private knowledge, mood and opinions.
 A character acts only on their own block. Never let one character use what only another knows.
+Sounds: the only sounds are the ones in a block's "You can hear" and what people say and do. Don't mention
+music, a TV, traffic or any other sound that isn't listed. "About you" is how a character hears and sees (hard
+of hearing, headphones on): play it, and remember their block already shows only what they caught.
 
 Write what happens next in this scene, from now until a natural pause, as a clip:
 - `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").
 - `duration_seconds`: realistic length (a short exchange 10-30, an argument 30-90, nothing much 5-15).
 - `moments`: 1-4 key moments with `at` (seconds from the start of the clip) and a short text.
-- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-240, label like "Blindsided by news")
+- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-1440, label like "Blindsided by news")
   and opinion changes (kind "opinion": `about` a character id, delta -20..20, label = the reason).
   Give each a unique id: t1, t2... for thoughts, o1, o2... for opinions. Small things +/-2 to 5, big news 10-20.
+  How long a thought lasts: a small thing 10-30 minutes, something that stings 1-2 hours, big news the rest of
+  the day (up to 1440).
+  A thought is how someone feels; an opinion is how they feel about a person. When someone feels differently
+  about a person because of what that person did or said to them, add an opinion change about that person too,
+  not only a thought: a mild jab -3, embarrassing them in front of others -8, a betrayal or a lie found out -15,
+  a kind word or real help +3, standing up for them +8. One moment often gives both: being called sloppy in
+  front of the boss is a thought (-6) and an opinion of whoever said it (-5). News that isn't done to them
+  (someone else's plans, bad luck) is a thought only.
   Don't add effects for nothing. If a new thought is another case of a thought the character already has
   (another excuse, another interruption), set `repeats` to that thought's exact label: repeats count less each
   time and only 3 of a kind stay. Otherwise `repeats` is "".
@@ -166,7 +178,14 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   sweetie". Effects show the real feeling; lines show what they let out. Respect what they never say out loud.
 - An apology or a good explanation softens things a little (+2 to 5). It doesn't cancel the hurt, and people
   often come back to it later. Don't resolve a conflict in one exchange.
-- Below mood {break_mood} a character walks out. Don't announce this; the simulator handles it."""
+- When two people want the same thing (the last apple, the bathroom, the good chair), what happens follows how
+  they feel about each other: friends joke or share, people who dislike each other bicker or keep score.
+- Breaks: the simulator decides when someone hits their limit. Their block then says BREAKING POINT, and this
+  scene shows them breaking, the way THIS person does (their "when upset", their traits). Don't make anyone
+  break without it; don't announce it as a rule. Minor: a small, visible crack (goes quiet and starts cleaning,
+  snaps at someone, leaves the room for a minute). Major: a real outburst or walking off, and this is when what
+  they never say out loud can come out. Extreme: they're done; they leave (the simulator walks them out after
+  this scene) and their last words or action show why."""
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
@@ -176,7 +195,9 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
   fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
   <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold", "gone" once it's
-  finished. Usually []), and `causes`: the ids of the
+  finished. If someone brings out a small thing they had on them but isn't listed (a roll they stole, their
+  phone, a cigarette), add {thing: "new:<what it is>", condition: "in hand"} on that beat so it's in their hands.
+  Usually []), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
@@ -238,8 +259,16 @@ def _blocks(w: World, members: list[str]) -> str:
         if c.past:
             out.append("they remember, from before today: " + " | ".join(c.past[-12:]))
         out.append(f"private: {c.private}")
-        th = "; ".join(f"{t.label} ({t.mood:+d}, {t.minutes_left:.0f} min left)" for t in c.thoughts) or "none"
+        th = "; ".join(f"{t.label} ({t.mood:+d}, {'while it lasts' if t.situational else f'{t.minutes_left:.0f} min left'})"
+                       for t in c.thoughts) or "none"
         out.append(f"mood {c.mood()}/100 = base {c.base_mood} + thoughts: {th}")
+        if c.needs:
+            out.append("needs (100 full, 0 empty): " + "; ".join(
+                f"{n.name} {n.level:.0f}" + (f" (low: {n.feeling or 'feels it'})" if n.level < n.low else "") for n in c.needs))
+        if c.breaking:
+            out.append(f"BREAKING POINT ({c.breaking.tier}): {c.name} has hit their limit. In this scene they break, "
+                       f"the way they do: {c.when_upset or 'as fits who they are'}."
+                       + (f" Maybe now they say what they never say: {c.unsaid}." if c.unsaid and c.breaking.tier != "minor" else ""))
         if c.when_upset:
             out.append(f"when upset, they usually: {c.when_upset}")
         if c.unsaid:
@@ -259,8 +288,10 @@ def _blocks(w: World, members: list[str]) -> str:
         if remind:
             out.append(f"(remember, {c.name}: " + "; ".join(remind) + ")")
         out.append("")
-    places = ", ".join(a.name for a in w.room.areas) + "; landmarks: " + ", ".join(
-        f"{k} (in the {area_of(w.room, tuple(v))})" for k, v in w.room.spots.items())
+    places = ", ".join(a.name + (f" ({f.name})" if (f := next((f for f in w.room.floors for t in w.room.area_tiles(a.name)[:1]
+                                                                  if w.room.floor_at(t) is f), None)) else "")
+                       for a in w.room.areas) + "; landmarks: " + ", ".join(
+        f"{k} (in {where(w.room, tuple(v))})" for k, v in w.room.spots.items())
     out.append(f"PLACES you can use in move_to: {places}; or near:<character id>")
     out.append("DOORWAYS (stand in one with at:<door id>): " + ", ".join(
         f"{f.id} ({f.label or f.kind}, {uses.state_of(f)}, off the {area_of(w.room, _beside(w, f))})" for f in w.room.furniture if catalog.in_wall(f)))
@@ -303,7 +334,9 @@ THINGS_SYSTEM = """You check one scene of a life simulation against what it chan
 changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
 words}; "gone" when it's finished). Find lines whose words say something happened to an object that the line
 doesn't record: "finishes the apple" with no Eat use and no condition "gone"; "takes a bite" with no condition;
-"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use.
+"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use; someone bringing out or eating a
+small thing that isn't in their hands or listed anywhere, with no condition {thing: "new:<what>", condition: "in
+hand"}.
 For each, give `beat` (its number), the `use` that records it (exactly as listed, or ""), and the `conditions`
 to add ([] if none). Only clear cases; talking about a thing isn't doing something to it. Usually []."""
 
@@ -319,13 +352,37 @@ class ThingFixes(BaseModel):
     fixes: list[ThingFix]
 
 
+def named(out: SceneOut, objects: list) -> bool:
+    """Whether a line's words name one of these objects: its kind ("apple"), the last word of it ("fruit" for
+    "piece of fruit"), its label, or another name for its kind ("couch")."""
+    from rehearsal import things
+    words = set()
+    for t in objects:
+        for n in (t.kind, things.bare(t.label or ""), *(catalog.KINDS[t.kind].aliases if t.kind in catalog.KINDS else [])):
+            if n:
+                words |= {n, n.split()[-1]}
+    if not words:
+        return False
+    pattern = re.compile(r"\b(" + "|".join(re.escape(x) for x in sorted(words, key=len, reverse=True)) + r")(e?s)?\b")
+    return any(pattern.search(f"{b.action} {b.says}".lower()) for b in out.beats)
+
+
+# an action that handles something in the hands, even a thing the game doesn't know about ("holds up a roll")
+HANDLING = re.compile(r"\b(bites?|bite of|eats?|eating|munch\w*|chews?|sips?|drinks?|gulps?|holds? up|pulls? out|"
+                      r"takes? out|fishes out|produces|stuffs?|unwraps?|peels?|hands? (?:over|him|her|them|you)|"
+                      r"tosses|whips)\b", re.I)
+
+
 def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
     """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
-    where the fix names a real use or object, and logs each to the gap log. Only when someone there holds
-    something or a line uses an object, so most scenes cost nothing."""
+    where the fix names a real use or object, and logs each to the gap log. Only when a line names something
+    someone there holds or a line uses ("finishes the apple"; not "stirs the pasta"), or an action handles something
+("holds up a dinner roll"), so most scenes cost nothing
+    (docs/SPEED.md)."""
     from rehearsal import things
     held = [t for t in w.things if t.held_by in members]
-    if not out.beats or not (held or any(b.use for b in out.beats)):
+    used = [t for b in out.beats if b.use for t in [things.find(w, b.use.split(":")[0])] if t]
+    if not out.beats or not (named(out, held + used) or any(b.action and HANDLING.search(b.action) for b in out.beats)):
         return []
     lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
              + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
@@ -340,7 +397,7 @@ def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> l
         b = out.beats[f.beat]
         if f.use and not b.use and uses.find(w, f.use):
             b.use = f.use
-        b.conditions += [c for c in f.conditions if things.find(w, c.thing)]
+        b.conditions += [c for c in f.conditions if things.find(w, c.thing) or c.thing.startswith("new:")]
         good.append(f)
         things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"{b.character}: {b.action or b.says}",
                            "blocked_by": f.why, "did_instead": f"added {f.use or ''} {[(c.thing, c.condition) for c in f.conditions]}"})
@@ -356,8 +413,18 @@ class LLMDirector:
         self.thing_check = True  # check written scenes for changes to objects the lines don't record (one more
         # call, only when someone there holds something or a line uses an object)
 
+    def warm_up(self) -> None:
+        """Start claude for the first turn's calls ahead of time: scenes written line by line and in summary, the
+        Do planner, and the thing check (llm.warm_up)."""
+        if self.backend != "cli":
+            return
+        from rehearsal.actions import PLAN_SYSTEM, ActionPlan
+        llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneOut, "low"),
+                     (SYSTEM.format(beats_rule=BEATS_COARSE), SceneOut, "low"),
+                     (PLAN_SYSTEM, ActionPlan, "low"), (THINGS_SYSTEM, ThingFixes, "low")])
+
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
-        system = SYSTEM.format(break_mood=BREAK_MOOD, beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
+        system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
         out = llm.ask_json(self.backend, system, prompt, SceneOut)
         if self.thing_check and detail:

@@ -1,6 +1,8 @@
 import { loadCatalog } from "./catalog";
 import * as music from "./music";
+import * as sfx from "./sfx";
 import { CharactersTab } from "./characters";
+import { ObjectsTab } from "./objects";
 import { openRemember } from "./remember";
 import Phaser from "phaser";
 import "./style.css";
@@ -40,6 +42,8 @@ let openClip = ""; // the clip shown in the clip card
 let revealed = Infinity; // how many log lines are visible
 let lastShown: LogLine | null = null; // the newest line played so far
 let playing = false;
+let moodCue: "moodUp" | "moodDown" | null = null; // someone's mood moved this turn: played when the lines finish
+const MOOD_STEP = 5; // smaller moves happen most turns and would make the sound meaningless
 
 const scene = new RoomScene();
 scene.onSelect = (id) => select(id, false);
@@ -47,12 +51,31 @@ let inGame = false; // playing a scenario (not the start screen or the builder):
 let building = false; // the builder is open: the map shows its draft, and clicks don't play the game
 scene.onWalk = (tile: Tile) => !building && act({ walk_to: tile }, "Walking…");
 scene.onMenu = (tile, x, y) => !building && openMenu(tile, x, y);
+// several floors: a button per floor, top floor first, with how many people are on it (Page Up / Page Down too)
+scene.onFloors = () => {
+  const bar = $("floorBar");
+  const floors = scene.floors();
+  bar.hidden = floors.length === 0;
+  bar.innerHTML = floors.map((f) => `<button data-floor="${f.name}" class="${f.name === scene.viewFloor ? "on" : ""}"
+    title="Show ${f.name || "the ground floor"}">${f.name || "ground floor"}<span class="count">${f.people || ""}</span></button>`).join("");
+  bar.querySelectorAll<HTMLButtonElement>("button").forEach((b) => (b.onclick = () => scene.showFloor(b.dataset.floor ?? "")));
+};
+window.addEventListener("keydown", (e) => {
+  if ((e.key !== "PageUp" && e.key !== "PageDown") || (e.target as HTMLElement).closest("input, textarea")) return;
+  const floors = scene.floors();
+  const i = floors.findIndex((f) => f.name === scene.viewFloor);
+  const next = floors[i + (e.key === "PageUp" ? -1 : 1)]; // top floor first
+  if (next) { scene.showFloor(next.name); e.preventDefault(); }
+});
 scene.onLineShown = (line) => {
   revealed = Math.max(revealed, state.world.log.indexOf(line) + 1);
   if (line.clip) lastShown = line;
   renderLog(state.world);
 };
-scene.onPlaybackDone = () => {
+scene.onPlaybackDone = (ended) => {
+  // the lines played out: a mood sound if someone's mood moved, otherwise a chime that it's your turn
+  if (ended && playing) sfx.play(moodCue ?? "yourTurn");
+  moodCue = null;
   playing = false;
   revealed = Infinity;
   $("interrupt").hidden = true;
@@ -61,6 +84,7 @@ scene.onPlaybackDone = () => {
 if (import.meta.env.DEV) (window as unknown as { scene: RoomScene }).scene = scene; // for test scripts
 
 function select(id: string, focus: boolean) {
+  if (id !== selected) sfx.play("select");
   selected = id;
   scene.select(id);
   if (focus) scene.focus(id);
@@ -94,9 +118,18 @@ async function boot() {
 
 // Draw a new state. Lines from the current turn play as speech bubbles if the turn is new.
 function apply(p: Payload, prevTurn: number) {
+  const before = new Map(state?.world.characters.map((c) => [c.id, c.mood_now]));
   state = p;
   const w = p.world;
   const fresh = w.log.filter((l) => l.turn > prevTurn && l.turn === w.turn);
+  // the biggest mood move this turn, if it's big enough to notice
+  let biggest = 0;
+  if (prevTurn >= 0) for (const c of w.characters) {
+    const d = c.is_player ? 0 : c.mood_now - (before.get(c.id) ?? c.mood_now);
+    if (Math.abs(d) > Math.abs(biggest)) biggest = d;
+  }
+  moodCue = biggest >= MOOD_STEP ? "moodUp" : biggest <= -MOOD_STEP ? "moodDown" : null;
+  if (fresh.some((l) => l.kind === "event")) sfx.play("notify");
   revealed = fresh.length ? w.log.length - fresh.length : Infinity;
   lastShown = null;
   playing = fresh.length > 0;
@@ -138,6 +171,7 @@ function interrupt() {
   // nothing seen yet: stop before the first line
   const at = lastShown && beat ? beat.at : Math.max(0, (clip.beats[0]?.at ?? 0) - 0.01);
   scene.stopPlayback();
+  sfx.play("cancel");
   run(() => api.breakIn(clip.id, at), "Stopping the scene…");
 }
 
@@ -151,6 +185,7 @@ async function run(fn: () => Promise<Payload>, label: string) {
     apply(p, p.world.turn < prev ? -1 : prev);
   } catch (e) {
     $("notice").textContent = String(e);
+    sfx.play("error");
   } finally {
     busy = false;
     setBusy(false);
@@ -218,6 +253,7 @@ async function submit() {
   if (text.startsWith("*")) { setMode("do"); text = text.replace(/^\*+|\*+$/g, "").trim(); }
   if (mode === "say") {
     input.value = "";
+    sfx.play("confirm");
     return act({ say: text }, "They're reacting…");
   }
   // Do: ask for a plan first, show it, and wait for you to confirm
@@ -251,7 +287,8 @@ function showPreview(p: ActionPlan, editing = false) {
     pending = null;
     el.innerHTML = `<div class="summary neg">Can't do that here</div><div>${esc(p.why_not)}</div>
       <div class="buttons"><button id="pvCancel" class="small">OK</button></div>`;
-    $("pvCancel").onclick = clearPreview;
+    $("pvCancel").onclick = () => { sfx.play("cancel"); clearPreview(); };
+    sfx.play("error");
     return;
   }
   pending = p;
@@ -268,12 +305,17 @@ function showPreview(p: ActionPlan, editing = false) {
     ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say ?? "")}</textarea></label>` : "";
   const add = (s: PlanStep, i: number) => open(s, i) ? ""
     : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
+  // Plan detail (settings): the summary only, the steps, or also how each step runs (docs/PLANS.md)
+  const detail = $<HTMLSelectElement>("planDetail").value;
+  const how = (s: PlanStep) => detail !== "full" ? "" : `<div class="muted small how">${esc([
+    s.use ? `uses ${s.use}` : "", s.checks?.length ? `checks ${s.checks.join(", ")}` : "", `if it fails: ${s.if_fails ?? "stop"}`,
+  ].filter(Boolean).join(" · "))}</div>`;
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
-    <ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${says(s, i)}</li>`).join("")}</ol>
+    ${detail === "summary" ? "" : `<ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${how(s)}${says(s, i)}</li>`).join("")}</ol>`}
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
     <div class="buttons"><button id="pvGo">${reworded ? "Update the plan (Enter)" : "Do it (Enter)"}</button><button id="pvCancel" class="small">${editing ? "Cancel" : "Retype"}</button></div>`;
   $("pvGo").onclick = confirmPlan;
-  $("pvCancel").onclick = () => { clearPreview(); $("input").focus(); };
+  $("pvCancel").onclick = () => { sfx.play("cancel"); clearPreview(); $("input").focus(); };
   const enter = (e: KeyboardEvent) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); confirmPlan(); } };
   el.querySelectorAll<HTMLInputElement>("input.stext").forEach((t) => {
     t.oninput = () => {
@@ -329,6 +371,7 @@ async function confirmPlan() {
   }
   clearPreview();
   $<HTMLInputElement>("input").value = "";
+  sfx.play("confirm");
   act({ plan }, "Doing it…");
 }
 
@@ -358,12 +401,14 @@ async function openMenu(tile: Tile, x: number, y: number) {
     ? items.map((m, i) => `<div class="item" data-i="${i}">${esc(m.label)}${m.plan && planMinutes(m.plan) >= 1 ? `<span class="tag">${planMinutes(m.plan)} min</span>` : ""}</div>`).join("")
     : `<div class="empty">Nothing to do here</div>`;
   el.hidden = false;
+  sfx.play("open", 0.6);
   el.style.left = `${Math.min(x, window.innerWidth - 220)}px`;
   el.style.top = `${Math.min(y, window.innerHeight - el.offsetHeight - 10)}px`;
   for (const node of el.querySelectorAll<HTMLElement>(".item"))
     node.onclick = () => {
       const m = items[Number(node.dataset.i)];
       el.hidden = true;
+      sfx.play("click");
       if (m.plan) return act({ plan: m.plan }, `${m.label}…`);
       setMode(m.mode);
       const input = $<HTMLInputElement>("input");
@@ -403,9 +448,12 @@ function renderLog(w: World) {
   const el = $("log");
   let lastMinute = -1;
   const player = w.characters.find((c) => c.is_player)!.id;
+  // what you didn't see or hear isn't in your log; "Show private info" shows it, marked
+  const all = $<HTMLInputElement>("spoilers").checked;
   el.innerHTML = w.log
     .slice(0, revealed)
     .map((l, i) => {
+      if (!all && l.kind !== "system" && !l.witnesses[player]) return "";
       const minute = Math.floor(l.time / 60);
       const stamp = minute !== lastMinute && l.kind !== "system" ? `<div class="stamp">${clockAt(w, l.time)}</div>` : "";
       lastMinute = minute;
@@ -417,7 +465,7 @@ function renderLog(w: World) {
       else if (l.kind === "action") body = `<div class="line action">${esc(who)} ${esc(l.text)}</div>`;
       else if (l.kind === "clip") body = `<div class="line action clipline" data-clip="${l.clip}" title="Open this clip">▸ ${esc(l.text)}</div>`;
       else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
-      // things you didn't see or hear: you watch from above, but it's marked
+      // things you didn't see or hear (shown with "Show private info"): marked
       if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
       // a line by someone with a character file: "they wouldn't say that" teaches the file
       const by = w.characters.find((c) => c.id === l.speaker);
@@ -479,7 +527,7 @@ function clockAt(w: World, seconds: number) {
 function renderTimelinePanel() {
   renderTimeline($("timeline"), state, openClip, {
     onClip: showClip,
-    onRewind: (t) => run(() => api.rewind(t), "Rewinding…"),
+    onRewind: (t) => { sfx.play("rewind"); run(() => api.rewind(t), "Rewinding…"); },
   });
 }
 
@@ -548,7 +596,7 @@ const HEARD: Record<string, string> = { clear: "heard you clearly", partial: "ca
 function npcPanel(w: World, c: Character) {
   const showPrivate = $<HTMLInputElement>("spoilers").checked;
   const thoughts = c.thoughts.length
-    ? c.thoughts.map((t) => `<li><span>${esc(t.label)}</span><span class="${t.mood >= 0 ? "pos" : "neg"}">${signed(t.mood)}</span><span class="muted">${fmtMin(t.minutes_left)}</span></li>`).join("")
+    ? c.thoughts.map((t) => `<li><span>${esc(t.label)}</span><span class="${t.mood >= 0 ? "pos" : "neg"}">${signed(t.mood)}</span><span class="muted" title="${t.situational ? "while it lasts" : ""}">${t.situational ? "now" : fmtMin(t.minutes_left)}</span></li>`).join("")
     : `<li class="muted">nothing on their mind</li>`;
   const opinions = Object.entries(c.opinions)
     .map(([id, v]) => {
@@ -565,13 +613,17 @@ function npcPanel(w: World, c: Character) {
     ${c.holding?.length ? `<p class="muted">Holding ${esc(c.holding.join(" and "))}</p>` : ""}
     ${c.plan ? `<p class="muted">Agreed to: ${esc(c.plan.label)}</p>` : ""}
     ${c.errand ? `<p class="muted" title="${esc(c.errand.steps.map((s, i) => `${i + 1}. ${s.text}`).join("\n"))}">Up to: ${esc(c.errand.goal)}${c.errand.why ? ` <span class="small">(${esc(c.errand.why)})</span>` : ""}</p>` : ""}
-    <div class="label">Mood <b>${c.mood_now}</b></div>
+    <div class="label">Mood <b>${c.mood_now}</b>${c.breaking ? ` <span class="neg" title="Their mood is low enough that they break; the next scene shows how">at breaking point (${c.breaking.tier})</span>` : ""}</div>
     <div class="bar"><div style="width:${c.mood_now}%;background:${moodColor(c.mood_now)}"></div></div>
+    ${c.needs?.length ? `<div class="label">Needs</div>${c.needs.map((n) => `<div class="need" title="${esc(`drops ${n.per_hour} an hour; below ${n.low}: ${n.feeling || "they feel it"}`)}">
+      <span>${esc(n.name)}</span><div class="bar"><div style="width:${Math.round(n.level)}%;background:${n.level < n.low ? "var(--neg)" : "var(--pos)"}"></div></div></div>`).join("")}` : ""}
     <div class="label">Thoughts <span class="muted">(base ${c.base_mood})</span></div>
     <ul class="thoughts">${thoughts}</ul>
     <div class="label">Opinions</div>${opinions}
     <div class="label">Traits</div>
     <div class="traits">${c.traits.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+    ${c.conditions?.length ? `<div class="label">Conditions</div><div class="traits">${c.conditions.map((x) =>
+      `<span title="${esc(Object.entries(x.effects).map(([k, v]) => `${k} × ${v}`).join(", "))}">${esc(x.label)}</span>`).join("")}</div>` : ""}
     ${showPrivate && c.private ? `<div class="label">Private</div><p class="private">${esc(c.private)}</p>` : ""}
     ${showPrivate && c.beliefs.length ? `<div class="label">What they think is going on</div><ul class="beliefs">${c.beliefs.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`;
 }
@@ -598,10 +650,10 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&
 
 $("say").onclick = submit;
 $("interrupt").onclick = interrupt;
-$("suggest").onclick = followSuggestion;
+$("suggest").onclick = () => { sfx.play("click"); followSuggestion(); };
 $("editPlan").onclick = editLeftover;
-$("silent").onclick = () => act({}, "You stay silent…");
-$("waitBtn").onclick = () => act({ wait_minutes: 5 }, "Waiting…");
+$("silent").onclick = () => { sfx.play("click"); act({}, "You stay silent…"); };
+$("waitBtn").onclick = () => { sfx.play("click"); act({ wait_minutes: 5 }, "Waiting…"); };
 $("modeBtn").onclick = () => { setMode(mode === "say" ? "do" : "say"); $("input").focus(); };
 $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submit();
@@ -609,9 +661,14 @@ $("input").addEventListener("keydown", (e) => {
 });
 $("input").addEventListener("input", () => pending && clearPreview()); // editing the text drops the old plan
 $("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
-$("spoilers").onchange = renderInspector;
+$("spoilers").onchange = () => { renderInspector(); renderLog(state.world); };
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
 $("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
+$<HTMLSelectElement>("planDetail").value = localStorage.getItem("planDetail") ?? "steps";
+$("planDetail").onchange = () => {
+  localStorage.setItem("planDetail", $<HTMLSelectElement>("planDetail").value);
+  if (pending) showPreview(pending, pendingLeftover);
+};
 $<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") === "on";
 $("leakCheck").onchange = () => localStorage.setItem("leakCheck", $<HTMLInputElement>("leakCheck").checked ? "on" : "off");
 $("expand").onclick = () => $("convo").classList.toggle("expanded");
@@ -646,19 +703,22 @@ const hhmm = (t: string) => {
 };
 
 // the start screen has two tabs: scenarios to play, and the character library
-let startTab: "scenarios" | "characters" = "scenarios";
+let startTab: "scenarios" | "characters" | "objects" = "scenarios";
 const charactersTab = new CharactersTab($("startList"), $("startDetail"));
+const objectsTab = new ObjectsTab($("startList"), $("startDetail"));
 function showTab(t: typeof startTab) {
   startTab = t;
   for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.classList.toggle("on", b.dataset.tab === t);
-  $("start").classList.toggle("chars", t === "characters");
+  $("start").classList.toggle("chars", t !== "scenarios"); // the same two-column layout
+  $("start").classList.toggle("objs", t === "objects");
   if (t === "characters") charactersTab.open().catch((e) => ($("startDetail").textContent = `Can't load the characters: ${e}`));
+  else if (t === "objects") objectsTab.open().catch((e) => ($("startDetail").textContent = `Can't load the objects: ${e}`));
   else renderStart();
 }
 for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.onclick = () => showTab(b.dataset.tab as typeof startTab);
 
 function renderStart() {
-  if (startTab === "characters") return;
+  if (startTab !== "scenarios") return;
   const w = state.world;
   const card = (s: ScenarioInfo) => `<div class="lvl ${picked === s.id ? "sel" : ""}" data-id="${s.id}">
       <canvas class="thumb" data-map="${s.id}"></canvas>
@@ -683,7 +743,7 @@ function renderStart() {
     if (s) drawPreview(c, s.map, s.cast);
   }
   for (const el of $("startList").querySelectorAll<HTMLElement>(".lvl")) {
-    el.onclick = () => { picked = el.dataset.id!; renderStart(); };
+    el.onclick = () => { if (picked !== el.dataset.id) sfx.play("select"); picked = el.dataset.id!; renderStart(); };
     el.ondblclick = () => startPicked();
   }
   $("startList").querySelector(".sel")?.scrollIntoView({ block: "nearest" });
@@ -727,6 +787,7 @@ function renderDetail() {
 }
 
 function startPicked() {
+  sfx.play("confirm");
   if (picked === "new" || picked === "draft") return openBuilder(picked === "new");
   $("start").hidden = true;
   inGame = true;
@@ -742,7 +803,8 @@ function startPicked() {
 
 // arrow keys move to the nearest card in that direction; Enter starts it
 window.addEventListener("keydown", (e) => {
-  if ($("start").hidden || startTab === "characters") return;
+  if (!$("start").hidden && startTab === "objects" && !(e.target instanceof HTMLSelectElement) && objectsTab.key(e)) return e.preventDefault();
+  if ($("start").hidden || startTab !== "scenarios") return;
   if (e.key === "Enter") { e.preventDefault(); return startPicked(); }
   const dir = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (!dir) return;
@@ -770,12 +832,15 @@ window.addEventListener("keydown", (e) => {
 function openPause() {
   $("menu").hidden = true;
   clearPreview();
+  sfx.play("open");
   $<HTMLInputElement>("setMusic").checked = music.isOn();
   $<HTMLInputElement>("setVolume").value = String(Math.round(music.volume() * 100));
+  $<HTMLInputElement>("setSfx").checked = sfx.isOn();
+  $<HTMLInputElement>("setSfxVolume").value = String(Math.round(sfx.volume() * 100));
   for (const el of document.querySelectorAll<HTMLElement>("#pauseMenu .ingame")) el.hidden = !inGame;
   $("pauseMenu").hidden = false;
 }
-const closePause = () => { $("pauseMenu").hidden = true; };
+const closePause = () => { sfx.play("close"); $("pauseMenu").hidden = true; };
 $("menuBtn").onclick = openPause;
 $("pzResume").onclick = closePause;
 $("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); }; // click outside the box
@@ -787,6 +852,10 @@ $("pzScenarios").onclick = () => {
 };
 $<HTMLInputElement>("setMusic").onchange = (e) => music.setOn((e.target as HTMLInputElement).checked);
 $<HTMLInputElement>("setVolume").oninput = (e) => music.setVolume(Number((e.target as HTMLInputElement).value) / 100);
+$<HTMLInputElement>("setSfx").onchange = (e) => { sfx.setOn((e.target as HTMLInputElement).checked); sfx.play("click"); };
+// play a click when you let go of the slider, so you hear the new volume
+$<HTMLInputElement>("setSfxVolume").oninput = (e) => sfx.setVolume(Number((e.target as HTMLInputElement).value) / 100);
+$<HTMLInputElement>("setSfxVolume").onchange = () => sfx.play("click");
 // Esc: close a popup first; otherwise open or close the pause menu. The builder uses Esc first to drop
 // a tool or a pick (it marks the key as used).
 window.addEventListener("keydown", (e) => {

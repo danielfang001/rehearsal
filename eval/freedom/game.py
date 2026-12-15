@@ -1,0 +1,129 @@
+"""A game driven from a test: the real engine and the real model, like a player at the keyboard.
+
+    g = Game("thanksgiving")
+    g.do("take a beer from the cooler and hand it to Dad")
+    assert g.holds("Dad", "beer")
+
+`do` plans the words the way the game's Do box does (one model call), then plays the plan. If someone
+interrupts it, it carries on (the green Continue button), up to 3 times. Everything that happened is kept in
+`g.notes`, and written to runs/ when the test ends, so a failure can be read.
+"""
+import json
+import re
+from pathlib import Path
+
+from rehearsal import actions, engine, llm, things
+from rehearsal.actions import ActionPlan, PlayerAction
+from rehearsal.layout import resolve_scenario
+from rehearsal.scenes import LLMDirector, MockDirector
+from rehearsal.state import LogLine, World
+from rehearsal.world_map import area_of, dist, seat_at
+
+SCENARIOS = Path(__file__).resolve().parents[2] / "backend" / "scenarios"
+
+
+class Game:
+    def __init__(self, scenario: str, seed: int = 0):
+        d, problems = resolve_scenario(json.loads((SCENARIOS / f"{scenario}.json").read_text()))
+        assert not problems, f"the scenario's map has problems: {problems}"
+        self.w = World.model_validate(d)
+        self.w.seed = (self.w.seed or 0) * 100 + seed
+        self.w.log.append(LogLine(turn=0, kind="system", text=self.w.premise))
+        things.fill(self.w)
+        self.backend = llm.choose_backend()
+        self.director = MockDirector() if self.backend == "mock" else LLMDirector(self.backend)
+        self.scenario = scenario
+        self.notes: list[str] = []
+        self.plans: list[ActionPlan] = []
+
+    # ------------------------------------------------------------ acting
+
+    def do(self, text: str, detail: bool = False) -> ActionPlan:
+        """Plan the words and play the plan. Returns the plan (feasible=False means the game said no)."""
+        p = actions.plan(self.backend, self.w, text)
+        self.plans.append(p)
+        self.notes.append(f"## do: {text}\nplan: {p.summary} (feasible={p.feasible} {p.why_not})")
+        for s in p.steps:
+            self.notes.append(f"  - {s.text} | move_to={s.move_to} door={s.door} use={s.use} say={s.say!r}")
+        if p.feasible and p.steps:
+            self._turn(PlayerAction(plan=p), detail)
+            for _ in range(3):
+                if not self.w.pending_plan:
+                    break
+                self.notes.append("(interrupted; continuing)")
+                self._turn(PlayerAction(continue_plan=True), detail)
+        return p
+
+    def say(self, text: str, detail: bool = True) -> None:
+        self.notes.append(f"## say: {text}")
+        self._turn(PlayerAction(say=text), detail)
+
+    def wait(self, minutes: float) -> None:
+        self.notes.append(f"## wait {minutes} min")
+        self._turn(PlayerAction(wait_minutes=minutes), False)
+
+    def _turn(self, act: PlayerAction, detail: bool) -> None:
+        start = len(self.w.log)
+        self.w = engine.take_turn(self.w, self.director, act, detail)
+        for l in self.w.log[start:]:
+            if l.kind in ("speech", "action", "event"):
+                who = self.name(l.speaker) if l.speaker else ""
+                self.notes.append(f"  {self.w.time_str(l.time)} {l.kind} {who}: {l.text}")
+        if self.w.pause_reason:
+            self.notes.append(f"  (paused: {self.w.pause_reason})")
+
+    # ------------------------------------------------------------ looking
+
+    def person(self, who: str):
+        w = who.lower()
+        return next(c for c in self.w.characters if c.id == w or c.name.lower() == w or (w == "you" and c.is_player))
+
+    def name(self, cid: str) -> str:
+        return next((c.name for c in self.w.characters if c.id == cid), cid)
+
+    def thing(self, fid: str):
+        return things.find(self.w, fid)
+
+    def held(self, who: str) -> list[str]:
+        """What they hold, in words: ["a beer", "an apple (half-eaten)"]."""
+        return [things.describe(t) for t in things.held(self.w, self.person(who))]
+
+    def holds(self, who: str, what: str) -> bool:
+        """Whether they hold something of this kind or name ("beer" finds "a beer")."""
+        return any(what.lower() in (t.kind + " " + (t.label or "")).lower() for t in things.held(self.w, self.person(who)))
+
+    def inside(self, container: str) -> list[str]:
+        return [t.kind for t in self.w.things if t.inside == container]
+
+    def area(self, who: str) -> str:
+        return area_of(self.w.room, tuple(self.person(who).pos))
+
+    def seat(self, who: str) -> str:
+        s = seat_at(self.w.room, tuple(self.person(who).pos))
+        return s.id if s else ""
+
+    def apart(self, a: str, b: str) -> float:
+        return dist(tuple(self.person(a).pos), tuple(self.person(b).pos))
+
+    def state(self, fid: str) -> str:
+        return self.thing(fid).state
+
+    def minutes(self) -> float:
+        return self.w.clock / 60
+
+    def lines(self, kind: str = "", by: str = "") -> list[LogLine]:
+        return [l for l in self.w.log if (not kind or l.kind == kind) and (not by or l.speaker == self.person(by).id)]
+
+    def heard(self, who: str, words: str) -> str:
+        """How `who` got the player's line containing these words: "clear", "partial", "saw" or "" (not at all)."""
+        cid = self.person(who).id
+        for l in self.lines("speech", "you"):
+            if re.sub(r"\W+", " ", words.lower()).strip() in re.sub(r"\W+", " ", l.text.lower()):
+                return l.witnesses.get(cid, "")
+        raise AssertionError(f"the player never said {words!r}")
+
+    def report(self) -> str:
+        end = [f"## end, {self.w.time_str()} ({self.minutes():.1f} min in)"]
+        for c in self.w.characters:
+            end.append(f"  {c.name}: {self.area(c.id)}, seat={self.seat(c.id) or '-'}, holds={self.held(c.id)}, {c.status}")
+        return "\n".join([f"# {self.scenario}", *self.notes, *end]) + "\n"

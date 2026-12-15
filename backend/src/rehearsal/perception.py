@@ -10,8 +10,8 @@
 
 import random
 
-from rehearsal.state import Character, LogLine, World
-from rehearsal.world_map import _opaque, area_of, carries, dist, hearing, nearest_landmark, noises, perceives, sees, sitting_on
+from rehearsal.state import Character, LogLine, World, sense
+from rehearsal.world_map import _opaque, area_of, carries, dist, hearing, nearest_landmark, noises, perceives, sees, sitting_on, where
 
 NEAR_OBJECTS = 6  # tiles: objects closer than this are described
 MEMORY_LINES = 18
@@ -32,11 +32,32 @@ def witnesses(w: World, kind: str, speaker: str | None, about: list[str] | None 
                 out[c.id] = "clear"
                 continue
             a, b = tuple(s.pos), tuple(c.pos)
-            heard = hearing(w, a, b) if kind in ("speech", "clip") else "none"
-            seen = sees(w.room, b, a, opaque)
+            heard = hearing(w, a, b, sense(c, "hearing")) if kind in ("speech", "clip") else "none"
+            seen = sees(w.room, b, a, opaque, sense(c, "sight"))
             level = heard if heard != "none" else ("saw" if seen else "")
             if level and (c.id not in out or out[c.id] == "saw"):
                 out[c.id] = level
+    return out
+
+
+def sensed(w: World, at: tuple[int, int], senses: list[str], reach: int) -> dict[str, str]:
+    """Who notices something happening at a place, by the senses it reaches (an event's `perceived_by`). Hearing:
+    'clear' within its reach, 'partial' (muffled) up to half again as far, scaled by each listener's hearing.
+    Seeing: 'saw' for anyone who can see the place. The better of the two counts."""
+    from rehearsal.world_map import sound_distance
+    opaque = _opaque(w.room)
+    out: dict[str, str] = {}
+    for c in w.characters:
+        if c.status != "present":
+            continue
+        level = ""
+        if "hearing" in senses:
+            d, ears = sound_distance(w, at, tuple(c.pos)), sense(c, "hearing")
+            level = "clear" if d <= reach * ears else "partial" if d <= reach * 1.5 * ears else ""
+        if not level and "seeing" in senses and sees(w.room, tuple(c.pos), at, opaque, sense(c, "sight")):
+            level = "saw"
+        if level:
+            out[c.id] = level
     return out
 
 
@@ -59,10 +80,15 @@ def as_witnessed(w: World, line: LogLine, who: str) -> str | None:
     if not level:
         return None
     t = w.time_str(line.time)
-    name = w.char(line.speaker).name if line.speaker else ""
+    # never a bare "You": the player is called "You", and a scene is written by one author for several people,
+    # so "You wander off" next to "You: hi" read as the same person (Leo's own snack run became the player's)
+    sp = w.char(line.speaker) if line.speaker else None
+    name = "" if not sp else "the player" if sp.is_player else sp.name
     if line.speaker == who:
-        name = "You"
+        name = f"{name} (you)" if sp and not sp.is_player else "You (the player)"
     if line.kind == "event":
+        if level == "partial":  # heard through a wall or a floor: something happened, not the details
+            return f"[{t}] (muffled, from elsewhere) {fragment(line.text, f'{line.time}{who}')}"
         return f"[{t}] {line.text}"
     if line.kind == "speech":
         if level == "clear":
@@ -81,19 +107,22 @@ def update_last_seen(w: World) -> None:
         if c.status != "present":
             continue
         for o in w.characters:
-            if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque):
+            if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque, sense(c, "sight")):
                 doing = o.activity or o.action
-                c.last_seen[o.id] = f"{w.time_str()} in the {area_of(w.room, tuple(o.pos))}" + (f", {doing}" if doing else "")
+                c.last_seen[o.id] = f"{w.time_str()} in {where(w.room, tuple(o.pos))}" + (f", {doing}" if doing else "")
 
 
 def visible_people(w: World, c: Character) -> set[str]:
     opaque = _opaque(w.room)
-    return {o.id for o in w.characters if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque)}
+    return {o.id for o in w.characters if o.id != c.id and o.status == "present" and sees(w.room, tuple(c.pos), tuple(o.pos), opaque, sense(c, "sight"))}
 
 
 def has_news(w: World, c: Character, kinds: tuple[str, ...] = ()) -> bool:
     """Did this person perceive anything since their last call (besides their own doings)? With `kinds`, only
-    lines of those kinds count ("speech", "event")."""
+    lines of those kinds count ("speech", "event"). Someone at breaking point always has news: their break has to
+    play."""
+    if c.breaking:
+        return True
     return any(c.id in l.witnesses and l.speaker != c.id and (not kinds or l.kind in kinds) for l in w.log[c.seen_upto :])
 
 
@@ -115,7 +144,7 @@ def perceive(w: World, c: Character) -> str:
     area = area_of(w.room, pos)
     desc = next((a.desc for a in w.room.areas if a.name == area and a.desc), "")
     seat = sitting_on(w, c)
-    lines = [f"Where: in the {area}{' (' + desc + ')' if desc else ''}, "
+    lines = [f"Where: in {where(w.room, pos)}{' (' + desc + ')' if desc else ''}, "
              + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
@@ -125,20 +154,22 @@ def perceive(w: World, c: Character) -> str:
         lines.append(f"On your own you're in the middle of: {c.errand.goal} (now: {now}"
                      + (f"; then {', then '.join(left)}" if left else "") + "). You carry on with it unless something"
                      " more important comes up.")
-    heard = [f"{sound} ({area_of(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach)]
-    if heard:
-        lines.append("You can hear: " + "; ".join(heard))
+    if c.conditions:  # the writer plays them as they are: Nani asks people to repeat themselves
+        lines.append("About you: " + "; ".join(x.label for x in c.conditions))
+    heard = [f"{sound} ({where(w.room, at)})" for at, sound, reach in noises(w) if carries(w, at, pos, reach, sense(c, "hearing"))]
+    # say it when it's quiet too: with nothing listed, the writer used to fill the silence (Dad's music, PROBLEMS.md)
+    lines.append("You can hear: " + ("; ".join(heard) if heard else "no TV, music or other sound, only the people here"))
 
     opaque = _opaque(w.room)
     people = []
     for o in w.characters:
         if o.id == c.id or o.status != "present":
             continue
-        if sees(w.room, pos, tuple(o.pos), opaque):
+        if sees(w.room, pos, tuple(o.pos), opaque, sense(c, "sight")):
             doing = ", ".join(x for x in (o.action or o.activity, "holding " + " and ".join(o.holding) if o.holding else "") if x)
             who = "the player" if o.is_player else o.name
             on = sitting_on(w, o)
-            people.append(f"{who} ({dist(pos, tuple(o.pos)):.0f} tiles away, in the {area_of(w.room, tuple(o.pos))}"
+            people.append(f"{who} ({dist(pos, tuple(o.pos)):.0f} tiles away, in {where(w.room, tuple(o.pos))}"
                           f"{', sitting on ' + on if on else ', standing'}{', ' + doing if doing else ''})")
     lines.append("You can see: " + ("; ".join(people) if people else "nobody"))
     unseen = [f"{'the player' if o.is_player else o.name}: last seen {c.last_seen[o.id]}" for o in w.characters
@@ -148,7 +179,7 @@ def perceive(w: World, c: Character) -> str:
 
     things = sorted(
         ((dist(pos, (f.x + f.w // 2, f.y + f.h // 2)), f) for f in w.room.furniture
-         if f.kind not in ("chair", "glass", "wall") and sees(w.room, pos, (f.x + f.w // 2, f.y + f.h // 2), opaque)),
+         if f.kind not in ("chair", "glass", "wall") and sees(w.room, pos, (f.x + f.w // 2, f.y + f.h // 2), opaque, sense(c, "sight"))),
         key=lambda pair: pair[0],
     )
     near = [f"{f.label or f.kind}{' (' + f.state + ')' if f.state else ''} {d:.0f} tiles" for d, f in things if d <= NEAR_OBJECTS][:8]
@@ -177,7 +208,8 @@ def scenes(w: World) -> list[list[str]]:
 
     for i, a in enumerate(present):
         for b in present[i + 1 :]:
-            if perceives(w, tuple(a.pos), tuple(b.pos)) or perceives(w, tuple(b.pos), tuple(a.pos)):
+            if (perceives(w, tuple(a.pos), tuple(b.pos), sense(a, "sight"), sense(a, "hearing"))
+                    or perceives(w, tuple(b.pos), tuple(a.pos), sense(b, "sight"), sense(b, "hearing"))):
                 group[root(a.id)] = root(b.id)
     out: dict[str, list[str]] = {}
     for c in present:

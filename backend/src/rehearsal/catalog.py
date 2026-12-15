@@ -240,7 +240,16 @@ class Use(BaseModel):
         return self
 
 
+class Category(BaseModel):
+    """A group in the catalog's category tree (docs/CATEGORIES.md): "food", or "food/fruit" under it."""
+    label: str
+    desc: str = ""
+    # what every kind in it is unless the kind says otherwise: food is carried and has Eat (docs/CATEGORIES.md)
+    defaults: dict = {}
+
+
 class Kind(BaseModel):
+    category: str = "other"  # one of the catalog's categories, by what it's for: "food/fruit", "furniture/seating"
     aliases: list[str] = []  # other names for it: "couch" for a sofa
     size: tuple[int, int] = (1, 1)  # default size in tiles
     letter: str = ""  # on the builder's text map
@@ -259,6 +268,7 @@ class Kind(BaseModel):
     in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
     look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
     uses: list[Use] = []
+    made_in_play: bool = False  # drawn by the game when someone brought one out mid-scene; worth a look in the builder
 
     @field_validator("color")
     @classmethod
@@ -308,6 +318,7 @@ class TileKind(BaseModel):
 
 
 class Catalog(BaseModel):
+    categories: dict[str, Category] = {}
     objects: dict[str, Kind]
     tiles: dict[str, TileKind] = {}
     palette: list[PaletteItem] = []
@@ -315,7 +326,12 @@ class Catalog(BaseModel):
     @model_validator(mode="after")
     def _known(self):
         _check_adds(self.objects)
+        for c in self.categories:
+            if "/" in c and c.split("/")[0] not in self.categories:
+                raise ValueError(f"category {c}: no {c.split('/')[0]} above it")
         for name, k in self.objects.items():
+            if self.categories and k.category not in self.categories:
+                raise ValueError(f"{name}: no category {k.category!r}")
             for u in k.uses:
                 for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
                     for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
@@ -335,8 +351,10 @@ def load(path: Path = FILE) -> Catalog:
 MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
 
 CATALOG = load()
+CATEGORIES = CATALOG.categories
 BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
-KINDS: dict[str, Kind] = {}
+RAW: dict[str, Kind] = {}  # each kind as written, which is what gets saved
+KINDS: dict[str, Kind] = {}  # each kind with its category's defaults filled in: what the game reads
 TILES: dict[str, TileKind] = {}
 # derived lists, for code that asks "can I walk through this kind?"
 BLOCKING: set[str] = set()
@@ -346,6 +364,36 @@ ALIASES: dict[str, str] = {}
 DEFAULT_SIZE: dict[str, tuple[int, int]] = {}
 LETTERS: dict[str, str] = {}
 VERSION = [0]  # goes up whenever the catalog changes, so the browser knows to fetch it again
+
+
+def resolve(k: Kind) -> Kind:
+    """A kind with its category's defaults filled in: the top category's, then the sub-category's, then its own
+    fields. A kind with uses of its own keeps only those; one with none gets the category's."""
+    if not CATEGORIES:
+        return k
+    top = k.category.split("/")[0]
+    base: dict = {}
+    for c in dict.fromkeys([top, k.category]):  # top first, then the sub-category (once if they're the same)
+        base.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
+    if not base:
+        return k
+    own = k.model_dump(exclude_unset=True)
+    if "uses" in base and own.get("uses"):
+        base = {x: v for x, v in base.items() if x != "uses"}
+    return Kind.model_validate({**base, **own})
+
+
+def _put(name: str, raw: Kind) -> None:
+    RAW[name] = raw
+    KINDS[name] = resolve(raw)
+
+
+def defaults_of(category: str) -> dict:
+    """The defaults a kind in this category gets (for the objects tab and the builder)."""
+    out: dict = {}
+    for c in dict.fromkeys([category.split("/")[0], category]):
+        out.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
+    return out
 
 
 def _derive() -> None:
@@ -373,7 +421,12 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
     tiles = {n: TileKind.model_validate(t) for n, t in (tiles or {}).items() if n not in TILES}
     TILES.update(tiles)
     objs = {n: Kind.model_validate(k) for n, k in (objects or {}).items() if n not in KINDS}
-    KINDS.update(objs)
+    for n, k in objs.items():
+        if k.category not in CATEGORIES:  # a category since renamed or removed: unsorted until someone sorts it
+            logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
+            k.category = "other"
+    for n, k in objs.items():
+        _put(n, k)
     if objs or tiles:
         _derive()
 
@@ -381,13 +434,21 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
 def reload() -> None:
     """Built-in entries, then yours (catalog/mine/*.json). A broken file of yours is skipped, with a warning."""
     KINDS.clear()
+    RAW.clear()
     TILES.clear()
-    KINDS.update(CATALOG.objects)
+    for n, k in CATALOG.objects.items():
+        _put(n, k)
     TILES.update(CATALOG.tiles)
     for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
+            for kind, cat in (d.get("sorted") or {}).items():  # sorted in the objects tab (sort())
+                if kind in RAW and cat in CATEGORIES:
+                    _put(kind, RAW[kind].model_copy(update={"category": cat}))
+            for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
+                if kind in RAW and other not in KINDS and other not in RAW[kind].aliases:
+                    _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
         except (ValueError, ValidationError) as e:
             logging.getLogger("rehearsal").warning("catalog/mine/%s skipped: %s", p.name, e)
     _derive()
@@ -396,8 +457,9 @@ def reload() -> None:
 reload()
 
 
-def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -> Kind | TileKind:
-    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong."""
+def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, new_category: str = "") -> Kind | TileKind:
+    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong. An object must name
+    its category; "other" only with `new_category`, the category it would need (docs/CATEGORIES.md)."""
     name = name.lower().strip()
     if not name:
         raise ValueError("give it a name")
@@ -405,7 +467,14 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
         raise ValueError(f"the name {name} is built in; pick another name (or use the built-in one)")
     if tile is not None:
         return TileKind.model_validate(tile)
+    if not (kind or {}).get("category"):
+        raise ValueError(f"give it a category, the most specific that fits: {category_list()}")
     k = Kind.model_validate(kind or {})
+    if k.category not in CATEGORIES:
+        raise ValueError(f"no category {k.category!r}; pick one of: {category_list()}")
+    if k.category == "other" and not new_category.strip():
+        raise ValueError("it's in \"other\": say in new_category what category it would need (\"musical "
+                         "instruments\"), or pick one that fits")
     _check_adds({**KINDS, name: k})
     for u in k.uses:
         for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
@@ -416,16 +485,101 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None) -
     return k
 
 
-def save_entry(name: str, entry: Kind | TileKind) -> Path:
+def save_entry(name: str, entry: Kind | TileKind, new_category: str = "") -> Path:
     """Save one of yours to catalog/mine/<name>.json and add it now (replacing your earlier version)."""
     name = name.lower().strip()
     MINE.mkdir(parents=True, exist_ok=True)
     section = "tiles" if isinstance(entry, TileKind) else "objects"
     path = MINE / (re.sub(r"[^a-z0-9]+", "_", name).strip("_") + ".json")
-    path.write_text(json.dumps({section: {name: entry.model_dump(exclude_none=True, exclude_defaults=True)}}, indent=2) + "\n")
-    (TILES if section == "tiles" else KINDS)[name] = entry
+    data = entry.model_dump(exclude_none=True, exclude_defaults=True)
+    if section == "objects":
+        data = {"category": entry.category, **data}  # always written, "other" too, so it's easy to find and sort
+        if entry.category == "other":
+            _unsorted(name, new_category)
+    path.write_text(json.dumps({section: {name: data}}, indent=2) + "\n")
+    if section == "tiles":
+        TILES[name] = entry
+    else:
+        _put(name, entry)
     _derive()
     return path
+
+
+def category_list() -> str:
+    """The categories, one line, for prompts: "food (Food): fruit, baked, ...; other (...)"."""
+    def gives(c: str) -> str:
+        d = CATEGORIES[c].defaults
+        if not d:
+            return ""
+        parts = [x for x in d if x != "uses"] + [u["label"] for u in d.get("uses", [])]
+        return " [gives " + ", ".join(parts) + "]"
+    tops = [c for c in CATEGORIES if "/" not in c]
+    out = []
+    for t in tops:
+        subs = [c for c in CATEGORIES if c.startswith(t + "/")]
+        d = CATEGORIES[t].desc
+        out.append(t + (f" ({d})" if d else "") + gives(t) + (": " + ", ".join(s + gives(s) for s in subs) if subs else ""))
+    return "; ".join(out)
+
+
+def _unsorted(name: str, idea: str = "") -> None:
+    """Something saved as "other": a line in the gap log with the category it would need, so the list can grow
+    (docs/CATEGORIES.md)."""
+    from datetime import datetime
+    from rehearsal.draft import GAPS_DIR
+    try:
+        GAPS_DIR.mkdir(parents=True, exist_ok=True)
+        with open(GAPS_DIR / "gaps.jsonl", "a") as f:
+            f.write(json.dumps({"at": datetime.now().isoformat(timespec="seconds"), "kind": "uncategorized",
+                                "severity": "worth a look", "asked": f"a category for {name}",
+                                "blocked_by": "it fits none of the catalog's categories",
+                                "wanted": idea.strip() or "(not said)", "did_instead": "put in other"}) + "\n")
+    except OSError:
+        pass
+
+
+def sort(kind: str, category: str) -> None:
+    """Move a kind to another category (the objects tab). Kept in catalog/mine/_sorted.json, so it works for
+    built-in kinds too, and loaded after every entry."""
+    if kind not in KINDS:
+        raise ValueError(f"no kind of object called {kind}")
+    if category not in CATEGORIES:
+        raise ValueError(f"no category {category!r}")
+    path = MINE / "_sorted.json"
+    d = json.loads(path.read_text()) if path.exists() else {"sorted": {}}
+    d["sorted"][kind] = category
+    MINE.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, indent=2) + "\n")
+    _put(kind, RAW[kind].model_copy(update={"category": category}))
+    _derive()
+
+
+def listing() -> list[dict]:
+    """Every kind, for the objects tab: what it is, where it's sorted, and where it came from."""
+    out = []
+    for name, k in sorted(KINDS.items()):
+        out.append({"name": name, "category": k.category, "aliases": k.aliases, "size": list(k.size),
+                    "source": "made during play" if k.made_in_play else "built in" if name in BASE else "yours",
+                    "traits": [t for t, on in (("carried", k.portable), ("stands on tables", k.on_top),
+                                               ("solid", k.solid), ("a seat", k.seat), ("a surface", k.surface),
+                                               ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound)) if on],
+                    "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains,
+                    "from_category": sorted(x for x in defaults_of(k.category)
+                                            if x not in RAW.get(name, k).model_dump(exclude_unset=True)
+                                            and not (x == "uses" and RAW.get(name, k).uses))})
+    return out
+
+
+def save_alias(other: str, kind: str) -> None:
+    """Another name for a kind, kept in catalog/mine/_aliases.json (a built-in entry can't be replaced)."""
+    other, kind = other.lower().strip(), kind.lower().strip()
+    path = MINE / "_aliases.json"
+    d = json.loads(path.read_text()) if path.exists() else {"aliases": {}}
+    d["aliases"][other] = kind
+    MINE.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(d, indent=2) + "\n")
+    _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
+    _derive()
 
 
 def entries_used(room) -> dict:
@@ -440,7 +594,7 @@ def entries_used(room) -> dict:
                     tls |= {e.tile.to, e.tile.only} - BASE - {""}
     out = {}
     if objs:
-        out["objects"] = {k: KINDS[k].model_dump(exclude_none=True, exclude_defaults=True) for k in sorted(objs)}
+        out["objects"] = {k: RAW.get(k, KINDS[k]).model_dump(exclude_none=True, exclude_defaults=True) for k in sorted(objs)}
     if tls & set(TILES):
         out["tiles"] = {t: TILES[t].model_dump(exclude_defaults=True) for t in sorted(tls & set(TILES))}
     return out
@@ -498,5 +652,6 @@ def for_browser() -> dict:
     """What the map in the browser needs: every kind's look, and the builder's palette."""
     pal = [{"kind": p.kind, "name": p.name or p.kind, "size": list(p.size or KINDS[p.kind].size),
             "swatch": p.swatch or KINDS[p.kind].color} for p in CATALOG.palette]
-    return {"objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
+    return {"categories": {k: v.model_dump() for k, v in CATEGORIES.items()},
+            "objects": {k: v.model_dump(exclude_none=True) for k, v in KINDS.items()},
             "tiles": {k: v.model_dump() for k, v in TILES.items()}, "palette": pal, "version": VERSION[0]}

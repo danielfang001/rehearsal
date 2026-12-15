@@ -3,7 +3,7 @@
 // order they happened. When it asks something, the box answers it (or Skip lets it guess).
 
 import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from "./catalog";
-import { api, type BuildState, type Furniture, type Payload, type Routine } from "./api";
+import { api, type BuildState, type Furniture, type Payload, type Routine, type Situation } from "./api";
 import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
 import { CharactersTab } from "./characters";
@@ -39,7 +39,8 @@ const STEP_NAMES: Record<string, string> = {
   set_person: "wrote a person", change_person: "changed a person", set_opinion: "set an opinion",
   set_event: "added an event", remove_event: "removed an event", undo: "undo",
   draw_room: "drew a room", paint: "painted tiles", change_area: "changed an area", place_furniture: "placed furniture",
-  resize_map: "resized the map",
+  resize_map: "resized the map", set_routines: "set what someone does on their own",
+  set_bothers: "set what changes someone's mood", set_needs: "set what someone needs",
 };
 
 const INTRO = `<div class="intro">
@@ -265,11 +266,20 @@ export class Builder {
       ${c.is_player ? "" : `${line("activity", "Doing at the start", c.activity ?? "")}
         ${box("traits", "Traits", (c.traits ?? []).join("\n"), "one per line", true)}
         ${box("private", "What they know and want here", c.private ?? "", "never your plan")}
+        ${c.profile ? "" : box("when_upset", "When they're upset", c.when_upset ?? "", "a little and a lot; how they break when their mood gets low")}
         <label class="pf">Mood at the start <span class="hint">1 low, 100 high</span><input type="number" min="1" max="100" data-pf="base_mood" value="${c.base_mood ?? 50}" ${off}></label>
         <div class="pf">On their own <span class="hint">routines; ask the builder to add or change them</span>
           ${(c.routines ?? []).map((r, i) => `<div class="routine" title="${esc(r.steps.map((s, j) => `${j + 1}. ${s.text}`).join("\n"))}">
             <span>${esc(r.what)} <span class="hint">${esc(routineWhen(r))}</span></span>
             <button class="small" data-unroutine="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">nothing yet</div>`}</div>
+        <div class="pf">Needs <span class="hint">run down over time; ask the builder to add or change them</span>
+          ${(c.needs ?? []).map((n, i) => `<div class="routine">
+            <span>${esc(n.name ?? "")} <span class="hint">starts ${Math.round(n.level ?? 80)}, -${n.per_hour ?? 10}/h${n.feeling ? `; low: ${esc(n.feeling)}` : ""}</span></span>
+            <button class="small" data-unneed="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">none</div>`}</div>
+        <div class="pf">Mood from the place <span class="hint">while it's true; ask the builder to add or change them</span>
+          ${(c.bothers ?? []).map((b, i) => `<div class="routine">
+            <span>${esc(b.label)} <span class="${b.mood >= 0 ? "pos" : "neg"}">${b.mood > 0 ? "+" : ""}${b.mood}</span> <span class="hint">${esc(situationWhen(b))}</span></span>
+            <button class="small" data-unbother="${i}" title="Remove" ${off}>×</button></div>`).join("") || `<div class="hint">nothing yet</div>`}</div>
         <button class="small" data-more="${c.id}" ${off}>More: who they are, how they talk, memories…</button>`}
     </div>`;
   }
@@ -284,6 +294,19 @@ export class Builder {
           if (k === "base_mood") return this.edit("change_person", { id, base_mood: Math.max(1, Math.min(100, Number(v) || 50)) });
           if (!v) return k === "name" ? this.run(api.build.state()) : this.edit("change_person", { id, clear: [k] });
           this.edit("change_person", { id, [k]: el.hasAttribute("data-lines") ? v.split("\n").map((s) => s.trim()).filter(Boolean) : v });
+        };
+      }
+      for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unneed]")) {
+        x.onclick = () => {
+          const c = this.st?.draft.characters.find((p) => p.id === id);
+          this.edit("set_needs", { person: id, needs: (c?.needs ?? []).filter((_, i) => i !== Number(x.dataset.unneed)) });
+        };
+      }
+      for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unbother]")) {
+        x.onclick = () => {
+          const c = this.st?.draft.characters.find((p) => p.id === id);
+          const rest = (c?.bothers ?? []).filter((_, i) => i !== Number(x.dataset.unbother));
+          this.edit("set_bothers", { person: id, bothers: rest });
         };
       }
       for (const x of form.querySelectorAll<HTMLButtonElement>("[data-unroutine]")) {
@@ -586,6 +609,13 @@ export class Builder {
 }
 
 /** When a routine happens, in words: "every 40 min, from 19:45", "at 19:45". */
+/** When a situation holds, in words: "near the TV (on), with Jordan". */
+function situationWhen(b: Situation): string {
+  return [b.near ? `near ${b.near}${b.state ? ` (${b.state})` : ""}` : "", b.person ? `with ${b.person}` : "",
+    b.area ? `in the ${b.area}` : "", b.crowd ? `${b.crowd}+ others around` : "", b.alone ? "alone" : ""]
+    .filter(Boolean).join(", ");
+}
+
 function routineWhen(r: Routine): string {
   if (r.at) return `at ${r.at}`;
   return [r.every ? `every ${r.every} min` : "once", r.start ? `from ${r.start}` : "", r.end ? `until ${r.end}` : ""].filter(Boolean).join(", ");

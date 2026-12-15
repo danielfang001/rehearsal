@@ -1,0 +1,1809 @@
+{
+ "scenario_id": "thanksgiving",
+ "title": "Thanksgiving: telling them you're quitting",
+ "premise": "Thanksgiving at your parents' house. You're in your third year of medical school and you've decided to drop out to train as a chef. Your parents have told everyone you'll be a doctor. Everyone in the house is hiding something, and some of them know each other's secrets.",
+ "setting": "Thanksgiving evening at your parents' house. Football on in the living room, the turkey in the oven, a beer cooler out back by the shed, coats piled on the guest bed, your old room upstairs. Dinner is at 6:15.",
+ "player_goal": "Tell your parents you're leaving med school to become a chef, before Priya's announcement at dessert, without the night turning into a fight.",
+ "start_time": "17:30",
+ "seed": 11,
+ "room": {
+  "width": 74,
+  "height": 34,
+  "tiles": [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..................................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..................................",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..................................",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..................................",
+   "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..................................",
+   "....ccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cjjjjjjjjjckkkkkkkkkclllllllllc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cjjjjjjjjjckkkkkkkkkclllllllllc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cjjjjjjjjjckkkkkkkkkclllllllllc.",
+   "....cdddddddddddddddd.eeeeeeeeeeeec.......cjjjjjjjjjckkkkkkkkkclllllllllc.",
+   "....cdddddddddddddddd.eeeeeeeeeeeec.......ccccccccccccccccccccccccccccccc.",
+   "....cdddddddddddddddd.eeeeeeeeeeeec.......cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmc.",
+   "....cddddddddddddddddceeeeeeeeeeeec.......cmmmmmmmmmmmmmmmmmmmmmmmmmmmmmc.",
+   "....ccccccccccccccccccccccccccccccc.......ccccccccccccccccccccccccccccccc.",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....cfffffcggggggggggchhhhhhhhhhhhc.......................................",
+   "....ccccccccccccccccccccccccccccccc.......................................",
+   "..........................................................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   "..iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii....................................",
+   ".........................................................................."
+  ],
+  "key": {
+   "a": {
+    "floor": "#4a4d52",
+    "area": "street",
+    "wall": false
+   },
+   "b": {
+    "floor": "#7da35d",
+    "area": "front yard",
+    "wall": false
+   },
+   "c": {
+    "floor": "",
+    "area": "",
+    "wall": true
+   },
+   "d": {
+    "floor": "#b88f6a",
+    "area": "living room",
+    "wall": false
+   },
+   "e": {
+    "floor": "#e2e5e8",
+    "area": "kitchen",
+    "wall": false
+   },
+   "f": {
+    "floor": "#cfe0e8",
+    "area": "bathroom",
+    "wall": false
+   },
+   "g": {
+    "floor": "#c4b6d6",
+    "area": "coat room",
+    "wall": false
+   },
+   "h": {
+    "floor": "#9fb39a",
+    "area": "den",
+    "wall": false
+   },
+   "i": {
+    "floor": "#6f9b52",
+    "area": "backyard",
+    "wall": false
+   },
+   "j": {
+    "floor": "#a7b8d6",
+    "area": "your old room",
+    "wall": false
+   },
+   "k": {
+    "floor": "#d6b8c9",
+    "area": "Priya's old room",
+    "wall": false
+   },
+   "l": {
+    "floor": "#cfe0e8",
+    "area": "upstairs bathroom",
+    "wall": false
+   },
+   "m": {
+    "floor": "#b5a283",
+    "area": "upstairs hallway",
+    "wall": false
+   }
+  },
+  "building": {
+   "x": 4,
+   "y": 5,
+   "w": 31,
+   "h": 18
+  },
+  "furniture": [
+   {
+    "id": "door_bath",
+    "label": "the bathroom door",
+    "kind": "door",
+    "x": 7,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_coats",
+    "label": "the coat room door",
+    "kind": "door",
+    "x": 16,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_den",
+    "label": "the den door",
+    "kind": "door",
+    "x": 27,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_front",
+    "label": "the front door",
+    "kind": "door",
+    "x": 12,
+    "y": 5,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_back",
+    "label": "the back door",
+    "kind": "door",
+    "x": 18,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "sofa14",
+    "label": "the big sofa",
+    "kind": "sofa",
+    "x": 6,
+    "y": 7,
+    "w": 5,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tv15",
+    "label": "the TV",
+    "kind": "tv",
+    "x": 14,
+    "y": 6,
+    "w": 4,
+    "h": 1,
+    "state": "on",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "plant16",
+    "label": "",
+    "kind": "plant",
+    "x": 20,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "counter17",
+    "label": "the kitchen island",
+    "kind": "counter",
+    "x": 25,
+    "y": 10,
+    "w": 5,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "counter18",
+    "label": "the stove",
+    "kind": "counter",
+    "x": 23,
+    "y": 6,
+    "w": 7,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "counter19",
+    "label": "the fridge",
+    "kind": "counter",
+    "x": 32,
+    "y": 6,
+    "w": 2,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "bed20",
+    "label": "the guest bed covered in coats",
+    "kind": "bed",
+    "x": 14,
+    "y": 18,
+    "w": 3,
+    "h": 3,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "sofa21",
+    "label": "the den couch",
+    "kind": "sofa",
+    "x": 24,
+    "y": 20,
+    "w": 5,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "shelf22",
+    "label": "the bookshelf",
+    "kind": "shelf",
+    "x": 31,
+    "y": 17,
+    "w": 2,
+    "h": 4,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "counter23",
+    "label": "the grill",
+    "kind": "counter",
+    "x": 8,
+    "y": 26,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "bin24",
+    "label": "the old ashtray behind the shed",
+    "kind": "bin",
+    "x": 20,
+    "y": 28,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "chair25",
+    "label": "",
+    "kind": "chair",
+    "x": 18,
+    "y": 27,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "chair26",
+    "label": "",
+    "kind": "chair",
+    "x": 22,
+    "y": 27,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "chair27",
+    "label": "",
+    "kind": "chair",
+    "x": 18,
+    "y": 29,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "chair28",
+    "label": "",
+    "kind": "chair",
+    "x": 22,
+    "y": 29,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "desk29",
+    "label": "the patio table",
+    "kind": "desk",
+    "x": 28,
+    "y": 27,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree0",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 3,
+    "y": 26,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree1",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 35,
+    "y": 25,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree2",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 3,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree3",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 14,
+    "y": 32,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree4",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 33,
+    "y": 31,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree5",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 1,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree6",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 37,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree7",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 1,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "tree8",
+    "label": "a tree",
+    "kind": "tree",
+    "x": 37,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "car39",
+    "label": "a parked car",
+    "kind": "car",
+    "x": 4,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "car40",
+    "label": "a parked car",
+    "kind": "car",
+    "x": 26,
+    "y": 0,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dining_table",
+    "label": "the dining table",
+    "kind": "desk",
+    "x": 12,
+    "y": 11,
+    "w": 4,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair1",
+    "label": "",
+    "kind": "chair",
+    "x": 12,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair2",
+    "label": "",
+    "kind": "chair",
+    "x": 14,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair3",
+    "label": "",
+    "kind": "chair",
+    "x": 12,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair4",
+    "label": "",
+    "kind": "chair",
+    "x": 14,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair5",
+    "label": "",
+    "kind": "chair",
+    "x": 11,
+    "y": 11,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dchair6",
+    "label": "",
+    "kind": "chair",
+    "x": 16,
+    "y": 11,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "fruit_bowl",
+    "label": "the fruit bowl",
+    "kind": "fruit bowl",
+    "x": 26,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "cooler",
+    "label": "the beer cooler",
+    "kind": "beer cooler",
+    "x": 25,
+    "y": 26,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "dads_lighter",
+    "label": "Dad's lighter",
+    "kind": "lighter",
+    "x": 15,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "stairs_down",
+    "label": "the stairs",
+    "kind": "stairs",
+    "x": 19,
+    "y": 12,
+    "w": 1,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "stairs_up",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "stairs_up",
+    "label": "the stairs down",
+    "kind": "stairs",
+    "x": 57,
+    "y": 12,
+    "w": 1,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "stairs_down",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_yours",
+    "label": "your old door",
+    "kind": "door",
+    "x": 47,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_priyas",
+    "label": "Priya's old door",
+    "kind": "door",
+    "x": 57,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "door_upbath",
+    "label": "the upstairs bathroom door",
+    "kind": "door",
+    "x": 67,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "your_bed",
+    "label": "your old bed",
+    "kind": "bed",
+    "x": 44,
+    "y": 6,
+    "w": 2,
+    "h": 3,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "your_desk",
+    "label": "your old desk",
+    "kind": "desk",
+    "x": 49,
+    "y": 6,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "priyas_bed",
+    "label": "Priya's old bed",
+    "kind": "bed",
+    "x": 59,
+    "y": 6,
+    "w": 2,
+    "h": 3,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   },
+   {
+    "id": "up_sink",
+    "label": "the bathroom sink",
+    "kind": "counter",
+    "x": 69,
+    "y": 6,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false
+   }
+  ],
+  "areas": [
+   {
+    "name": "bathroom",
+    "x": 5,
+    "y": 16,
+    "w": 5,
+    "h": 6,
+    "door": "door_bath",
+    "desc": "small bathroom with a lock",
+    "floor": "#cfe0e8",
+    "outside": false
+   },
+   {
+    "name": "coat room",
+    "x": 11,
+    "y": 16,
+    "w": 10,
+    "h": 6,
+    "door": "door_coats",
+    "desc": "a bedroom with everyone's coats piled on the bed",
+    "floor": "#c4b6d6",
+    "outside": false
+   },
+   {
+    "name": "den",
+    "x": 22,
+    "y": 16,
+    "w": 12,
+    "h": 6,
+    "door": "door_den",
+    "desc": "quiet room off the living room; the football on the TV is muffled here",
+    "floor": "#9fb39a",
+    "outside": false
+   },
+   {
+    "name": "kitchen",
+    "x": 22,
+    "y": 6,
+    "w": 12,
+    "h": 9,
+    "door": "",
+    "desc": "Mom's domain: the turkey in the oven, pots on the stove, Priya laying out cheese on the island",
+    "floor": "#e2e5e8",
+    "outside": false
+   },
+   {
+    "name": "living room",
+    "x": 5,
+    "y": 6,
+    "w": 16,
+    "h": 9,
+    "door": "",
+    "desc": "the TV on with the football game; the big sofa where Dad and Nani sit",
+    "floor": "#b88f6a",
+    "outside": false
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 2,
+    "door": "",
+    "desc": "quiet residential street with parked cars",
+    "floor": "#4a4d52",
+    "outside": true
+   },
+   {
+    "name": "front yard",
+    "x": 0,
+    "y": 2,
+    "w": 40,
+    "h": 3,
+    "door": "",
+    "desc": "path to the front door; people arrive here",
+    "floor": "#7da35d",
+    "outside": true
+   },
+   {
+    "name": "backyard",
+    "x": 2,
+    "y": 24,
+    "w": 36,
+    "h": 9,
+    "door": "",
+    "desc": "string lights, a fire pit and a grill; people talk in small groups",
+    "floor": "#6f9b52",
+    "outside": true
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 40,
+    "h": 34,
+    "door": "",
+    "desc": "",
+    "floor": "",
+    "outside": true
+   },
+   {
+    "name": "your old room",
+    "x": 43,
+    "y": 6,
+    "w": 9,
+    "h": 4,
+    "door": "",
+    "desc": "",
+    "floor": "",
+    "outside": false
+   },
+   {
+    "name": "Priya's old room",
+    "x": 53,
+    "y": 6,
+    "w": 9,
+    "h": 4,
+    "door": "",
+    "desc": "",
+    "floor": "",
+    "outside": false
+   },
+   {
+    "name": "upstairs bathroom",
+    "x": 63,
+    "y": 6,
+    "w": 9,
+    "h": 4,
+    "door": "",
+    "desc": "",
+    "floor": "",
+    "outside": false
+   },
+   {
+    "name": "upstairs hallway",
+    "x": 43,
+    "y": 11,
+    "w": 29,
+    "h": 4,
+    "door": "",
+    "desc": "",
+    "floor": "",
+    "outside": false
+   }
+  ],
+  "spots": {
+   "front_door": [
+    12,
+    6
+   ],
+   "big_sofa": [
+    8,
+    8
+   ],
+   "dining_table": [
+    13,
+    9
+   ],
+   "kitchen_island": [
+    27,
+    9
+   ],
+   "stove": [
+    26,
+    7
+   ],
+   "den": [
+    27,
+    18
+   ],
+   "coat_room": [
+    15,
+    17
+   ],
+   "bathroom": [
+    7,
+    18
+   ],
+   "back_door": [
+    18,
+    23
+   ],
+   "shed": [
+    20,
+    27
+   ],
+   "cooler": [
+    24,
+    27
+   ],
+   "patio_table": [
+    29,
+    26
+   ],
+   "exit": [
+    12,
+    3
+   ],
+   "your_room": [
+    47,
+    8
+   ],
+   "upstairs_hall": [
+    50,
+    12
+   ],
+   "stairs": [
+    20,
+    12
+   ]
+  },
+  "floors": [
+   {
+    "name": "upstairs",
+    "level": 1,
+    "x": 42,
+    "y": 5,
+    "w": 31,
+    "h": 18,
+    "over": [
+     4,
+     5
+    ]
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "the player",
+   "color": "#4f8fe0",
+   "is_player": true,
+   "pos": [
+    12,
+    6
+   ]
+  },
+  {
+   "id": "mom",
+   "name": "Mom",
+   "role": "your mother, hosting",
+   "color": "#c0392b",
+   "traits": [
+    "controlling",
+    "proud",
+    "anxious host",
+    "loves loudly"
+   ],
+   "private": "You've told every relative that your kid will be a doctor in two years; your own mother never let you study, and this is the thing you're proudest of. The turkey is your mother-in-law's recipe and you're terrified it'll be dry. You suspect your husband started smoking again (you smelled it on his jacket) but haven't said anything yet. You'd hate a scene in front of Marcus, who you think looks down on the family.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 70,
+    "dad": 40,
+    "priya": 60,
+    "marcus": 10,
+    "nani": 20,
+    "leo": 50
+   },
+   "pos": [
+    26,
+    7
+   ],
+   "activity": "fussing over the turkey at the stove",
+   "today": "up since 6 cooking; the turkey has to come out at exactly 6:15",
+   "routines": [
+    {
+     "what": "baste the turkey",
+     "steps": [
+      {
+       "text": "opens the oven and bastes the turkey, muttering",
+       "move_to": "at:counter18",
+       "minutes": 2
+      }
+     ],
+     "every": 15
+    },
+    {
+     "what": "set the dining table",
+     "steps": [
+      {
+       "text": "carries plates to the dining table",
+       "move_to": "at:dining_table",
+       "minutes": 3
+      },
+      {
+       "text": "hurries back to the stove",
+       "move_to": "at:counter18",
+       "minutes": 0
+      }
+     ],
+     "start": "18:05"
+    }
+   ]
+  },
+  {
+   "id": "dad",
+   "name": "Dad",
+   "role": "your father",
+   "color": "#7f8c8d",
+   "traits": [
+    "avoids conflict",
+    "jokes when nervous",
+    "secretly stubborn"
+   ],
+   "private": "You started smoking again in September after losing $40,000 of the retirement savings on a friend's restaurant; Mom doesn't know about the money or the cigarettes. Leo caught you smoking last week and has been hinting he wants $50 to stay quiet. You secretly always wanted to cook for a living and never dared. You keep your lighter in your jacket on the guest bed.",
+   "base_mood": 45,
+   "opinion_base": {
+    "you": 65,
+    "mom": 50,
+    "priya": 55,
+    "marcus": 45,
+    "nani": 30,
+    "leo": 0
+   },
+   "pos": [
+    9,
+    8
+   ],
+   "activity": "watching football on the big sofa next to Nani",
+   "today": "hasn't slept well in weeks; the money is all he thinks about",
+   "routines": [
+    {
+     "what": "sneak a cigarette behind the shed",
+     "steps": [
+      {
+       "text": "mumbles something about checking the gutters",
+       "move_to": "at:door_back",
+       "minutes": 0
+      },
+      {
+       "text": "lights up behind the shed, glancing at the house",
+       "move_to": "at:bin24",
+       "use": "bin24:Have a smoke",
+       "minutes": 0
+      },
+      {
+       "text": "chews a mint and comes back inside",
+       "move_to": "at:sofa14",
+       "minutes": 0
+      }
+     ],
+     "needs": [
+      "lighter"
+     ],
+     "every": 35
+    }
+   ]
+  },
+  {
+   "id": "priya",
+   "name": "Priya",
+   "role": "your older sister",
+   "color": "#8e44ad",
+   "traits": [
+    "the good child",
+    "organised",
+    "keeps score"
+   ],
+   "private": "You're eight weeks pregnant and planned to announce it at dessert, with a cake that says 'Grandkid incoming'. You've avoided all alcohol tonight and hope nobody notices. The player told you last week, in confidence, that they're quitting med school to cook; you promised to keep it secret, but you think it's selfish and you're afraid it'll wreck your announcement. You know Marcus lost his job two weeks ago and you've both agreed not to tell your parents until he finds a new one.",
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 35,
+    "mom": 55,
+    "dad": 60,
+    "marcus": 70,
+    "nani": 45,
+    "leo": 30
+   },
+   "pos": [
+    28,
+    12
+   ],
+   "activity": "arranging cheese on a platter at the kitchen island",
+   "today": "a bit nauseous; the smell of the turkey is not helping",
+   "routines": [
+    {
+     "what": "step away from the kitchen smells",
+     "steps": [
+      {
+       "text": "slips into the bathroom, looking pale",
+       "move_to": "at:door_bath",
+       "minutes": 3
+      },
+      {
+       "text": "comes back, smoothing her shirt",
+       "move_to": "at:counter17",
+       "minutes": 0
+      }
+     ],
+     "every": 30,
+     "mood": "low"
+    }
+   ]
+  },
+  {
+   "id": "marcus",
+   "name": "Marcus",
+   "role": "Priya's husband",
+   "color": "#16a085",
+   "traits": [
+    "charming",
+    "proud",
+    "drinks when stressed"
+   ],
+   "private": "You were laid off from the consulting firm two weeks ago and haven't told your in-laws; Mom already thinks you're not good enough for Priya. You're on your third beer and starting to feel it. You actually like the player and think they should do what they want with their life; you'd back them up if asked.",
+   "base_mood": 40,
+   "opinion_base": {
+    "you": 50,
+    "mom": -10,
+    "dad": 40,
+    "priya": 75,
+    "nani": 20,
+    "leo": 25
+   },
+   "pos": [
+    23,
+    27
+   ],
+   "activity": "standing by the beer cooler out back, checking job sites on his phone",
+   "holding": [
+    "a beer"
+   ],
+   "today": "three rejections this week",
+   "routines": [
+    {
+     "what": "get another beer",
+     "steps": [
+      {
+       "text": "fishes a beer out of the cooler",
+       "move_to": "at:cooler",
+       "use": "cooler:Take a beer from {the}",
+       "minutes": 1
+      }
+     ],
+     "every": 25
+    }
+   ]
+  },
+  {
+   "id": "nani",
+   "name": "Nani",
+   "role": "your grandmother, Dad's mother",
+   "color": "#d35400",
+   "traits": [
+    "hard of hearing",
+    "blunt",
+    "sharp underneath"
+   ],
+   "private": "You know your son smokes again; you can smell it, and you think he's in some kind of trouble. You think Mom's turkey (your recipe) needs more salt. You adore the player and secretly think medicine is making them miserable; you'd say so out loud if someone gave you the chance. You hear only about half of what's said unless people speak up or come close.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 85,
+    "mom": 15,
+    "dad": 60,
+    "priya": 40,
+    "marcus": 30,
+    "leo": 50
+   },
+   "pos": [
+    7,
+    8
+   ],
+   "activity": "on the big sofa, pretending to watch football",
+   "routines": [
+    {
+     "what": "check on the turkey",
+     "steps": [
+      {
+       "text": "shuffles into the kitchen to peer at the oven",
+       "move_to": "near:mom",
+       "minutes": 2,
+       "say": "Did you salt it?"
+      },
+      {
+       "text": "shuffles back to the sofa",
+       "move_to": "at:sofa14",
+       "minutes": 0
+      }
+     ],
+     "every": 40,
+     "start": "17:40"
+    }
+   ],
+   "conditions": [
+    {
+     "label": "hard of hearing",
+     "effects": {
+      "hearing": 0.5
+     }
+    }
+   ]
+  },
+  {
+   "id": "leo",
+   "name": "Leo",
+   "role": "your 16-year-old cousin, staying for the holiday",
+   "color": "#f1c40f",
+   "traits": [
+    "bored",
+    "nosy",
+    "chaotic",
+    "secretly kind"
+   ],
+   "private": "You saw Uncle Raj (Dad) smoking behind the shed last week and you've been joking that it'll cost him $50. You'd never actually tell; you just like having something on him. You think the player is the only cool adult here. You're hungry and keep sneaking food.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 70,
+    "mom": 30,
+    "dad": 20,
+    "priya": 10,
+    "marcus": 40,
+    "nani": 60
+   },
+   "pos": [
+    47,
+    7
+   ],
+   "activity": "sprawled on your old bed upstairs, on his phone",
+   "routines": [
+    {
+     "what": "sneak a snack",
+     "steps": [
+      {
+       "text": "wanders into the kitchen and grabs some fruit",
+       "move_to": "at:counter17",
+       "use": "fruit_bowl:Take an apple from {the}",
+       "minutes": 1
+      },
+      {
+       "text": "heads back upstairs",
+       "move_to": "at:your_bed",
+       "minutes": 0
+      }
+     ],
+     "every": 20
+    }
+   ]
+  },
+  {
+   "id": "biscuit",
+   "name": "Biscuit",
+   "role": "the family's golden retriever",
+   "color": "#e5b567",
+   "looks": {
+    "species": "dog",
+    "breed": "golden retriever",
+    "size": "large"
+   },
+   "traits": [
+    "greedy",
+    "loves everyone",
+    "steals food"
+   ],
+   "private": "You are a dog. The turkey smell is the best thing that has ever happened. You follow whoever holds food. You don't understand words, only tone.",
+   "base_mood": 80,
+   "opinion_base": {
+    "you": 90,
+    "mom": 70,
+    "dad": 80,
+    "priya": 60,
+    "marcus": 75,
+    "nani": 70,
+    "leo": 85
+   },
+   "pos": [
+    24,
+    9
+   ],
+   "activity": "lying in the middle of the kitchen floor, staring at the oven",
+   "routines": [
+    {
+     "what": "beg at the stove",
+     "steps": [
+      {
+       "text": "sits by the stove and whines",
+       "move_to": "near:mom",
+       "minutes": 2
+      }
+     ],
+     "every": 10
+    }
+   ]
+  }
+ ],
+ "events": [
+  {
+   "id": "timer",
+   "earliest_minute": 6,
+   "text": "The oven timer shrieks. Mom yells: \"Nobody open that oven!\"",
+   "thoughts": {
+    "mom": {
+     "label": "The turkey!",
+     "mood": -5,
+     "minutes_left": 15
+    }
+   },
+   "at": "stove",
+   "perceived_by": [
+    "hearing"
+   ],
+   "loudness": "shout"
+  },
+  {
+   "id": "smoke_alarm",
+   "earliest_minute": 18,
+   "text": "The smoke alarm goes off in the kitchen. Gravy has boiled over onto the burner.",
+   "thoughts": {
+    "mom": {
+     "label": "Everything's going wrong",
+     "mood": -10,
+     "minutes_left": 30
+    },
+    "biscuit": {
+     "label": "SCARY NOISE",
+     "mood": -15,
+     "minutes_left": 5
+    }
+   },
+   "moves": {
+    "biscuit": "den"
+   },
+   "at": "kitchen",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "alarm"
+  },
+  {
+   "id": "dinner_call",
+   "earliest_minute": 35,
+   "text": "Mom calls out: \"Dinner! Everybody to the table, NOW, while it's hot!\"",
+   "moves": {
+    "mom": "dining_table",
+    "dad": "dining_table",
+    "nani": "dining_table"
+   },
+   "at": "dining_table",
+   "perceived_by": [
+    "hearing"
+   ],
+   "loudness": "shout"
+  },
+  {
+   "id": "priya_toast",
+   "earliest_minute": 50,
+   "needs": [
+    "priya"
+   ],
+   "text": "Priya taps her water glass with a fork: \"Okay, everyone, Marcus and I have some news...\"",
+   "thoughts": {
+    "priya": {
+     "label": "Now or never",
+     "mood": 5,
+     "minutes_left": 20
+    }
+   },
+   "at": "dining_table",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "talk"
+  }
+ ]
+}

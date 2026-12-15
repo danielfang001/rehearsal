@@ -15,7 +15,10 @@ from pydantic import BaseModel, Field, model_validator
 from rehearsal.looks import Looks, fill
 
 MOOD_MIN, MOOD_MAX = 0, 100
-BREAK_MOOD = 15  # below this a character has had enough and leaves
+# RimWorld-style mental breaks: (tier, below this mood, mean game minutes before a break happens down there).
+# Lowest first. engine.check_breaks rolls the chance; the scene plays the break from the person's when_upset.
+BREAKS = [("extreme", 8, 3), ("major", 20, 10), ("minor", 35, 30)]
+RELIEF = {"minor": 4, "major": 8, "extreme": 12}  # "let it out" thought after a break, so breaks don't chain
 
 
 class Thought(BaseModel):
@@ -25,6 +28,42 @@ class Thought(BaseModel):
     mood: int
     minutes_left: float
     kind: str = ""  # thoughts of the same kind ("another excuse") stack with less effect each time
+    situational: bool = False  # true while something around them is true (the TV is on); worked out by code
+
+
+class Situation(BaseModel):
+    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The builder
+    writes these per person; engine.situations checks them whenever the clock moves, with no model call. Every
+    condition given must hold."""
+
+    label: str  # the thought, as they'd feel it: "TV blaring during dinner"
+    mood: int
+    near: str = ""  # an object id or kind within 5 tiles (or in their area): "tv", "kettle_2"
+    state: str = ""  # ...and that object is in this state: "on"
+    person: str = ""  # this person is around (they see or hear each other): a character id
+    area: str = ""  # they're in this area: "garden"
+    crowd: int = 0  # at least this many other people in their area
+    alone: bool = False  # nobody else can see or hear them
+
+
+class Need(BaseModel):
+    """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
+    `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
+
+    name: str  # "hunger"
+    level: float = 80  # 0 empty, 100 full; the scenario's start (skipped lunch: 30)
+    per_hour: float = 10  # how much it drops each game hour
+    low: float = 30  # below this they feel it
+    feeling: str = ""  # the thought while low: "Starving"
+    mood: int = -4
+    filled_by: list[str] = []  # uses that fill it, by a word in their label: ["Eat", "Drink"]
+
+
+class Break(BaseModel):
+    """A mental break about to happen: the next scene with this person plays it."""
+
+    tier: Literal["minor", "major", "extreme"]
+    since: int  # clock
 
 
 class Memory(BaseModel):
@@ -34,6 +73,20 @@ class Memory(BaseModel):
     delta: int
     reason: str
     minutes_left: float
+
+
+# What a condition can change, and how (docs/SENSES.md). The labels of conditions are free; these names are fixed,
+# because the game reads them. Each is a multiplier: 1 is ordinary.
+STATS = {
+    "hearing": "how far they hear: 0.5 hard of hearing, 0.1 headphones on, 0 deaf, 1.5 sharp ears",
+    "sight": "how far they see: 0.5 short-sighted without glasses, 0 blind",
+}
+
+
+class Condition(BaseModel):
+    """Something about a person's body or situation that changes a stat: "hard of hearing" {"hearing": 0.5}."""
+    label: str  # free text, written by the builder or the user
+    effects: dict[str, float]  # stat (from STATS) -> multiplier
 
 
 class Character(BaseModel):
@@ -62,6 +115,9 @@ class Character(BaseModel):
     plan: "Commitment | None" = None  # something they agreed to do with the player
     errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
     routines: "list[Routine]" = []  # what they do on their own now and then, on this map
+    bothers: list[Situation] = []  # what around them changes their mood while it's true (written by the builder)
+    needs: list[Need] = []  # what runs down and gets filled: hunger, tiredness, a smoke
+    breaking: Break | None = None  # at their limit: the next scene with them plays the break
     free_since: int = 0  # clock when their last errand ended
     looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
     # from their character file in the library (see library.py), when the scenario links one
@@ -69,6 +125,7 @@ class Character(BaseModel):
     about: str = ""  # who they are
     voice: str = ""  # how they talk
     sayings: list[str] = []  # things they really say, word for word
+    conditions: list[Condition] = []  # what changes how they hear and see (STATS)
     when_upset: str = ""  # what they usually do when upset
     unsaid: str = ""  # what they never say out loud
     lets_go: str = ""  # how long a hurt stays: library.LETS_GO
@@ -95,6 +152,16 @@ class Character(BaseModel):
         return max(-100, min(100, total))
 
 
+
+def sense(c: Character | None, stat: str) -> float:
+    """A person's stat: their conditions' multipliers together (1 with none), between 0 and 3."""
+    if c is None:
+        return 1.0
+    v = 1.0
+    for cond in c.conditions:
+        v *= cond.effects.get(stat, 1.0)
+    return max(0.0, min(3.0, v))
+
 class ErrandStep(BaseModel):
     """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
 
@@ -105,6 +172,7 @@ class ErrandStep(BaseModel):
     minutes: float = 0  # time spent on the step once there
     say: str = ""  # a line said on the way (to nobody in particular)
     take: str = ""  # pick up this object (furniture id): it goes into their hands and off the map
+    checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:sam"; if not, they give up
 
 
 class Errand(BaseModel):
@@ -133,6 +201,7 @@ class Routine(BaseModel):
     end: str = ""  # not after this clock time
     at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
     mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
+    need: str = ""  # only when this need is low ("hunger"); finishing it fills the need
     last: int = -1  # clock when it last started (-1 never)
 
 
@@ -157,12 +226,14 @@ class Furniture(BaseModel):
     spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
     spec_n: int = 0
     carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
+    link: str = ""  # stairs: the id of the stairs at the other end (on another floor); walking onto one goes there
     since: list = []  # [state, game second] when it got into this state, for states that end by themselves
     # Off the map (in World.things): in someone's hands, or inside another object. See things.py.
     held_by: str = ""  # a person's id
     inside: str = ""  # a container's id (a bin, the fruit bowl)
     condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
-    filled: bool = False  # a container's starting contents (its kind's `contains`) were put in
+    filled: bool = False  # a container's starting contents were put in (set in play; a scenario's is ignored)
+    contains: dict[str, int] | None = None  # what this one starts with, instead of its kind's `contains`: {} = empty
 
 
 class Area(BaseModel):
@@ -202,6 +273,21 @@ GROUND = Cell()
 _CODES = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!$%&*+-/<=>?@^_~"
 
 
+class Floor(BaseModel):
+    """A floor above or below the ground floor (docs/FLOORS.md). It's its own block of the tile grid, beside the
+    ground floor, the way a plan shows floors side by side; `over` is the ground-floor tile its top-left corner
+    sits over. Plain tiles ('.') in its block are open air: nobody walks there. Stairs (furniture with `link`)
+    join it to the floor below. The browser shows one floor at a time."""
+
+    name: str  # "upstairs", "basement", "second floor"
+    level: int  # 1 is the floor above the ground, 2 the one above that, -1 the basement
+    x: int
+    y: int
+    w: int
+    h: int
+    over: tuple[int, int]  # the ground-floor tile under this block's top-left corner
+
+
 class Room(BaseModel):
     """The whole lot, as a grid of tiles. `tiles` is one string per row, one character per tile; `key` says what
     each character means ("." is plain grass). Walls are tiles; doors are furniture standing on a wall tile.
@@ -216,6 +302,7 @@ class Room(BaseModel):
     furniture: list[Furniture]
     areas: list[Area] = []
     spots: dict[str, tuple[int, int]]  # named landmarks: "coffee_machine", "your_desk"
+    floors: list[Floor] = []  # floors above and below the ground floor; everything else is the ground floor
 
     @model_validator(mode="after")
     def _grid(self):
@@ -231,6 +318,24 @@ class Room(BaseModel):
             return GROUND
         ch = self.tiles[y][x]
         return GROUND if ch == "." else self.key.get(ch, GROUND)
+
+    def floor_at(self, t: tuple[int, int]) -> "Floor | None":
+        """The floor this tile belongs to; None for the ground floor (everything outside the floors' blocks)."""
+        return next((f for f in self.floors if f.x <= t[0] < f.x + f.w and f.y <= t[1] < f.y + f.h), None)
+
+    def level(self, t: tuple[int, int]) -> int:
+        f = self.floor_at(t)
+        return f.level if f else 0
+
+    def on_plan(self, t: tuple[int, int]) -> tuple[int, int]:
+        """Where this tile is over (or under) the ground floor: the same spot seen from above."""
+        f = self.floor_at(t)
+        return (t[0] - f.x + f.over[0], t[1] - f.y + f.over[1]) if f else t
+
+    def open_air(self) -> set[tuple[int, int]]:
+        """Plain tiles inside a floor's block: nothing there to stand on."""
+        return {(x, y) for f in self.floors for y in range(f.y, f.y + f.h) for x in range(f.x, f.x + f.w)
+                if 0 <= y < self.height and 0 <= x < self.width and self.tiles[y][x] == "."}
 
     def wall_tiles(self) -> set[tuple[int, int]]:
         walls = {ch for ch, c in self.key.items() if c.wall}
@@ -298,6 +403,8 @@ class Room(BaseModel):
         self.furniture = keep
         self.spots = {k: (v[0] + west, v[1] + north) for k, v in self.spots.items()
                       if 0 <= v[0] + west < w and 0 <= v[1] + north < h}
+        for f in self.floors:  # a floor's block, and the ground it sits over, both move with the ground
+            f.x, f.y, f.over = f.x + west, f.y + north, (f.over[0] + west, f.over[1] + north)
         self.sync()
 
     def sync(self) -> None:
@@ -334,6 +441,8 @@ class Room(BaseModel):
         for y, row in enumerate(self.tiles):
             for x, ch in enumerate(row):
                 c = GROUND if ch == "." else self.key.get(ch, GROUND)
+                if self.floors and self.floor_at((x, y)):
+                    continue  # the building's box is the ground floor's; other floors are drawn beside it
                 if c.wall or (c.area and not getattr(self.area(c.area), "outside", True)):
                     bx = [x, y, x, y] if not bx else [min(bx[0], x), min(bx[1], y), max(bx[2], x), max(bx[3], y)]
         self.building = Rect(x=bx[0], y=bx[1], w=bx[2] - bx[0] + 1, h=bx[3] - bx[1] + 1) if bx else None
@@ -474,7 +583,10 @@ class StoryEvent(BaseModel):
     thoughts: dict[str, Thought] = {}  # character id -> thought it causes
     moves: dict[str, str] = {}  # character id -> place ("coffee_machine", "near:you")
     returns: list[str] = []  # characters who come back
-    everyone: bool = False  # everyone present notices it (a notification on every screen)
+    everyone: bool = False  # everyone present notices it (a notification on every screen); ignored with `at`
+    at: str = ""  # where it happens: an object id, landmark or area ("stove", "kitchen"); "" = around the people in it
+    perceived_by: list[Literal["hearing", "seeing"]] = []  # the senses that notice it, from `at`
+    loudness: Literal["", "talk", "shout", "alarm"] = ""  # for hearing: how far it carries (world_map.LOUDNESS)
     needs: list[str] = []  # skip the event if any of these characters has left
 
 
