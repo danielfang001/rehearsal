@@ -47,9 +47,9 @@ def _system() -> str:
             "can do, what they must say), and only then to sort them. A new entry needs its home `category`, the "
             "most specific that fits; \"other\" only if none does, and then `new_category` says what category it "
             "would need. In the entry, `also` lists more categories it takes attributes from (a candle: home "
-            "lighting, also consumable). Anything consumable (eaten, drunk, smoked, burned down) must say in "
-            "`leaves` what's left when it's finished: one of the kinds in the catalog (LEFTOVERS) or \"\" for "
-            "nothing.\nCARRIED THINGS IN THE CATALOG: "
+            "lighting, also consumable). Anything consumable (eaten, drunk, smoked, burned down) needs a use of its "
+            "own that finishes it, with what that leaves: {\"finish\": \"empty bottle\"} in its effects, one of the "
+            "kinds in the catalog (LEFTOVERS), or {\"finish\": \"\"} for nothing.\nCARRIED THINGS IN THE CATALOG: "
             + ", ".join(sorted(k for k, v in catalog.KINDS.items() if v.portable and k != "thing"))
             + "\nLEFTOVERS: " + ", ".join(sorted(k for k in catalog.KINDS if catalog.in_category(k, "trash"))))
 

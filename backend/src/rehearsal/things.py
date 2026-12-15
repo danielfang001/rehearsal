@@ -148,13 +148,15 @@ def hand(w: World, giver: Character, t: Furniture, to: Character) -> bool:
 
 def set_condition(w: World, t: Furniture, words: str) -> None:
     """The model's words for how it is now ("a few sips taken", "gone cold"). "gone" (eaten, drunk, used up) is
-    only allowed when its kind's author gave it a finishing use: then it's finished as that use would. Otherwise
-    nothing changes (a sofa isn't "gone" because a scene says so)."""
+    only allowed when its kind's author gave it a finishing use: then it's finished as the first one would, leaving
+    what that use leaves. Otherwise nothing changes (a sofa isn't "gone" because a scene says so)."""
     if bare(words).rstrip(".") in GONE:
         from rehearsal import catalog
         k = catalog.KINDS.get(t.kind)
-        if (t.kind == "thing" and t.label) or (k and catalog.finishing(k)):
-            finish(w, t)
+        if t.kind == "thing" and t.label:
+            finish(w, t, "")
+        elif k and catalog.finishing(k):
+            finish(w, t, catalog.leftover(catalog.finishing(k)[0]))
         else:
             logging.getLogger("rehearsal").warning("%s (%s) can't be finished: its kind has no use that finishes it", t.id, t.kind)
         return
@@ -171,10 +173,11 @@ def gone(w: World, t: Furniture) -> None:
     refresh(w)
 
 
-def finish(w: World, t: Furniture) -> bool:
-    """The one way anything is finished, from a use, a scene or an errand: a consumable becomes what its kind
-    leaves ("empty bottle"), or is gone if it leaves nothing. Something that isn't consumable can't be finished
-    (a sofa): refused, so the log doesn't say it happened. Removing a thing for other reasons is gone()."""
+def finish(w: World, t: Furniture, leaves: str) -> bool:
+    """The one way anything is finished, by one of its finishing uses (a scene's "gone" picks the first): a
+    consumable becomes what that use `leaves` ("empty bottle"), or is gone if it leaves nothing (""). Something
+    that isn't consumable can't be finished (a sofa): refused, so the log doesn't say it happened. Removing a thing
+    for other reasons is gone()."""
     from rehearsal import catalog
     k = catalog.KINDS.get(t.kind)
     if t.kind == "thing" and t.label:  # a stand-in not drawn yet (drawer.py): its kind is unknown, so it just goes
@@ -183,8 +186,8 @@ def finish(w: World, t: Furniture) -> bool:
     if not k or not k.consumable:
         logging.getLogger("rehearsal").warning("can't finish %s (%s): not consumable", t.id, t.kind)
         return False
-    if k.leaves and k.leaves in catalog.KINDS:
-        become(w, t, k.leaves)
+    if leaves and leaves in catalog.KINDS:
+        become(w, t, leaves)
     else:
         gone(w, t)
     return True

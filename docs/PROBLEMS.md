@@ -52,6 +52,15 @@ Entries: Dad's music.
 
 ## Entries
 
+### The builder's new kinds ignored their categories' defaults
+- **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't
+  consumable.
+- **Tags:** invented world
+- **Cause:** `make_object` passed the entry with every field filled in (`model_dump(exclude_none=True)`), so
+  unwritten fields like `consumable: false` or `portable: false` overrode what the categories give.
+- **Proposed fix:** pass only the fields the builder wrote (`exclude_unset=True`).
+- **Status:** fixed. None of your saved kinds was affected: they were all made before categories gave defaults.
+
 ### Thanksgiving's text said football and loud music; the map's TV was off
 - **Seen:** 2026-12-15, checking the music fix with real turns: Dad still "raises his voice over the music".
 - **Tags:** scenario text contradicts the map
@@ -71,9 +80,9 @@ Entries: Dad's music.
 - **Proposed fix:** the object check prefers an object's own use when one fits ("finishes the beer" is Drink, not
   gone). A prompt change: test with real-model turns.
 - **Status:** fixed by fixing the design: what a thing becomes when finished lived on one use (Drink), so a
-  scene saying "gone" skipped it. Now a kind says what it `leaves` (the `consumable` category requires it), its
-  author marks which uses finish it (`finish`), and scenes, errands and the player finish things only through
-  those uses (docs/CATEGORIES.md). The fix proposed above (prefer the use) was a patch.
+  scene saying "gone" skipped it. Now the kind's author marks which uses finish it and what each leaves
+  (`{"finish": "empty bottle"}`), the `consumable` category requires one, and scenes, errands and the player
+  finish things only through those uses (docs/CATEGORIES.md). The fix proposed above (prefer the use) was a patch.
 
 ### "You hand the beer to Marcus" with the beer still in your hand
 - **Seen:** 2026-12-15, Thanksgiving: "grab a beer from the cooler and hand it to Marcus".

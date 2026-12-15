@@ -318,7 +318,7 @@ try {
   check(inFood.includes("apple") && !inFood.includes("sofa") && !inFood.includes("beer"), `Food shows only food (${inFood.join(", ")})`);
   await page.click('#startList .slot[data-id="apple"]');
   check(await until(() => document.querySelector("#oCat")?.value === "consumable/food/fruit", 5000), "the apple shows its home category, fruit");
-  check((await text("#startDetail")).includes("leaves apple core"), "the apple says what it leaves when finished");
+  check((await text("#startDetail")).includes("(finishes it, leaves apple core)"), "the apple's Eat says it finishes it and leaves a core");
   await shot("objects-apple");
   check(await until(() => (document.querySelector("#startDetail .opic img")?.naturalWidth ?? 0) > 50, 5000), "the picked object is drawn, large");
   await page.keyboard.press("ArrowRight");

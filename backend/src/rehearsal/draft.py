@@ -1124,11 +1124,12 @@ class MakeObject(BaseModel):
                   "takes attributes from (a candle: home \"lighting\", also [\"consumable\"]). Each category, and every "
                   "level above it, gives its kinds what's in [gives ...]: don't write those again, only what's "
                   "different (an orange's own \"Peel and eat\" replaces food's Eat; any uses of its own replace the "
-                  "categories'). What's in [requires ...] the kind must write itself: a consumable's `leaves`, what's "
-                  "left when it's finished (\"empty bottle\"; make that kind first; \"\" for nothing). Which uses finish "
-                  "it is yours to say: put {\"finish\": true} in their effects (Drink, Eat, Smoke; not Roll it on the "
-                  "floor); only a consumable can have one. `gone` takes a thing away without finishing it. Every kind "
-                  "needs a `look`. Categories: "
+                  "categories'). What's in [requires ...] the kind must write itself. `finish`: a consumable needs at "
+                  "least one use of its own that finishes it, and which ones is yours to say (Drink, Eat, Smoke; not "
+                  "Roll it on the floor). Put {\"finish\": \"<what's left>\"} in that use's effects: \"empty bottle\" "
+                  "(make that kind first), or \"\" for nothing. Different uses can leave different things (Eat leaves "
+                  "an apple core, Eat it whole leaves nothing). Only a consumable can have a finishing use. `gone` takes "
+                  "a thing away without finishing it. Every kind needs a `look`. Categories: "
                   + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
@@ -1155,7 +1156,7 @@ class MakeObject(BaseModel):
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png
-    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_none=True), "category": a.category.strip()},
+    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_unset=True), "category": a.category.strip()},  # only what it wrote: unwritten fields come from its categories
                             new_category=a.new_category)
     name = a.name.lower().strip()
     missing = [x for x in k.contains if x not in catalog.KINDS]

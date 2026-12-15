@@ -8,9 +8,8 @@ export interface ObjectInfo {
   traits: string[]; states: string[]; uses: string[]; contains: Record<string, number>;
   from_category: string[]; // fields it gets from its categories' defaults, not its own entry
   also: string[]; // more categories it takes attributes from
-  leaves: string | null; // a consumable's leftover when finished ("" nothing, null not said)
   needs: string[]; // fields its categories require that it doesn't give
-  finishes: string[]; // the uses its author marked as finishing it
+  finishes: Record<string, string>; // the uses its author marked as finishing it, and what each leaves ("" nothing)
 }
 interface Category { label: string; desc: string }
 
@@ -161,12 +160,11 @@ export class ObjectsTab {
         <label class="cf"><span>Home category</span><select id="oCat">${options}</select>
           <small>${esc(desc || this.catLabel(o.category))}${o.category === "other" ? ". Not sorted: pick where it belongs, or leave it so a new category can be made for it." : ""}</small></label>
         ${row("Also in", o.also.map((c) => esc(this.catLabel(c))).join("<br>"))}
-        ${o.traits.includes("consumable") ? row("When finished", o.leaves === null ? "" : o.leaves ? `leaves ${esc(o.leaves)}` : "leaves nothing") : ""}
-        ${o.needs.length ? row("Missing", `<span class="neg">${o.needs.map(esc).join(", ")}</span>: its categories require it`) : ""}
+        ${o.needs.length ? row("Missing", `<span class="neg">${o.needs.map((f) => esc(f === "finish" ? "a use that finishes it" : f)).join(", ")}</span>: its categories require it`) : ""}
         ${row("Other names", o.aliases.map(esc).join(", "))}
         ${row("What it is", o.traits.map(esc).join(", "))}
         ${row("States", o.states.map(esc).join(", "))}
-        ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name)) + (o.finishes.includes(u) ? ` <span class="muted">(finishes it)</span>` : "")).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
+        ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name)) + (u in o.finishes ? ` <span class="muted">(finishes it, ${o.finishes[u] ? `leaves ${esc(o.finishes[u])}` : "nothing left"})</span>` : "")).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
         ${o.traits.includes("carried") ? row("Free with carrying", "Take, Put down, Give, Throw away") : ""}
         ${row("Comes with", contains)}
         ${o.from_category.length ? `<p class="hint">From its categories: ${esc(o.from_category.map((f) => ({ portable: "carried", on_top: "stands on tables",
