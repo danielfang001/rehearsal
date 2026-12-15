@@ -10,3 +10,5 @@ explaining; change the entry when its meaning changes.
 - **Object**: one real thing in the world, an instance of a kind. Example: one of the 6 beers in the cooler.
 - **Use**: something you can do with a kind, from the catalog or its category. Example: "Give {the} to {name}"
   for anything portable, "Drink {the}" for drinks.
+- **Check**: a condition a plan or errand step needs when it comes, asked of the world then. Example:
+  `here:marcus` ("Marcus isn't around" if he left). See docs/PLANS.md.

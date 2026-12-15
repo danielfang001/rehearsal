@@ -160,6 +160,44 @@ def bind(w: World, r: str, who: Character) -> tuple[str, str]:
     return (f"{t.id}:{rest}", "") if t else ("", want)
 
 
+CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
+          "state:<object id>:<state>")
+
+
+def check(w: World, cond: str, who: Character | None = None) -> str:
+    """A condition a plan or errand step needs before it runs (docs/PLANS.md), asked of the world as it is now.
+    "" if it holds, otherwise why not, worded to follow "but": "Marcus isn't around", "there's no beer in the
+    cooler". The forms are CHECKS; an unknown one is logged and passes."""
+    from rehearsal import things
+    what, _, rest = cond.partition(":")
+    obj = lambda i: next((x for x in [*w.room.furniture, *w.things] if x.id == i), None)
+    if what == "holding" and who:
+        return "" if any(matches(t, rest) for t in things.held(w, who)) else f"there's no {rest.split('/')[-1]} in hand"
+    if what == "here":
+        c = next((c for c in w.characters if c.id == rest), None)
+        return "" if c and c.status == "present" else f"{c.name if c else rest} isn't around"
+    if what == "has":
+        fid, _, want = rest.partition(":")
+        f = obj(fid)
+        if not f:
+            return f"there's no {fid.replace('_', ' ')}"
+        return "" if any(matches(t, want) for t in things.inside(w, f)) else f"there's no {want.split('/')[-1]} in {the(f)}"
+    if what == "state":
+        fid, _, st = rest.partition(":")
+        f = obj(fid)
+        if not f:
+            return f"there's no {fid.replace('_', ' ')}"
+        now = state_of(f)
+        return "" if now == st else f"{the(f)} is {now}" if now else f"{the(f)} isn't {st}"
+    log_.warning("unknown check %r", cond)
+    return ""
+
+
+def first_failed(w: World, conds: list[str], who: Character | None = None) -> str:
+    """Why the first condition that doesn't hold fails, or "" if they all hold."""
+    return next((r for r in (check(w, c, who) for c in conds) if r), "")
+
+
 def held_listing(w: World, who: Character) -> str:
     """For the planner: what each kind the person could pick up here can be used for once in hand, by kind
     ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""

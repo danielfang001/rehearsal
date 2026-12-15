@@ -147,6 +147,7 @@ class ErrandStep(BaseModel):
     minutes: float = 0  # time spent on the step once there
     say: str = ""  # a line said on the way (to nobody in particular)
     take: str = ""  # pick up this object (furniture id): it goes into their hands and off the map
+    checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:sam"; if not, they give up
 
 
 class Errand(BaseModel):

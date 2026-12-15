@@ -305,8 +305,13 @@ function showPreview(p: ActionPlan, editing = false) {
     ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say ?? "")}</textarea></label>` : "";
   const add = (s: PlanStep, i: number) => open(s, i) ? ""
     : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
+  // Plan detail (settings): the summary only, the steps, or also how each step runs (docs/PLANS.md)
+  const detail = $<HTMLSelectElement>("planDetail").value;
+  const how = (s: PlanStep) => detail !== "full" ? "" : `<div class="muted small how">${esc([
+    s.use ? `uses ${s.use}` : "", s.checks?.length ? `checks ${s.checks.join(", ")}` : "", `if it fails: ${s.if_fails ?? "stop"}`,
+  ].filter(Boolean).join(" · "))}</div>`;
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
-    <ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${says(s, i)}</li>`).join("")}</ol>
+    ${detail === "summary" ? "" : `<ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${how(s)}${says(s, i)}</li>`).join("")}</ol>`}
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>
     <div class="buttons"><button id="pvGo">${reworded ? "Update the plan (Enter)" : "Do it (Enter)"}</button><button id="pvCancel" class="small">${editing ? "Cancel" : "Retype"}</button></div>`;
   $("pvGo").onclick = confirmPlan;
@@ -657,6 +662,11 @@ $("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); 
 $("spoilers").onchange = () => { renderInspector(); renderLog(state.world); };
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
 $("detail").onchange = () => localStorage.setItem("detail", $<HTMLInputElement>("detail").checked ? "on" : "off");
+$<HTMLSelectElement>("planDetail").value = localStorage.getItem("planDetail") ?? "steps";
+$("planDetail").onchange = () => {
+  localStorage.setItem("planDetail", $<HTMLSelectElement>("planDetail").value);
+  if (pending) showPreview(pending, pendingLeftover);
+};
 $<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") === "on";
 $("leakCheck").onchange = () => localStorage.setItem("leakCheck", $<HTMLInputElement>("leakCheck").checked ? "on" : "off");
 $("expand").onclick = () => $("convo").classList.toggle("expanded");

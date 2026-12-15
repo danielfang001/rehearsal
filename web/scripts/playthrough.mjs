@@ -91,6 +91,22 @@ try {
     "their routine steps show in the log");
   await shot("routines");
 
+  // 4b2. Plan detail (settings): Full shows how each step runs; Summary hides the steps
+  await page.evaluate(() => { localStorage.setItem("planDetail", "full"); const el = document.getElementById("planDetail"); el.value = "full"; });
+  await page.click("#modeBtn"); // Do
+  await page.click("#input");
+  await page.keyboard.type("stretch my arms");
+  await page.keyboard.press("Enter");
+  check(await until(() => !document.getElementById("preview").hidden && !!document.querySelector("#preview .how"), 10000)
+        && (await text("#preview .how")).includes("if it fails: stop"), "Plan detail Full shows how each step runs");
+  await shot("plan-full");
+  await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "summary"; el.dispatchEvent(new Event("change")); });
+  check(await until(() => !document.querySelector("#preview ol"), 3000), "Plan detail Summary hides the steps");
+  await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "steps"; el.dispatchEvent(new Event("change")); });
+  check(await until(() => !!document.querySelector("#preview ol") && !document.querySelector("#preview .how"), 3000), "Plan detail Steps shows steps only");
+  await page.click("#pvCancel");
+  if ((await page.evaluate(() => document.getElementById("modeBtn").textContent)) !== "Say") await page.click("#modeBtn");
+
   // 4c. things in hands are drawn: take an apple from the roommates' fruit bowl through its menu
   const took = await page.evaluate(async () => {
     const items = await fetch("/api/menu?x=21&y=9").then((r) => r.json());

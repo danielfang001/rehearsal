@@ -26,6 +26,7 @@ class PlanStep(BaseModel):
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
     conditions: list[ThingCondition] = []  # objects whose condition this step changes ("half-eaten", "gone")
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
+    checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:marcus", "has:cooler:beer"
     if_fails: Literal["stop", "skip"] = "stop"  # the step can't happen: drop the rest of the plan, or go on without it
 
 
@@ -77,6 +78,10 @@ Rules:
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
   {name}@marcus" hands Marcus the beer the player holds when that step comes; "held:drink:..." any drink. The
   game matches it when the step runs, so it works for a beer taken from the cooler two steps before.
+  `checks`: conditions that must hold when the step comes, checked then, usually []. Use them when the player's
+  words make the step depend on something ("if Marcus is still out back", "if there's beer left", "if the TV's
+  on"): "here:<person id>", "has:<object id>:<kind or category>", "holding:<kind or category>",
+  "state:<object id>:<state>". A use already fails by itself when it can't happen (an empty cooler, nothing in hand).
   `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
   still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,

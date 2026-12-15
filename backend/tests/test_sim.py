@@ -2166,3 +2166,70 @@ def test_the_planner_is_shown_what_held_things_can_do():
     d = place_description(server.load_scenario("thanksgiving"))
     line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
     assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line
+
+
+def test_a_check_that_fails_stops_the_plan_with_the_reason():
+    """"Hand Marcus a beer if he's still out back": the step checks he's here when it comes."""
+    from rehearsal import uses
+    w = server.load_scenario("thanksgiving")
+    w.char("marcus").status = "left"
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    s = _step("hand Marcus a beer", "held:beer:Give {the} to {name}@marcus")
+    s.checks = ["here:marcus"]
+    run_steps(w, clip, [s, _step("wave")], set(), checkpoints=False)
+    assert [l.text for l in w.log if l.speaker == "you"] == ["try to hand Marcus a beer, but Marcus isn't around."]
+    # each check form, asked of the world as it is
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    assert uses.check(w, "has:cooler:beer") == "" and uses.check(w, "has:cooler:drink") == ""
+    assert uses.check(w, "has:fruit_bowl:beer") == "there's no beer in the fruit bowl"
+    assert uses.check(w, "holding:beer", me) == "there's no beer in hand"
+    assert uses.check(w, "holding:drink", w.char("marcus")) == ""
+    assert uses.check(w, "state:tv15:on") == "the TV is off"
+
+
+def test_errands_bind_what_is_in_hand_and_give_up_on_a_failed_check():
+    """Errands use the same rules as the player's plans: held:<kind> is matched when the step runs, and a
+    failed check ends the errand with the reason."""
+    from rehearsal.state import ErrandStep, Routine
+    w = server.load_scenario("thanksgiving")
+    for c in w.characters:
+        c.routines, c.errand = [], None
+    h, m = (int(v) for v in w.start_time.split(":"))
+    soon = f"{h:02d}:{m + 1:02d}"
+    w.char("marcus").routines = [Routine(what="have another beer", at=soon, steps=[
+        ErrandStep(text="takes a beer from the cooler", use="cooler:Take a beer from {the}"),
+        ErrandStep(text="cracks it open and drinks", use="held:beer:Drink {the}", minutes=1)])]
+    w.char("nani").routines = [Routine(what="scold Dad", at=soon, steps=[
+        ErrandStep(text="goes to find Dad", move_to="near:dad", checks=["here:dad"])])]
+    w.char("dad").status = "left"
+    w.clock += 10 * 60
+    tick(w, 10 * 60)
+    marcus = w.char("marcus").holding
+    assert "a beer" in marcus and any("empty bottle" in h for h in marcus), marcus
+    assert [l.text for l in w.log if l.speaker == "nani"] == ["gives up on scold Dad: Dad isn't around."]
+
+
+def test_a_scene_beat_naming_what_is_in_hand_gets_the_one_held_now():
+    from rehearsal.engine import _fill_from_use
+    from rehearsal.state import ErrandStep
+    w = server.load_scenario("thanksgiving")
+    b = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    held = next(t for t in w.things if t.held_by == "marcus")
+    assert _fill_from_use(w, b, w.char("marcus")) and b.use == f"{held.id}:Drink {{the}}"
+    nothing = ErrandStep(text="drinks", use="held:beer:Drink {the}")
+    assert _fill_from_use(w, nothing, w.char("nani")) is None
+
+
+def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:drink:Drink {the}", "checks": ["has:cooler:beer"]}]}]})[:2]
+    assert good, msg
+    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
+        {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
+    assert not good and "no kind or category 'moonshine'" in msg
