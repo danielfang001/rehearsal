@@ -8,3 +8,5 @@ explaining; change the entry when its meaning changes.
 - **Kind**: one catalog entry, like a class: how a thing looks and what you can do with it. One slot in the
   Objects tab. Example: "beer".
 - **Object**: one real thing in the world, an instance of a kind. Example: one of the 6 beers in the cooler.
+- **Use**: something you can do with a kind, from the catalog or its category. Example: "Give {the} to {name}"
+  for anything portable, "Drink {the}" for drinks.

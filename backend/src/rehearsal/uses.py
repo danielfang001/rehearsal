@@ -137,6 +137,46 @@ def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = 
                 move_to=ps[-1].move_to, door=next((p.door for p in ps if p.door), ""), minutes=sum(p.minutes for p in ps))
 
 
+HELD = "held:"  # a reference to something in hand by kind or category: "held:beer:Give {the} to {name}@marcus"
+
+
+def matches(t: Furniture, want: str) -> bool:
+    """Is this object what a plan described: its kind, its name, or its category (or one under it)?"""
+    from rehearsal.things import bare, name
+    k = KINDS.get(t.kind)
+    cat = k.category if k else ""
+    return t.kind == want or bare(name(t)) == bare(want) or cat == want or cat.startswith(want + "/")
+
+
+def bind(w: World, r: str, who: Character) -> tuple[str, str]:
+    """A plan names what the person will hold by kind or category, since it may not exist yet when the plan is
+    written (docs/PLANS.md). Bound when the step runs: "held:beer:Give..." becomes "beer_2:Give..." for the beer
+    they hold now. Returns (the reference, "") or ("", what they aren't holding). Other references pass through."""
+    if not r.startswith(HELD):
+        return r, ""
+    want, _, rest = r[len(HELD):].partition(":")
+    from rehearsal import things
+    t = next((t for t in things.held(w, who) if matches(t, want)), None)
+    return (f"{t.id}:{rest}", "") if t else ("", want)
+
+
+def held_listing(w: World, who: Character) -> str:
+    """For the planner: what each kind the person could pick up here can be used for once in hand, by kind
+    ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""
+    kinds = list(dict.fromkeys(t.kind for t in w.things if t.inside or not t.held_by))
+    kinds += [t.kind for t in w.things if t.held_by == who.id and t.kind not in kinds]
+    out = []
+    for kd in kinds:
+        k = KINDS.get(kd)
+        if not k or not k.portable:
+            continue
+        us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
+        names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
+        if names:
+            out.append(f"{kd} ({k.category}): " + " | ".join(names))
+    return "; ".join(out)
+
+
 def ref(f: Furniture, u: Use, person: str = "", part: int | None = None) -> str:
     """"tv12:Turn the TV on"; done for someone, "...@priya"; one part of a use with several walks, "...#2"."""
     return f"{f.id}:{u.label}" + (f"@{person}" if person else "") + (f"#{part}" if part else "")

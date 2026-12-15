@@ -61,8 +61,8 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   "Give it to Marcus" wasn't listed; the step had no use and was logged as done.
 - **Proposed fix:** a step with no use whose words hand, eat, drink, put down or throw away something you hold by
   then is carried out with that thing's own use, in code.
-- **Status:** open. The fix above was a patch; the real fix is picking objects when each step runs:
-  docs/PLANS.md.
+- **Status:** fixed: steps name what's in hand by kind or category (`held:beer:...`), matched when the step
+  runs (docs/PLANS.md). The fix proposed above was a patch.
 
 ### "You take an apple" when the bowl was empty
 - **Seen:** 2026-12-15, Thanksgiving. The log said you took an apple; your hands stayed empty.

@@ -2104,3 +2104,65 @@ def test_the_player_finds_the_bowl_empty_instead_of_taking_nothing():
     line = [l for l in w.log if l.speaker == "you"][-1]
     assert line.text == "reach for an apple in the fruit bowl, but there's none left: Sam has the last one."  # "You reach..."
     assert w.player().holding == []
+
+
+def _thanksgiving_steps(*steps):
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    w = server.load_scenario("thanksgiving")
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    left = run_steps(w, clip, list(steps), set(), checkpoints=False)
+    return w, left
+
+
+def _step(text, use="", if_fails="stop"):
+    return PlanStep(text=text, move_to="", door="", minutes=0, use=use, if_fails=if_fails)
+
+
+def test_a_beer_taken_earlier_in_the_plan_is_handed_over():
+    """"Grab a beer from the cooler and hand it to Marcus": the beer doesn't exist in your hand when the plan is
+    written, so the give step names it by kind and is matched when it runs (docs/PLANS.md)."""
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"))
+    assert w.player().holding == [] and w.char("marcus").holding.count("a beer") == 2 and left == []
+
+
+def test_a_category_matches_what_is_held():
+    w, _ = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                               _step("give Marcus the drink", "held:drink:Give {the} to {name}@marcus"))
+    assert w.player().holding == []
+
+
+def test_nothing_in_hand_fails_honestly_and_stops_the_plan():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus"),
+                               _step("say hi to Nani", "", "stop"))
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert mine == ["try to hand the beer to Marcus, but you're not holding a beer."]
+
+
+def test_a_step_marked_skip_lets_the_plan_go_on():
+    w, _ = _thanksgiving_steps(_step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus", "skip"),
+                               _step("wave at Nani"))
+    assert [l.text for l in w.log if l.speaker == "you"][-1] == "wave at Nani."
+
+
+def test_an_empty_container_stops_the_plan():
+    from rehearsal import things
+    w = server.load_scenario("thanksgiving")
+    cooler = next(f for f in w.room.furniture if f.id == "cooler")
+    for t in things.inside(w, cooler):
+        things.gone(w, t)
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, [_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")], set(), checkpoints=False)
+    mine = [l.text for l in w.log if l.speaker == "you"]
+    assert len(mine) == 1 and "none left" in mine[0]
+
+
+def test_the_planner_is_shown_what_held_things_can_do():
+    from rehearsal.actions import place_description
+    d = place_description(server.load_scenario("thanksgiving"))
+    line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
+    assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line

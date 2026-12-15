@@ -1,7 +1,17 @@
 # Plans: what the player's actions turn into
 
-Status: design, not built. Replaces linking objects when the plan is written (docs/PROBLEMS.md, "You hand the
-beer to Marcus" with the beer still in your hand).
+Status: partly built (see "Built so far"). Replaces linking objects when the plan is written (docs/PROBLEMS.md,
+"You hand the beer to Marcus" with the beer still in your hand).
+
+## Built so far
+
+- A step names something in hand by kind or category: `use: "held:beer:Give {the} to {name}@marcus"`
+  (`uses.HELD`). `engine.run_steps` matches it to what the player holds when the step runs (`uses.bind`).
+- The planner sees what each kind here can do once held, with its category (HELD USES, `uses.held_listing`).
+- Each step has `if_fails`: "stop" (default, drop the rest) or "skip". A failed step logs what happened:
+  "You try to hand the beer to Marcus, but you're not holding a beer." An empty container works the same way.
+- Not built: CHECK, reserving, the detail setting, errands. Objects named by id (the cooler, the TV) still work
+  as before; they exist when the plan is written.
 
 ## The problem
 

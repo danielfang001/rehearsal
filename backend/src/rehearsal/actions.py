@@ -8,6 +8,7 @@
 """
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -25,6 +26,7 @@ class PlanStep(BaseModel):
     use: str = ""  # if the step uses an object: "<object id>:<use label>" (from OBJECT USES), else ""
     conditions: list[ThingCondition] = []  # objects whose condition this step changes ("half-eaten", "gone")
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
+    if_fails: Literal["stop", "skip"] = "stop"  # the step can't happen: drop the rest of the plan, or go on without it
 
 
 class ActionPlan(BaseModel):
@@ -71,8 +73,12 @@ Rules:
   from the lists.
   `use`: if the step is one of the OBJECT USES listed, "<object id>:<use label>" exactly as listed (the
   simulator then knows what the player did with what); otherwise "".
-  Things in someone's hands are objects too, with their own uses in OBJECT USES (giving, eating, putting down,
-  throwing away): "apple_1:Give {the} to {name}@grandma" hands the player's apple to Grandma.
+  Something the player holds, or will hold by then (taken earlier in the plan), is named by kind or category,
+  never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
+  {name}@marcus" hands Marcus the beer the player holds when that step comes; "held:drink:..." any drink. The
+  game matches it when the step runs, so it works for a beer taken from the cooler two steps before.
+  `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
+  still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
   condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). "gone" when it's
   finished (eaten up, drunk). Usually [].
@@ -122,6 +128,8 @@ def place_description(w: World) -> str:
     lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
                  "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
                  "works): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
+    lines.append("HELD USES (what each kind here can be used for once the player holds it, with its category; name one "
+                 "as held:<kind or category>:<use>): " + uses.held_listing(w, w.player()))
     p = w.player()
     lines.append("PEOPLE:")
     for c in w.characters:
