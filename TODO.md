@@ -37,6 +37,12 @@ The order of items says nothing about priority.
 
 - More advanced object system: object can have attributes like thickness, this would affect how sound can penetrate (e.g. if I say I my room is not very sound proofed, this would mean building giving the walls a low thickness and then our hearing scope should have some sort of algo). I think this is more like physical attributes that we haven't been thinking about.
 
+- Group plans (from RimWorld's Lords, docs/RIMWORLD.md section 11): moments that are group activities, like
+  dinner (gather at the table, eat, clear up), a party (arrive, mingle, cake, leave) or a family meeting. Each
+  stage says where people are and what they're doing; stages move on by time, an object's state (the food is
+  gone), someone leaving, or the scene saying so. The builder writes the stages; code runs them; the model still
+  writes what people say. Today nothing makes Thanksgiving dinner start or end. Write a fuller design first.
+
 ## From Claude
 
 - Map size in prompts: the builder's `look` has the whole map as ASCII, one character per tile (a 100x70 map is
