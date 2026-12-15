@@ -247,7 +247,7 @@
     "y": 6,
     "w": 4,
     "h": 1,
-    "state": "",
+    "state": "on",
     "landmark": "",
     "spec": "",
     "spec_n": 0,
@@ -1170,7 +1170,7 @@
     "w": 12,
     "h": 6,
     "door": "door_den",
-    "desc": "quiet room with records and a couch; the music is muffled here",
+    "desc": "quiet room off the living room; the football on the TV is muffled here",
     "floor": "#9fb39a",
     "outside": false
    },
@@ -1181,7 +1181,7 @@
     "w": 12,
     "h": 9,
     "door": "",
-    "desc": "drinks on the island; people crowd in and out",
+    "desc": "Mom's domain: the turkey in the oven, pots on the stove, Priya laying out cheese on the island",
     "floor": "#e2e5e8",
     "outside": false
    },
@@ -1192,7 +1192,7 @@
     "w": 16,
     "h": 9,
     "door": "",
-    "desc": "loud music, people dancing; hard to hear anything quieter than a raised voice",
+    "desc": "the TV on with the football game; the big sofa where Dad and Nani sit",
     "floor": "#b88f6a",
     "outside": false
    },
@@ -1623,6 +1623,14 @@
      "every": 40,
      "start": "17:40"
     }
+   ],
+   "conditions": [
+    {
+     "label": "hard of hearing",
+     "effects": {
+      "hearing": 0.5
+     }
+    }
    ]
   },
   {
@@ -1728,12 +1736,16 @@
      "mood": -5,
      "minutes_left": 15
     }
-   }
+   },
+   "at": "stove",
+   "perceived_by": [
+    "hearing"
+   ],
+   "loudness": "shout"
   },
   {
    "id": "smoke_alarm",
    "earliest_minute": 18,
-   "everyone": true,
    "text": "The smoke alarm goes off in the kitchen. Gravy has boiled over onto the burner.",
    "thoughts": {
     "mom": {
@@ -1749,18 +1761,28 @@
    },
    "moves": {
     "biscuit": "den"
-   }
+   },
+   "at": "kitchen",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "alarm"
   },
   {
    "id": "dinner_call",
    "earliest_minute": 35,
-   "everyone": true,
    "text": "Mom calls out: \"Dinner! Everybody to the table, NOW, while it's hot!\"",
    "moves": {
     "mom": "dining_table",
     "dad": "dining_table",
     "nani": "dining_table"
-   }
+   },
+   "at": "dining_table",
+   "perceived_by": [
+    "hearing"
+   ],
+   "loudness": "shout"
   },
   {
    "id": "priya_toast",
@@ -1775,7 +1797,13 @@
      "mood": 5,
      "minutes_left": 20
     }
-   }
+   },
+   "at": "dining_table",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "talk"
   }
  ]
 }

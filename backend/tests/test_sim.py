@@ -1091,7 +1091,7 @@ def test_noise_is_heard_nearby_and_covers_talk(monkeypatch):
     me, sam = w.player(), w.char("sam")
     me.pos, sam.pos = (tv.x, tv.y + 1), (tv.x + 3, tv.y + 1)
     before = hearing(w, tuple(sam.pos), tuple(me.pos))
-    assert "can hear" not in perceive(w, me)
+    assert "You can hear: no TV, music or other sound" in perceive(w, me)  # quiet is said, not left blank
     tv.state = "on"
     assert "You can hear: the TV playing" in perceive(w, me)
     after = hearing(w, tuple(sam.pos), tuple(me.pos))
@@ -2208,7 +2208,7 @@ def test_a_check_that_fails_stops_the_plan_with_the_reason():
     assert uses.check(w, "has:fruit_bowl:beer") == "there's no beer in the fruit bowl"
     assert uses.check(w, "holding:beer", me) == "there's no beer in hand"
     assert uses.check(w, "holding:drink", w.char("marcus")) == ""
-    assert uses.check(w, "state:tv15:on") == "the TV is off"
+    assert uses.check(w, "state:tv15:on") == "" and uses.check(w, "state:tv15:off") == "the TV is on"
 
 
 def test_errands_bind_what_is_in_hand_and_give_up_on_a_failed_check():
@@ -2254,3 +2254,96 @@ def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
     msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
         {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
     assert not good and "no kind or category 'moonshine'" in msg
+
+
+# ---------------------------------------------------------------- senses (docs/SENSES.md)
+
+def test_a_condition_scales_hearing_and_sight():
+    """Nani is hard of hearing (hearing 0.5): where Dad hears a line clearly, she gets fragments. Someone short-
+    sighted (sight 0.5) doesn't see across a room that others see across. With no conditions, nothing changes."""
+    from rehearsal.perception import visible_people, witnesses
+    from rehearsal.state import Condition, sense
+    from rehearsal.world_map import hearing
+    w = server.load_scenario("thanksgiving")
+    nani, dad, me = w.char("nani"), w.char("dad"), w.player()
+    next(f for f in w.room.furniture if f.id == "tv15").state = ""  # the TV off: only distance counts here
+    assert sense(nani, "hearing") == 0.5 and sense(dad, "hearing") == 1.0
+    me.pos, dad.pos, nani.pos = [10, 6], [14, 6], [10, 10]  # both 4 tiles away, open floor
+    assert hearing(w, tuple(me.pos), tuple(dad.pos)) == "clear"
+    assert hearing(w, tuple(me.pos), tuple(nani.pos), sense(nani, "hearing")) == "partial"
+    heard = witnesses(w, "speech", me.id)
+    assert heard["dad"] == "clear" and heard["nani"] == "partial"
+    # conditions multiply; sight works the same way
+    nani.conditions.append(Condition(label="headphones on", effects={"hearing": 0.2}))
+    assert sense(nani, "hearing") == 0.1
+    seen_before = "dad" in visible_people(w, nani)
+    nani.conditions = [Condition(label="blind", effects={"sight": 0})]
+    assert seen_before and "dad" not in visible_people(w, nani)
+
+
+def test_the_builder_sets_conditions_only_with_stats_the_game_knows():
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, good = d.run("change_person", {"id": "dad", "conditions": [{"label": "earbuds in", "effects": {"hearing": 0.3}}]})[:2]
+    assert good, msg
+    assert next(c for c in d.data["characters"] if c["id"] == "dad")["conditions"][0]["effects"] == {"hearing": 0.3}
+    msg, good = d.run("change_person", {"id": "dad", "conditions": [{"label": "fast", "effects": {"speed": 2}}]})[:2]
+    assert not good and "no stat speed" in msg
+
+
+def test_an_event_is_noticed_from_its_place_by_its_senses():
+    """The oven timer (heard, a shout from the stove): clear in the kitchen, muffled in the next room and upstairs,
+    not heard out back. Smoke you can only see reaches only people who can see the kitchen. The scene writer is told
+    where it happened."""
+    from rehearsal import storyteller
+    from rehearsal.state import StoryEvent
+    w = server.load_scenario("thanksgiving")
+    storyteller.fire(w, "timer")
+    line = w.log[-1]
+    assert line.text.endswith("(in the kitchen)")
+    assert line.witnesses["mom"] == "clear" and line.witnesses["priya"] == "clear"
+    assert line.witnesses["you"] == "partial" and line.witnesses["leo"] == "partial"  # next room; upstairs
+    assert "marcus" not in line.witnesses
+    from rehearsal.perception import as_witnessed
+    assert "(muffled, from elsewhere)" in as_witnessed(w, line, "leo")
+    w.events.append(StoryEvent(id="smoke", earliest_minute=1, text="Smoke curls out of the oven.", at="stove",
+                               perceived_by=["seeing"]))
+    storyteller.fire(w, "smoke")
+    seen = w.log[-1].witnesses
+    assert set(seen) == {"mom", "priya", "biscuit"} and all(v == "saw" for v in seen.values())
+
+
+def test_an_event_without_a_place_keeps_the_old_rule():
+    from rehearsal import storyteller
+    from rehearsal.state import StoryEvent
+    w = server.load_scenario("thanksgiving")
+    w.events.append(StoryEvent(id="call", earliest_minute=1, text="Mom's phone rings.", thoughts={"mom": {"label": "Who now?", "mood": -1, "minutes_left": 5}}))
+    storyteller.fire(w, "call")
+    line = w.log[-1]
+    assert line.text == "Mom's phone rings." and line.witnesses["mom"] == "clear"
+    w.events.append(StoryEvent(id="all", earliest_minute=1, text="The power flickers.", everyone=True))
+    storyteller.fire(w, "all")
+    assert len(w.log[-1].witnesses) == sum(c.status == "present" for c in w.characters)
+
+
+def test_the_scene_writer_is_told_when_it_is_quiet_and_who_hears_less():
+    """Dad mentioned music when nothing was playing: the writer now always gets what can be heard, quiet included,
+    a rule not to add sounds, and each person's conditions."""
+    from rehearsal.perception import perceive
+    from rehearsal.scenes import SYSTEM
+    w = server.load_scenario("thanksgiving")
+    assert "You can hear: the TV playing" in perceive(w, w.char("dad"))  # the football is on
+    next(f for f in w.room.furniture if f.id == "tv15").state = ""
+    assert "You can hear: no TV, music or other sound" in perceive(w, w.char("dad"))
+    assert "About you: hard of hearing" in perceive(w, w.char("nani"))
+    assert "Don't mention\nmusic" in SYSTEM or "Don't mention music" in SYSTEM
+
+
+def test_walls_and_floors_both_add_distance_to_a_sound():
+    """A wall used to double a sound's distance while a floor added 6 tiles, so the timer reached upstairs but
+    not the next room. Both now add a fixed amount."""
+    from rehearsal.world_map import THROUGH_WALL, dist, sound_distance
+    w = server.load_scenario("thanksgiving")
+    stove, me = (26, 7), (12, 6)
+    assert sound_distance(w, stove, me) == dist(stove, me) + THROUGH_WALL

@@ -12,3 +12,7 @@ explaining; change the entry when its meaning changes.
   for anything portable, "Drink {the}" for drinks.
 - **Check**: a condition a plan or errand step needs when it comes, asked of the world then. Example:
   `here:marcus` ("Marcus isn't around" if he left). See docs/PLANS.md.
+- **Condition**: something about a person that changes a stat, with a free label. Example: "hard of hearing",
+  hearing × 0.5. See docs/SENSES.md.
+- **Stat**: a number the game reads about a person, from a fixed list (`state.STATS`: hearing, sight).
+  Conditions multiply it; 1 is ordinary.

@@ -2,6 +2,7 @@ The order of items says nothing about priority.
 
 ## From me
 
+- Moving as a stat: a condition could change how fast someone walks (on crutches, a toddler, carrying something heavy), like hearing and sight do now (docs/SENSES.md).
 - Work more on character spec (mood...): current one is good enough but worth look more into
 
 - Characters that act like real people. Since generation is agentic, characters could work in a similar way

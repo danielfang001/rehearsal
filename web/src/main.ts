@@ -622,6 +622,8 @@ function npcPanel(w: World, c: Character) {
     <div class="label">Opinions</div>${opinions}
     <div class="label">Traits</div>
     <div class="traits">${c.traits.map((t) => `<span>${esc(t)}</span>`).join("")}</div>
+    ${c.conditions?.length ? `<div class="label">Conditions</div><div class="traits">${c.conditions.map((x) =>
+      `<span title="${esc(Object.entries(x.effects).map(([k, v]) => `${k} × ${v}`).join(", "))}">${esc(x.label)}</span>`).join("")}</div>` : ""}
     ${showPrivate && c.private ? `<div class="label">Private</div><p class="private">${esc(c.private)}</p>` : ""}
     ${showPrivate && c.beliefs.length ? `<div class="label">What they think is going on</div><ul class="beliefs">${c.beliefs.map((b) => `<li>${esc(b)}</li>`).join("")}</ul>` : ""}`;
 }

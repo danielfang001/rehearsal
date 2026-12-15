@@ -16,6 +16,7 @@ export interface Character {
   color: string;
   is_player: boolean;
   traits: string[];
+  conditions?: { label: string; effects: Record<string, number> }[]; // what changes how they hear and see
   private: string;
   base_mood: number;
   thoughts: Thought[];

@@ -22,6 +22,7 @@ Tile = tuple[int, int]
 CLEAR = 5
 PARTIAL = 9
 THROUGH_FLOOR = 6  # tiles of distance a floor or ceiling adds to a sound
+THROUGH_WALL = 6  # ...and a wall (the building's outside wall twice)
 
 
 def blocked(room: Room) -> set[Tile]:
@@ -196,16 +197,27 @@ def dist(a: Tile, b: Tile) -> float:
     return hypot(a[0] - b[0], a[1] - b[1])
 
 
-def carries(w: World, source: Tile, listener: Tile, reach: int) -> bool:
-    """Does a noise from `source` reach `listener`? Walls between them halve how far it carries; a floor
-    between them takes off THROUGH_FLOOR tiles of reach."""
+LOUDNESS = {"talk": 9, "shout": 18, "alarm": 40}  # tiles a sound carries (an event's `loudness`)
+
+
+def sound_distance(w: World, source: Tile, listener: Tile) -> float:
+    """How far a sound has to carry, in tiles. Like a floor (THROUGH_FLOOR), a wall between adds a fixed amount
+    (THROUGH_WALL), and the outside wall of the building more. A wall used to double the distance, so the oven
+    timer reached Leo upstairs but not the next room (docs/SENSES.md)."""
     if w.room.level(source) != w.room.level(listener):
         return dist(w.room.on_plan(source), w.room.on_plan(listener)) + THROUGH_FLOOR * abs(
-            w.room.level(source) - w.room.level(listener)) <= reach
+            w.room.level(source) - w.room.level(listener))
     d = dist(source, listener)
-    if inside(w.room, source) != inside(w.room, listener) or not sees(w.room, source, listener):
-        d *= 2
-    return d <= reach
+    if inside(w.room, source) != inside(w.room, listener):
+        d += 2 * THROUGH_WALL
+    elif not sees(w.room, source, listener):
+        d += THROUGH_WALL
+    return d
+
+
+def carries(w: World, source: Tile, listener: Tile, reach: int, ears: float = 1.0) -> bool:
+    """Does a noise from `source` reach `listener`? `ears`: the listener's hearing (state.sense)."""
+    return sound_distance(w, source, listener) <= reach * ears
 
 
 def noises(w: World) -> list[tuple[Tile, str, int]]:
@@ -218,14 +230,14 @@ def noises(w: World) -> list[tuple[Tile, str, int]]:
     return out
 
 
-def hearing(w: World, speaker: Tile, listener: Tile) -> str:
+def hearing(w: World, speaker: Tile, listener: Tile, ears: float = 1.0) -> str:
     """'clear', 'partial' (catches fragments) or 'none'. A noise near the listener (the TV on, within half its
     reach) makes talk carry less far. Through a floor or ceiling, talk is never clear: only fragments, and only
-    from close above or below."""
+    from close above or below. `ears`: the listener's hearing (state.sense): 0.5 hears clearly from half as far."""
     r = w.room
     if r.level(speaker) != r.level(listener) or r.floor_at(speaker) is not r.floor_at(listener):
         d = dist(r.on_plan(speaker), r.on_plan(listener)) + THROUGH_FLOOR * abs(r.level(speaker) - r.level(listener))
-        return "partial" if d <= PARTIAL else "none"
+        return "partial" if d <= PARTIAL * ears else "none"
     d = dist(speaker, listener)
     for at, _, reach in noises(w):
         if dist(at, listener) <= reach / 2 and carries(w, at, listener, reach):
@@ -243,9 +255,9 @@ def hearing(w: World, speaker: Tile, listener: Tile) -> str:
                 d += 3  # through an open door
     if not sees(w.room, speaker, listener):
         d += 4  # through a wall: muffled
-    if d <= CLEAR:
+    if d <= CLEAR * ears:
         return "clear"
-    if d <= PARTIAL:
+    if d <= PARTIAL * ears:
         return "partial"
     return "none"
 
@@ -290,13 +302,14 @@ def _line(a: Tile, b: Tile) -> list[Tile]:
             y0 += sy
 
 
-def sees(room: Room, eye: Tile, target: Tile, opaque: set[Tile] | None = None) -> bool:
-    if dist(eye, target) > SIGHT or room.floor_at(eye) is not room.floor_at(target):
+def sees(room: Room, eye: Tile, target: Tile, opaque: set[Tile] | None = None, sight: float = 1.0) -> bool:
+    """`sight`: the looker's (state.sense): 0.5 sees half as far. Geometry checks (is a wall between) leave it 1."""
+    if dist(eye, target) > SIGHT * sight or room.floor_at(eye) is not room.floor_at(target):
         return False  # nobody sees through a floor
     opaque = _opaque(room) if opaque is None else opaque
     return not any(t in opaque for t in _line(eye, target)[1:-1])
 
 
-def perceives(w: World, a: Tile, b: Tile) -> bool:
-    """Can someone at a notice someone at b at all (see them or hear them)?"""
-    return sees(w.room, a, b) or hearing(w, a, b) != "none"
+def perceives(w: World, a: Tile, b: Tile, sight: float = 1.0, ears: float = 1.0) -> bool:
+    """Can someone at a notice someone at b at all (see them or hear them)? With the senses of the one at a."""
+    return sees(w.room, a, b, sight=sight) or hearing(w, b, a, ears) != "none"

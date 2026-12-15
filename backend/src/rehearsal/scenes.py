@@ -125,6 +125,9 @@ A scene is a group of people who can see or hear each other. You get one block p
 marked as known ONLY to that character: what they see, what they've heard (exactly as they heard it:
 fragments if they were far, nothing if they couldn't hear), their private knowledge, mood and opinions.
 A character acts only on their own block. Never let one character use what only another knows.
+Sounds: the only sounds are the ones in a block's "You can hear" and what people say and do. Don't mention
+music, a TV, traffic or any other sound that isn't listed. "About you" is how a character hears and sees (hard
+of hearing, headphones on): play it, and remember their block already shows only what they caught.
 
 Write what happens next in this scene, from now until a natural pause, as a clip:
 - `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").

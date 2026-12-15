@@ -75,6 +75,20 @@ class Memory(BaseModel):
     minutes_left: float
 
 
+# What a condition can change, and how (docs/SENSES.md). The labels of conditions are free; these names are fixed,
+# because the game reads them. Each is a multiplier: 1 is ordinary.
+STATS = {
+    "hearing": "how far they hear: 0.5 hard of hearing, 0.1 headphones on, 0 deaf, 1.5 sharp ears",
+    "sight": "how far they see: 0.5 short-sighted without glasses, 0 blind",
+}
+
+
+class Condition(BaseModel):
+    """Something about a person's body or situation that changes a stat: "hard of hearing" {"hearing": 0.5}."""
+    label: str  # free text, written by the builder or the user
+    effects: dict[str, float]  # stat (from STATS) -> multiplier
+
+
 class Character(BaseModel):
     id: str
     name: str
@@ -111,6 +125,7 @@ class Character(BaseModel):
     about: str = ""  # who they are
     voice: str = ""  # how they talk
     sayings: list[str] = []  # things they really say, word for word
+    conditions: list[Condition] = []  # what changes how they hear and see (STATS)
     when_upset: str = ""  # what they usually do when upset
     unsaid: str = ""  # what they never say out loud
     lets_go: str = ""  # how long a hurt stays: library.LETS_GO
@@ -136,6 +151,16 @@ class Character(BaseModel):
         total = self.opinion_base.get(of, 0) + sum(m.delta for m in self.memories if m.about == of)
         return max(-100, min(100, total))
 
+
+
+def sense(c: Character | None, stat: str) -> float:
+    """A person's stat: their conditions' multipliers together (1 with none), between 0 and 3."""
+    if c is None:
+        return 1.0
+    v = 1.0
+    for cond in c.conditions:
+        v *= cond.effects.get(stat, 1.0)
+    return max(0.0, min(3.0, v))
 
 class ErrandStep(BaseModel):
     """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
@@ -558,7 +583,10 @@ class StoryEvent(BaseModel):
     thoughts: dict[str, Thought] = {}  # character id -> thought it causes
     moves: dict[str, str] = {}  # character id -> place ("coffee_machine", "near:you")
     returns: list[str] = []  # characters who come back
-    everyone: bool = False  # everyone present notices it (a notification on every screen)
+    everyone: bool = False  # everyone present notices it (a notification on every screen); ignored with `at`
+    at: str = ""  # where it happens: an object id, landmark or area ("stove", "kitchen"); "" = around the people in it
+    perceived_by: list[Literal["hearing", "seeing"]] = []  # the senses that notice it, from `at`
+    loudness: Literal["", "talk", "shout", "alarm"] = ""  # for hearing: how far it carries (world_map.LOUDNESS)
     needs: list[str] = []  # skip the event if any of these characters has left
 
 

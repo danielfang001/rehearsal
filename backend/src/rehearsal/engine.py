@@ -25,7 +25,7 @@ from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
 from rehearsal.state import (BREAKS, RELIEF, Beat, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
-                             Moment, Situation, Suggestion, Thought, World)
+                             Moment, Situation, Suggestion, Thought, World, sense)
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
 MAX_DELTA = 20
@@ -269,7 +269,7 @@ def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
         log(w, "action", "stays silent.", p.id)
         w.clock += 15
     for c in w.npcs():
-        c.hears = hearing(w, tuple(p.pos), tuple(c.pos)) if c.status == "present" else "none"
+        c.hears = hearing(w, tuple(p.pos), tuple(c.pos), sense(c, "hearing")) if c.status == "present" else "none"
     return left
 
 
@@ -654,11 +654,11 @@ def holds(w: World, c: Character, s: Situation) -> bool:
     others = [o for o in w.characters if o.id != c.id and o.status == "present"]
     if s.person:
         o = next((o for o in others if o.id == s.person), None)
-        if not o or not perceives(w, pos, tuple(o.pos)):
+        if not o or not perceives(w, pos, tuple(o.pos), sense(c, "sight"), sense(c, "hearing")):
             return False
     if s.crowd and sum(area_of(w.room, tuple(o.pos)) == here for o in others) < s.crowd:
         return False
-    if s.alone and any(perceives(w, pos, tuple(o.pos)) for o in others):
+    if s.alone and any(perceives(w, pos, tuple(o.pos), sense(c, "sight"), sense(c, "hearing")) for o in others):
         return False
     if s.near:
         # on the same floor only: floors are drawn side by side, so a raw tile distance could put someone
@@ -750,7 +750,7 @@ def timers(w: World) -> None:
             f.state, f.since = r.after.to, [r.after.to, due]
             if r.after.say:
                 opaque, at = _opaque(w.room), (f.x, f.y)
-                seen = {c.id: "saw" for c in w.characters if c.status == "present" and sees(w.room, tuple(c.pos), at, opaque)}
-                heard = {c.id: "clear" for c in w.characters if c.status == "present" and carries(w, at, tuple(c.pos), 6)}
+                seen = {c.id: "saw" for c in w.characters if c.status == "present" and sees(w.room, tuple(c.pos), at, opaque, sense(c, "sight"))}
+                heard = {c.id: "clear" for c in w.characters if c.status == "present" and carries(w, at, tuple(c.pos), 6, sense(c, "hearing"))}
                 w.log.append(LogLine(turn=w.turn, time=int(due), kind="event", speaker=None, text=r.after.say,
                                      witnesses={**seen, **heard}))

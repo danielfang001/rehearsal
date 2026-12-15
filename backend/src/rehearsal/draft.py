@@ -24,7 +24,7 @@ from rehearsal.builder import Event, Person, Story, _apply_people, _slug
 from rehearsal.looks import Looks
 from rehearsal.layout import (DEFAULT_SIZE, KIND_ALIASES, FurnSpec, Layout, LayoutError, _floor, _free_beside, _place, ascii_map,
                               build, resolve_scenario)
-from rehearsal.state import Need, Room, Routine, Situation, World
+from rehearsal.state import Need, Room, Routine, Situation, World, Condition, STATS
 
 EMPTY = {"scenario_id": "", "title": "", "premise": "", "setting": "", "player_goal": "", "start_time": "14:00",
          "room": None, "characters": [], "events": []}
@@ -271,7 +271,8 @@ def view_from(d: Draft, a: ViewFrom) -> str:
     c = next((c for c in w.characters if c.id == a.person), None)
     if c is None:
         raise ValueError(f"no person {a.person!r}")
-    hear = [f"{o.name}: {hearing(w, tuple(c.pos), tuple(o.pos))}" for o in w.characters if o.id != c.id]
+    from rehearsal.state import sense
+    hear = [f"{o.name}: {hearing(w, tuple(o.pos), tuple(c.pos), sense(c, 'hearing'))}" for o in w.characters if o.id != c.id]
     return perceive(w, c) + "\nWould hear each person talking normally: " + ", ".join(hear)
 
 
@@ -816,7 +817,10 @@ class PersonChange(BaseModel):
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
     when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
     unsaid: str = ""  # ...and what they never say out loud
-    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid"]] = []  # fields to empty (an empty value above keeps)
+    # what changes how they hear or see: [{"label": "hard of hearing", "effects": {"hearing": 0.5}}]; the label is
+    # free, the effects are stats from STATS (state.py), each a multiplier (1 ordinary). Replaces theirs.
+    conditions: list[Condition] = []
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = []  # fields to empty (an empty value above keeps)
     remove: bool = False
 
 
@@ -838,8 +842,13 @@ def change_person(d: Draft, a: PersonChange) -> str:
         c["traits"] = a.traits
     if a.holding:
         c["holding"] = a.holding
+    if a.conditions:
+        bad = sorted({s for x in a.conditions for s in x.effects if s not in STATS})
+        if bad:
+            raise ValueError(f"no stat {', '.join(bad)}: conditions can change {', '.join(STATS)}")
+        c["conditions"] = [{"label": x.label, "effects": {s: max(0.0, min(3.0, v)) for s, v in x.effects.items()}} for x in a.conditions]
     for k in a.clear:
-        c[k] = [] if k in ("traits", "holding") else ""
+        c[k] = [] if k in ("traits", "holding", "conditions") else ""
     if a.base_mood:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:

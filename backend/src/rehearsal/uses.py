@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from rehearsal.catalog import KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
-from rehearsal.state import Character, Furniture, World
+from rehearsal.state import Character, Furniture, World, sense
 
 log_ = logging.getLogger("rehearsal")
 
@@ -366,7 +366,7 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
         at = (f.x, f.y)
         line = log(w, "event", f"Sound: {e.noise.sound} (from the {area_of(w.room, at)})")
         line.witnesses = {c.id: "clear" for c in w.characters if c.status == "present"
-                          and (c.id == who.id or carries(w, at, (c.pos[0], c.pos[1]), e.noise.reach))}
+                          and (c.id == who.id or carries(w, at, (c.pos[0], c.pos[1]), e.noise.reach, sense(c, "hearing")))}
         done.append(f"{e.noise.sound}, heard by {len(line.witnesses)}")
     if e.remove and f in w.room.furniture:
         w.room.furniture.remove(f)

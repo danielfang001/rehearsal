@@ -5,6 +5,8 @@ tests, the type check, `scripts/playthrough.sh`, and a look at the screenshots f
 
 How the game works: [docs/MECHANISMS.md](docs/MECHANISMS.md). Open work: [TODO.md](TODO.md).
 
+Who sees and hears what, conditions and stats: [docs/SENSES.md](docs/SENSES.md).
+
 Object categories (adding, renaming, merging, splitting): [docs/CATEGORIES.md](docs/CATEGORIES.md).
 
 Words with a fixed meaning (kind, object, category...): [docs/GLOSSARY.md](docs/GLOSSARY.md). Use them as defined;

@@ -13,8 +13,8 @@ made: write what was done under "Done".
 `world_map.hearing`). When that code doesn't model something real (a person's hearing, where a sound comes
 from), the model either invents it or people know what they couldn't. Entries: Nani's hearing, events with no
 place, the log showing everything, someone leaving unseen.
-- General fix in sight: every line that makes a sound has a place and a loudness, every listener has a hearing
-  level, and one function decides who hears it (speech, noises and events alike).
+- General fix (done, docs/SENSES.md): every sound has a place and a loudness, every person has stats from
+  conditions (hearing, sight), and the same functions decide who hears and sees it.
 
 **invented world: the model writes things the game doesn't have.** The scene writer fills gaps with plausible
 details: music that isn't playing, a roll nobody had. Entries: made-up music, the dinner roll.
@@ -41,9 +41,26 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
 - General fix: one place says what happens when a use can't happen (`errands.missing`), used by everyone.
 - The root: plans link objects when they're written. Fix: docs/PLANS.md (objects picked when each step runs).
 
+**scenario text contradicts the map.** The setting, an area's description or someone's activity says one thing
+(football on, loud music) and the map says another (the TV off, no music). The writer follows the text.
+Entries: Dad's music.
+- General fix in sight: the builder checks its text against the map before saving (a sound named in a
+  description needs an object that makes it, in that state).
+
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
 ## Entries
+
+### Thanksgiving's text said football and loud music; the map's TV was off
+- **Seen:** 2026-12-15, checking the music fix with real turns: Dad still "raises his voice over the music".
+- **Tags:** scenario text contradicts the map
+- **Cause:** the setting says "Football on in the living room" and Dad is "watching football", but the TV was
+  off; the living room, den and kitchen descriptions were left over from a party map ("loud music, people
+  dancing"). The writer followed the text.
+- **Proposed fix:** Thanksgiving: the TV on, the three descriptions rewritten. Later: the builder checks text
+  against the map before saving.
+- **Status:** Thanksgiving fixed (3 real turns: no music, Dad mentions the game). The builder check is open
+  (later: one scenario so far, and the builder writes descriptions itself, so it's rarely wrong this way).
 
 ### A finished beer vanished instead of leaving an empty bottle
 - **Seen:** 2026-12-15, Thanksgiving: Marcus "sets the empty bottle on the cooler lid"; no bottle appeared.
@@ -94,7 +111,7 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   notices it uses the same hearing code as speech and the TV: a shriek carries through open doors and through a
   floor as muffled; anyone in sight of the place sees it. The scene writer is told where it happened. Events
   without a place keep today's rule; `everyone` becomes "loud enough for the whole house".
-- **Status:** open
+- **Status:** fixed: events can have a place (`at`), the senses that notice them (`perceived_by`) and a loudness; Thanksgiving's four have them (docs/SENSES.md).
 
 ### Hearing ignores the listener (Nani is hard of hearing)
 - **Seen:** 2026-12-14, Thanksgiving. Nani is hard of hearing only in her description, so she can quote lines
@@ -105,7 +122,7 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
 - **Proposed fix:** a per-person hearing level (normal / hard of hearing), set by the builder and the character
   file. For a hard-of-hearing listener distances count about double, so they get fragments where others hear
   clearly.
-- **Status:** open
+- **Status:** fixed: conditions with free labels change fixed stats (hearing, sight); every sight and hearing check uses them (docs/SENSES.md).
 
 ### Dad mentions music that isn't playing
 - **Seen:** 2026-12-14, Thanksgiving, turn 3: "Ma, with this music you could've heard anything." The TV was off
@@ -115,7 +132,7 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   the silence.
 - **Proposed fix:** say when it's quiet ("no TV or music on"), and a rule: don't mention sounds that aren't
   listed. A prompt change: test with real-model turns.
-- **Status:** open
+- **Status:** fixed: every block says what can be heard, quiet included; the writer is told not to add sounds. Not yet checked with real-model turns.
 
 ### Minor breaks for someone whose normal mood is low
 - **Seen:** 2026-12-14, reviewing the RimWorld branch (not seen in play).
