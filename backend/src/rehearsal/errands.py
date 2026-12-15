@@ -192,13 +192,29 @@ def _cant(w: World, c: Character, s) -> None:
     find out (walk there), it's logged as what happened ("reaches for an apple, but there's none left: Sam has
     the last one"), the errand ends, and they get a small thought. Whoever has the thing and sees this has news,
     so if they're together, the next scene plays what happens between them."""
+    from rehearsal.engine import add_thought, log
+    start, n = tuple(c.pos), len(c.path)
+    text, what, holder = missing(w, c, s.use)
+    line = log(w, "action", text + ".", c.id)
+    line.errand = c.errand.goal
+    if len(c.path) > n:  # the browser plays the walk just before this line
+        line.walk = [start] + (c.path[n:] if n else c.path[1:])
+    if what:
+        add_thought(c, f"{holder.name} took the last {_bare(what)}" if holder else f"no {_bare(what)} left", -3 if holder else -2, 30)
+    c.action = text
+    c.errand, c.free_since = None, w.clock
+
+
+def missing(w: World, c: Character, use: str):
+    """Someone goes for a use that can't happen any more (the bowl is empty): they walk there and find out.
+    Returns the line ("reaches for an apple in the fruit bowl, but there's none left: Sam has the last one"),
+    what they wanted ("an apple", or "") and who has one (or None). Used for errands and the player alike."""
     from rehearsal import things, uses
-    from rehearsal.engine import add_thought, log, walk
+    from rehearsal.engine import walk
     from rehearsal.perception import visible_people
-    ref = s.use.partition("#")[0].partition("@")[0]
+    ref = use.partition("#")[0].partition("@")[0]
     fid, _, label = ref.partition(":")
     f = next((x for x in [*w.room.furniture, *w.things] if x.id == fid), None)
-    start, n = tuple(c.pos), len(c.path)
     if f is not None and not f.held_by and not f.inside:
         w.clock += walk(w, c, f"at:{fid}", keep_path=True)
     m = re.match(r"take (.+?) from", label, re.I)
@@ -214,14 +230,7 @@ def _cant(w: World, c: Character, s) -> None:
             f"goes to {label.replace('{the}', uses.the(f) if f else 'it').lower()}, but can't")
     if holder:
         text += f": {holder.name} has the last one"
-    line = log(w, "action", text + ".", c.id)
-    line.errand = c.errand.goal
-    if len(c.path) > n:  # the browser plays the walk just before this line
-        line.walk = [start] + (c.path[n:] if n else c.path[1:])
-    if what:
-        add_thought(c, f"{holder.name} took the last {_bare(what)}" if holder else f"no {_bare(what)} left", -3 if holder else -2, 30)
-    c.action = text
-    c.errand, c.free_since = None, w.clock
+    return text, what, holder
 
 
 def _bare(s: str) -> str:
