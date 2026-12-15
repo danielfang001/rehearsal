@@ -333,6 +333,8 @@ class Room(BaseModel):
         self.furniture = keep
         self.spots = {k: (v[0] + west, v[1] + north) for k, v in self.spots.items()
                       if 0 <= v[0] + west < w and 0 <= v[1] + north < h}
+        for f in self.floors:  # a floor's block, and the ground it sits over, both move with the ground
+            f.x, f.y, f.over = f.x + west, f.y + north, (f.over[0] + west, f.over[1] + north)
         self.sync()
 
     def sync(self) -> None:
@@ -369,6 +371,8 @@ class Room(BaseModel):
         for y, row in enumerate(self.tiles):
             for x, ch in enumerate(row):
                 c = GROUND if ch == "." else self.key.get(ch, GROUND)
+                if self.floors and self.floor_at((x, y)):
+                    continue  # the building's box is the ground floor's; other floors are drawn beside it
                 if c.wall or (c.area and not getattr(self.area(c.area), "outside", True)):
                     bx = [x, y, x, y] if not bx else [min(bx[0], x), min(bx[1], y), max(bx[2], x), max(bx[3], y)]
         self.building = Rect(x=bx[0], y=bx[1], w=bx[2] - bx[0] + 1, h=bx[3] - bx[1] + 1) if bx else None

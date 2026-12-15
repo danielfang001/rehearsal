@@ -541,3 +541,9 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - A break-in drops other scenes' clips that hadn't finished. It doesn't cut them partway.
 - Events marked `everyone` reach people outside the building too.
 - The leak check only covers scenes with beats, and it is off unless you turn it on.
+
+## 17. Floors
+
+A map can have floors above and below the ground floor. Each is its own block of the tile grid, beside the ground
+floor; stairs join them; nobody sees through a floor and talk through one is muffled. The browser shows one floor
+at a time. Details: [FLOORS.md](FLOORS.md).

@@ -1703,3 +1703,31 @@ def test_two_floors_stairs_sight_and_hearing():
     assert world_map.hearing(w, (7, 6), (11, 1)) == "none"  # far across and through the floor
     assert "Where: in the bedroom (upstairs)" in perceive(w, w.char("kid"))
     assert "You can see: nobody" in perceive(w, w.char("kid"))
+
+
+def test_the_builder_adds_floors_and_stairs():
+    """add_floor reserves a block beside the map over part of the ground floor; draw_room draws inside it;
+    add_stairs puts joined stairs at the same spot on both floors; look lists them; the map check is clean."""
+    from rehearsal import draft, world_map
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    room = d.room()
+    b = room.building
+    msg, ok = d.run("add_floor", {"name": "upstairs", "level": 1})[:2]
+    assert ok, msg
+    up = d.room().floors[0]
+    assert (up.w, up.h, up.over) == (b.w, b.h, (b.x, b.y)) and up.x >= room.width
+    assert d.room().building == room.building  # the frame stays on the ground floor
+    msg, ok = d.run("draw_room", {"name": "attic bedroom", "rect": [up.x + 1, up.y + 1, 8, 5]})[:2]
+    assert ok, msg
+    r0 = d.room()
+    ground = next(t for t in r0.area_tiles("living room") if t[0] - b.x + up.x in range(up.x + 2, up.x + 8)
+                  and t[1] in range(up.y + 1, up.y + 4) and all(world_map.walkable(r0, (t[0], t[1] + i)) for i in range(2)))
+    msg, ok = d.run("add_stairs", {"at": list(ground), "to": "upstairs"})[:2]
+    assert ok, msg
+    r = d.room()
+    top = next(f for f in r.furniture if f.kind == "stairs" and r.floor_at((f.x, f.y)))
+    assert r.on_plan((top.x, top.y)) == ground  # right above
+    assert world_map.path(r, ground, (top.x + 1, top.y + 1))
+    look = d.run("look", {})[0]
+    assert "FLOORS" in look and "upstairs (level 1)" in look and "goes to" in look and "Map problems" not in look

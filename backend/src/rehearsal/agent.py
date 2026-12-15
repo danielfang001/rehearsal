@@ -125,6 +125,9 @@ opinions, activity.
   quarter to eight"), that's a routine with `at`; to set up a small mishap, give it `needs`
   and leave the thing somewhere else on the map (change_person `holding` sets what they start holding). What someone does when upset (LIBRARY when_upset) is a routine
   with `mood: "low"`, so it happens after the user upsets them. Ask about habits you don't know only for the people who matter.
+- A place with more than one floor (a house with an upstairs, a basement, an office tower): draw the ground floor,
+  then add_floor for each other floor, draw its rooms inside the new block, and join them with add_stairs. Put
+  rooms upstairs over the rooms they'd really be above.
 - Things people handle are real objects. A bowl of fruit, a box of chocolates or a fridge with beers is a
   container (`contains`) with the things in it as their own portable kinds (apple, orange, banana), each with
   its own uses (Eat leaves a core: becomes "apple core"). The catalog already has a fruit bowl with apples,

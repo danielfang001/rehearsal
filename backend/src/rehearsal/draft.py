@@ -207,6 +207,12 @@ def look(d: Draft) -> str:
             f"{' landmark ' + f.landmark if f.landmark else ''}"
             f"{' holding ' + things.contents(w, f) if things.contents(w, f) else ''}" for f in r.furniture if not in_wall(f)))
         out.append("LANDMARKS: " + (", ".join(w.room.spots) or "none"))
+        if w.room.floors:
+            stairs = [f for f in w.room.furniture if f.link]
+            out.append("FLOORS (each drawn as its own block beside the ground floor; '.' in a block is open air): " + "; ".join(
+                f"{f.name} (level {f.level}) is the block [{f.x}, {f.y}] to [{f.x + f.w - 1}, {f.y + f.h - 1}]; its tile "
+                f"[{f.x}, {f.y}] is over ground tile [{f.over[0]}, {f.over[1]}]" for f in w.room.floors)
+                + ". STAIRS: " + (", ".join(f"{f.id} at [{f.x}, {f.y}] goes to {f.link}" for f in stairs) or "none"))
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -661,6 +667,66 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
             raise ValueError(f"{', '.join(off)} would no longer fit on {a.id}; move or remove them first")
     d.save_room(room)
     return f"Changed {a.id}. " + _summary(d)
+
+
+class AddFloor(BaseModel):
+    name: str  # "upstairs", "second floor", "basement"
+    level: int = 1  # 1 is above the ground floor, 2 above that, -1 a basement
+    over: list[int] = []  # [x, y, width, height] of the ground floor it covers; [] = the whole building
+
+
+@tool(AddFloor, "Add a floor above (or below) the ground floor: a house with an upstairs, an office on the third "
+                "floor, a basement. The map grows east and the new floor gets its own empty block there (open air), "
+                "the same size as the part of the ground floor it covers. Draw its rooms in that block with draw_room "
+                "and paint, add furniture as usual, then join the floors with add_stairs. Only the shown floor is "
+                "drawn in the game; nobody sees through a floor, and talk through one is muffled.")
+def add_floor(d: Draft, a: AddFloor) -> str:
+    from rehearsal.state import Floor
+    room = d.room()
+    if any(f.name == a.name for f in room.floors):
+        raise ValueError(f"there's already a floor called {a.name}")
+    if a.level == 0:
+        raise ValueError("level 0 is the ground floor; use 1 for upstairs or -1 for a basement")
+    b = room.building
+    ox, oy, w, h = a.over if len(a.over) == 4 else ((b.x, b.y, b.w, b.h) if b else (0, 0, room.width, room.height))
+    x = room.width + 1  # one tile of ground between blocks
+    room.resize(east=w + 1)
+    room.floors.append(Floor(name=a.name, level=a.level, x=x, y=oy, w=w, h=h, over=(ox, oy)))
+    d.save_room(room)
+    return (f"Added {a.name}: its block is [{x}, {oy}] to [{x + w - 1}, {oy + h - 1}], over ground [{ox}, {oy}] to "
+            f"[{ox + w - 1}, {oy + h - 1}] (a tile [x, y] there is over ground [x - {x - ox}, y]). Draw its rooms "
+            f"inside the block, then add_stairs. " + _summary(d))
+
+
+class AddStairs(BaseModel):
+    at: list[int]  # [x, y]: where the stairs start, on the lower floor (they're 1 wide, 2 long, going south)
+    to: str  # the floor they lead to: a floor's name, or "ground"
+    label: str = "the stairs"
+
+
+@tool(AddStairs, "Put stairs between two floors: at a tile of one floor, and at the same spot of the floor they lead "
+                 "to (worked out for you), joined so people can walk up and down. Both spots need 1x2 of free floor.")
+def add_stairs(d: Draft, a: AddStairs) -> str:
+    from rehearsal.state import Furniture
+    from rehearsal.world_map import walkable
+    room = d.room()
+    start = (a.at[0], a.at[1])
+    target = None if a.to in ("ground", "ground floor", "") else next((f for f in room.floors if f.name == a.to), None)
+    if a.to not in ("ground", "ground floor", "") and target is None:
+        raise ValueError(f"no floor called {a.to}; floors: {', '.join(f.name for f in room.floors) or 'none'}")
+    if room.floor_at(start) is target:
+        raise ValueError("the stairs must lead to another floor")
+    px, py = room.on_plan(start)
+    end = (px - target.over[0] + target.x, py - target.over[1] + target.y) if target else (px, py)
+    for t in (start, end):
+        if not all(walkable(room, (t[0], t[1] + i)) for i in range(2)):
+            raise ValueError(f"[{t[0]}, {t[1]}] and the tile south of it must be free floor (draw the room there first)")
+    n = sum(1 for f in room.furniture if f.kind == "stairs")
+    lower, upper = f"stairs_{n + 1}", f"stairs_{n + 2}"
+    room.furniture += [Furniture(id=lower, kind="stairs", x=start[0], y=start[1], h=2, label=a.label, link=upper),
+                       Furniture(id=upper, kind="stairs", x=end[0], y=end[1], h=2, label=a.label, link=lower)]
+    d.save_room(room)
+    return f"Stairs {lower} at [{start[0]}, {start[1]}] and {upper} at [{end[0]}, {end[1]}], joined. " + _summary(d)
 
 
 class Resize(BaseModel):
