@@ -58,12 +58,20 @@ consumable                    gives: consumable          requires: leaves
 
 ## Finishing
 
-Anything consumable can be finished, through one function (`things.finish`), whether a use (Drink, Eat), a scene
-("Marcus finishes his beer": condition "gone") or an errand does it. Finished, it becomes what its kind leaves
-(the beer an empty bottle, the apple a core), or it's gone if it leaves nothing. Partly used stays in words ("a
-few sips taken"). What's left is a new kind in its own categories: an empty bottle is trash, not consumable, so it
-can't be finished again. Something not consumable can't be finished: the game refuses it. A thing not drawn yet
-(a stand-in) just goes.
+**Which uses finish a thing is its author's choice.** A use finishes it only if its effects say
+`{"finish": true}`: Drink, Eat, Smoke do; "Roll it on the floor" doesn't. Only a consumable can have such a use
+(the catalog refuses one on a sofa). `gone` is different: it takes a thing away without finishing it.
+
+- Finished, a thing becomes what its kind `leaves` (the beer an empty bottle, the apple a core), or goes if it
+  leaves nothing (`things.finish`). What's left is a new kind in its own categories: an empty bottle is trash, not
+  consumable, so it can't be finished again.
+- Scenes, errands and the player finish things through those uses ("(finishes it)" in the uses they're shown).
+  A scene that only writes the condition "gone" gets the kind's finishing use if its author gave it one;
+  otherwise nothing changes.
+- Partly used stays in words ("a few sips taken").
+- A thing not drawn yet (a stand-in) just goes.
+- Entries written when `gone` meant "used up" (before finish existed) are read with `gone` as `finish` on a
+  consumable's uses; the file stays as it is.
 
 ## What other games do, and what we take
 

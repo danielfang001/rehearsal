@@ -71,9 +71,9 @@ Entries: Dad's music.
 - **Proposed fix:** the object check prefers an object's own use when one fits ("finishes the beer" is Drink, not
   gone). A prompt change: test with real-model turns.
 - **Status:** fixed by fixing the design: what a thing becomes when finished lived on one use (Drink), so a
-  scene saying "gone" skipped it. Now a kind says what it `leaves`, the `consumable` category requires it, and
-  one function finishes things for uses, scenes and errands (docs/CATEGORIES.md). The fix proposed above (prefer
-  the use) was a patch.
+  scene saying "gone" skipped it. Now a kind says what it `leaves` (the `consumable` category requires it), its
+  author marks which uses finish it (`finish`), and scenes, errands and the player finish things only through
+  those uses (docs/CATEGORIES.md). The fix proposed above (prefer the use) was a patch.
 
 ### "You hand the beer to Marcus" with the beer still in your hand
 - **Seen:** 2026-12-15, Thanksgiving: "grab a beer from the cooler and hand it to Marcus".

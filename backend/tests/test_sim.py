@@ -2412,3 +2412,43 @@ def test_finishing_is_one_path_and_leaves_what_the_kind_says():
     roll = things.make(w, w.char("leo"), "a dinner roll")
     roll.kind, roll.label = "thing", "dinner roll"  # a stand-in, not drawn yet
     assert things.finish(w, roll) and w.char("leo").holding == []
+
+
+def test_which_uses_finish_a_thing_is_its_authors_choice():
+    """A use finishes a thing only if its author marked it {"finish": true}: rolling a can of soda on the floor
+    doesn't finish it, drinking it does. A scene saying "gone" finishes something only if its kind has such a use;
+    a use marked finish on something not consumable is refused. Entries written when "gone" meant "used up" are
+    read that way."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.engine import _conditions
+    from rehearsal.state import ThingCondition
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    soda = {"category": "consumable/drink/soft", "leaves": "empty bottle", "look": look, "uses": [
+        {"label": "Roll {the} on the floor", "effects": [{"wait": 0.1}]},
+        {"label": "Drink {the}", "effects": [{"wait": 2}, {"finish": True}]}]}
+    try:
+        catalog.add_entries({"soda": soda})
+        w = server.load_scenario("thanksgiving")
+        me = w.player()
+        can = things.make(w, me, "a soda")
+        uses.apply(w, me, uses.find(w, f"{can.id}:Roll {{the}} on the floor"), f"{can.id}:Roll {{the}} on the floor")
+        assert me.holding == ["a soda"]
+        uses.apply(w, me, uses.find(w, f"{can.id}:Drink {{the}}"), f"{can.id}:Drink {{the}}")
+        assert me.holding == ["an empty bottle"]
+        assert "(finishes it)" in uses.listing(w, [things.make(w, me, "a soda")])
+        # no finishing use: a scene's "gone" changes nothing
+        catalog.add_entries({"marble": {"category": "consumable/food/snacks", "leaves": "", "look": look,
+                                        "uses": [{"label": "Roll {the}", "effects": [{"wait": 0.1}]}]}})
+        m = things.make(w, me, "a marble")
+        _conditions(w, [ThingCondition(thing=m.id, condition="gone")], me)
+        assert "a marble" in me.holding
+    finally:
+        for n in ("soda", "marble"):
+            catalog.KINDS.pop(n, None)
+            catalog.RAW.pop(n, None)
+    with pytest.raises(ValueError, match="isn't consumable"):
+        catalog.check_entry("pillow", kind={"category": "furniture", "look": look,
+                                            "uses": [{"label": "Eat {the}", "effects": [{"finish": True}]}]})
+    roll = catalog.KINDS.get("dinner roll")  # yours, written with "gone": read as finishing
+    if roll:
+        assert catalog.finishing(roll)

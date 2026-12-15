@@ -10,6 +10,7 @@ export interface ObjectInfo {
   also: string[]; // more categories it takes attributes from
   leaves: string | null; // a consumable's leftover when finished ("" nothing, null not said)
   needs: string[]; // fields its categories require that it doesn't give
+  finishes: string[]; // the uses its author marked as finishing it
 }
 interface Category { label: string; desc: string }
 
@@ -165,7 +166,7 @@ export class ObjectsTab {
         ${row("Other names", o.aliases.map(esc).join(", "))}
         ${row("What it is", o.traits.map(esc).join(", "))}
         ${row("States", o.states.map(esc).join(", "))}
-        ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name))).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
+        ${row("What people can do", o.uses.map((u) => esc(useLabel(u, o.name)) + (o.finishes.includes(u) ? ` <span class="muted">(finishes it)</span>` : "")).join("<br>") || (o.traits.includes("carried") ? "" : "Nothing"))}
         ${o.traits.includes("carried") ? row("Free with carrying", "Take, Put down, Give, Throw away") : ""}
         ${row("Comes with", contains)}
         ${o.from_category.length ? `<p class="hint">From its categories: ${esc(o.from_category.map((f) => ({ portable: "carried", on_top: "stands on tables",

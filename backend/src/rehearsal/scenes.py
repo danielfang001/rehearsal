@@ -194,8 +194,9 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   does the use: someone asking for a coffee doesn't make it, the one making it does. Things in someone's hands
   have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
   fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
-  <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold", "gone" once it's
-  finished. If someone brings out a small thing they had on them but isn't listed (a roll they stole, their
+  <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold". To finish
+  something (drink it up, eat the last of it), use its use marked "(finishes it)" in OBJECT USES; what's left (an
+  empty bottle) comes from the object. If someone brings out a small thing they had on them but isn't listed (a roll they stole, their
   phone, a cigarette), add {thing: "new:<what it is>", condition: "in hand"} on that beat so it's in their hands.
   Usually []), and `causes`: the ids of the
   effects this beat brings about. Every effect must be caused by exactly one beat."""
@@ -332,8 +333,8 @@ def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
 
 THINGS_SYSTEM = """You check one scene of a life simulation against what it changed. The game only knows an object
 changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
-words}; "gone" when it's finished). Find lines whose words say something happened to an object that the line
-doesn't record: "finishes the apple" with no Eat use and no condition "gone"; "takes a bite" with no condition;
+words}). Finishing something is its use marked "(finishes it)". Find lines whose words say something happened to
+an object that the line doesn't record: "finishes the apple" with no finishing use; "takes a bite" with no condition;
 "hands Sam the mug" with no Give use; "puts the mug down" with no Put down use; someone bringing out or eating a
 small thing that isn't in their hands or listed anywhere, with no condition {thing: "new:<what>", condition: "in
 hand"}.

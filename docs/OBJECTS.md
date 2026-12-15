@@ -112,7 +112,8 @@ down, then take an apple").
 | `put` | the object goes onto a surface or the floor beside them |
 | `put_in: <kind or id>` | the object goes into a container |
 | `hand_to: person` | the object goes into another person's hands |
-| `gone` | the object is used up (eaten, drunk to nothing): off the map |
+| `gone` | the object is taken away (not finished) |
+| `finish` | this use finishes it (its author's choice; consumables only): it becomes what its kind `leaves` (docs/CATEGORIES.md) |
 | `becomes: <kind>` | the object turns into another kind where it is (apple → apple core; a full mug → an empty mug; a vase → broken vase) |
 | `make: <kind>` | a new object of that kind, into the person's hands (the coffee machine makes a coffee) |
 

@@ -85,8 +85,8 @@ Rules:
   `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
   still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
-  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). "gone" when it's
-  finished (eaten up, drunk). Usually [].
+  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). Finishing
+  something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Usually [].
   `say`: if the action includes speaking ("give her the apple and tell her to eat"), the exact words the player
   says in that step, short and natural, in the player's voice ("You should eat something."). Words the player
   put in quotes are copied exactly. The player sees and can edit this before it happens. Otherwise "".

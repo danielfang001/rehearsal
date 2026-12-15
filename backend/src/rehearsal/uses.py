@@ -335,14 +335,13 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     if e.hand_to and other and f.held_by == who.id:
         if things.hand(w, who, f, other):
             done.append(f"{other.name} holds {things.name(f)}")
-    if e.gone:  # a consumable is finished (it leaves what its kind says); anything else is taken away
+    if e.finish:  # its author marked this use as finishing it: it leaves what its kind says
         was = things.name(f)
-        if KINDS.get(f.kind) and KINDS[f.kind].consumable:
-            things.finish(w, f)
+        if things.finish(w, f):
             done.append(f"{was} is finished" + (f", leaving {things.name(f)}" if f in w.things or f in w.room.furniture else ""))
-        else:
-            things.gone(w, f)
-            done.append(f"{was} is gone")
+    if e.gone:
+        things.gone(w, f)
+        done.append(f"{things.name(f)} is gone")
     if e.becomes:
         things.become(w, f, e.becomes)
         done.append(f"it's {things.name(f)} now")
@@ -437,6 +436,7 @@ def listing(w: World, things: list[Furniture]) -> str:
         names = [u.label + ("@<person id>" if u.for_each_person else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
+                 + (" (finishes it)" if any(e.finish for e in u.effects) else "")
                  for u in us]
         if f.held_by:  # only the one holding it can do these
             holder = next((c for c in w.characters if c.id == f.held_by), None)

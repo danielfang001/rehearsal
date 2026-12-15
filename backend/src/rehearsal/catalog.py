@@ -202,7 +202,10 @@ class Effect(BaseModel):
     put: bool | None = None  # the object (in their hands) goes onto a surface beside them, or the floor
     put_in: str | None = None  # the object goes into the nearest object of this kind or id (they walk there): "bin"
     hand_to: bool | None = None  # the object goes into the hands of the person the use is for (with for_each_person)
-    gone: bool | None = None  # the object is used up: eaten, drunk to nothing
+    gone: bool | None = None  # the object is taken away (not finished: see finish)
+    # this use finishes the object (Drink, Eat, Smoke; not "Roll it on the floor"): the kind's author decides. Only
+    # for consumables; finished, it becomes what its kind `leaves` (docs/CATEGORIES.md)
+    finish: bool | None = None
     becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
     make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
     take_out: str | None = None  # one object of this kind from inside the object, into the person's hands
@@ -450,6 +453,19 @@ def defaults_of(category: str, also: list[str] = ()) -> dict:
     return out
 
 
+def finishing(k: Kind) -> list:
+    """The uses its author marked as finishing it ("Drink {the}")."""
+    return [u for u in k.uses if any(e.finish for e in u.effects)]
+
+
+def finish_problems(name: str, k: Kind) -> list[str]:
+    """A use marked `finish` on something that isn't consumable can't work (a sofa can't be finished)."""
+    if k.consumable:
+        return []
+    return [f"{name}: use {u.label!r} finishes it, but it isn't consumable (put it in a consumable category, or "
+            f"add \"consumable\" to `also`)" for u in finishing(k)]
+
+
 def in_category(kind: str, want: str) -> bool:
     """Is this kind in that category, at any level, home or extra? `want` is a path ("consumable/drink") or
     its last part ("drink")."""
@@ -494,6 +510,10 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
         if k.category not in CATEGORIES:  # a category since removed: unsorted until someone sorts it
             logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
             k.category = "other"
+        if resolve(k).consumable and k.uses and not finishing(k):
+            # written when `gone` meant "used up": read it as finishing, its meaning then (the file stays as it is)
+            k.uses = [u.model_copy(update={"effects": [x.model_copy(update={"gone": None, "finish": True}) if x.gone else x
+                                                       for x in u.effects]}) for u in k.uses]
         gaps = [f for f in missing(k) if f != "category"]
         if gaps:  # made before the requirement: kept, and listed in the objects tab until someone fills it in
             logging.getLogger("rehearsal").warning("catalog: %s needs %s", n, ", ".join(gaps))
@@ -510,6 +530,9 @@ def reload() -> None:
     TILES.clear()
     for n, k in CATALOG.objects.items():
         _put(n, k)
+        bad = finish_problems(n, KINDS[n])
+        if bad:
+            raise ValueError("; ".join(bad))
     TILES.update(CATALOG.tiles)
     for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
         try:
@@ -554,6 +577,9 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, n
                          "or \"\" for nothing",
                "look": "write its shapes in `look`"}
         raise ValueError(f"{name} needs " + "; ".join(f"{f} ({why[f]})" if f in why else f for f in gaps))
+    bad = finish_problems(name, resolve(k))
+    if bad:
+        raise ValueError("; ".join(bad))
     if k.leaves and k.leaves not in KINDS:
         raise ValueError(f"it leaves {k.leaves!r}, which isn't a kind yet: make that first, or leave \"\"")
     if k.category == "other" and not new_category.strip():
@@ -649,6 +675,7 @@ def listing() -> list[dict]:
                                                ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound),
                                                ("consumable", k.consumable)) if on],
                     "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains,
+                    "finishes": [u.label for u in finishing(k)],
                     "from_category": sorted(x for x in defaults_of(k.category, k.also)
                                             if x not in RAW.get(name, k).model_dump(exclude_unset=True)
                                             and not (x == "uses" and RAW.get(name, k).uses))})

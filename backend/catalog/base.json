@@ -26,16 +26,16 @@
     "decor/rugs": { "label": "Rugs" },
     "decor/art": { "label": "Art and display", "desc": "paintings, photos, clocks" },
     "consumable": { "label": "Consumables", "desc": "can be finished: eaten, drunk, smoked, burned down. Finished, it becomes what it leaves behind", "defaults": {"consumable": true}, "requires": ["leaves"] },
-    "consumable/food": { "label": "Food", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Eat {the}", "effects": [{"wait": 2}, {"gone": true}]}]} },
+    "consumable/food": { "label": "Food", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Eat {the}", "effects": [{"wait": 2}, {"finish": true}]}]} },
     "consumable/food/fruit": { "label": "Fruit and vegetables" },
     "consumable/food/baked": { "label": "Bread and baked goods" },
     "consumable/food/meals": { "label": "Meals", "desc": "cooked dishes, a turkey" },
     "consumable/food/snacks": { "label": "Snacks and sweets" },
-    "consumable/drink": { "label": "Drinks", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Drink {the}", "effects": [{"wait": 3}, {"gone": true}]}]} },
+    "consumable/drink": { "label": "Drinks", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Drink {the}", "effects": [{"wait": 3}, {"finish": true}]}]} },
     "consumable/drink/alcohol": { "label": "Alcohol" },
     "consumable/drink/hot": { "label": "Hot drinks", "desc": "coffee, tea" },
     "consumable/drink/soft": { "label": "Soft drinks and water" },
-    "consumable/smoking": { "label": "Smoking", "desc": "cigarettes, cigars", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Smoke {the}", "effects": [{"wait": 5}, {"gone": true}]}]} },
+    "consumable/smoking": { "label": "Smoking", "desc": "cigarettes, cigars", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Smoke {the}", "effects": [{"wait": 5}, {"finish": true}]}]} },
     "containers": { "label": "Containers", "desc": "hold other things: bowls, coolers, bins, boxes, bags" },
     "personal": { "label": "Personal things", "desc": "what people carry on them: keys, wallets, lighters", "defaults": {"portable": true, "on_top": true} },
     "tools": { "label": "Tools" },
@@ -304,21 +304,21 @@
       "category": "consumable/food/fruit",
       "leaves": "apple core",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c0392b",
-      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "gone": true }] }],
+      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "finish": true }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#c0392b" }, { "rect": [23, 17, 2, 4], "fill": "#6b4a2b" }]
     },
     "orange": {
       "category": "consumable/food/fruit",
       "leaves": "orange peel",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e67e22",
-      "uses": [{ "label": "Peel and eat {the}", "effects": [{ "wait": 3 }, { "gone": true }] }],
+      "uses": [{ "label": "Peel and eat {the}", "effects": [{ "wait": 3 }, { "finish": true }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#e67e22" }]
     },
     "banana": {
       "category": "consumable/food/fruit",
       "leaves": "banana peel",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#f1c40f",
-      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "gone": true }] }],
+      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "finish": true }] }],
       "look": [{ "ellipse": [24, 25, 14, 5], "fill": "#f1c40f" }]
     },
     "apple core": {
@@ -350,7 +350,7 @@
       "category": "consumable/drink/alcohol",
       "leaves": "empty bottle",
       "aliases": ["bottle of beer"], "size": [1, 1], "on_top": true, "portable": true, "color": "#7e5109",
-      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "gone": true }] }],
+      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "finish": true }] }],
       "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109" }, { "rect": [23, 13, 2, 6], "fill": "#7e5109" }]
     },
     "empty bottle": {

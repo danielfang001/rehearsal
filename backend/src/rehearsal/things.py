@@ -147,10 +147,16 @@ def hand(w: World, giver: Character, t: Furniture, to: Character) -> bool:
 
 
 def set_condition(w: World, t: Furniture, words: str) -> None:
-    """The model's words for how it is now ("a few sips taken", "gone cold"). "gone" (eaten, drunk, used up)
-    finishes it (finish)."""
+    """The model's words for how it is now ("a few sips taken", "gone cold"). "gone" (eaten, drunk, used up) is
+    only allowed when its kind's author gave it a finishing use: then it's finished as that use would. Otherwise
+    nothing changes (a sofa isn't "gone" because a scene says so)."""
     if bare(words).rstrip(".") in GONE:
-        finish(w, t)
+        from rehearsal import catalog
+        k = catalog.KINDS.get(t.kind)
+        if (t.kind == "thing" and t.label) or (k and catalog.finishing(k)):
+            finish(w, t)
+        else:
+            logging.getLogger("rehearsal").warning("%s (%s) can't be finished: its kind has no use that finishes it", t.id, t.kind)
         return
     t.condition = words.strip()
     refresh(w)
