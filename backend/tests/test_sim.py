@@ -2479,3 +2479,23 @@ def test_which_uses_finish_a_thing_is_its_authors_choice():
     roll = catalog.KINDS.get("dinner roll")  # yours, written with "gone": read as finishing
     if roll:
         assert catalog.finishing(roll)
+
+
+def test_each_line_says_which_objects_it_changed():
+    """The map plays a turn's changes line by line: taking a beer shows it in your hand at that line, giving it
+    moves it to Marcus's at the next. Before, hands were drawn only at the start or end of a turn, so a beer taken
+    and given in one turn never showed in yours."""
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    p = ActionPlan(summary="grab a beer and hand it to Marcus", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")])
+    w2 = take_turn(w, MockDirector(), PlayerAction(plan=p))
+    mine = [l for l in w2.log if l.turn == w2.turn and l.speaker == "you"]
+    take, give = mine[0], mine[1]
+    got = [c for c in take.changes if c.after and c.after["held_by"] == "you"]
+    assert len(got) == 1 and got[0].before["inside"] == "cooler"
+    beer = got[0].id
+    handed = [c for c in give.changes if c.id == beer]
+    assert handed and handed[0].before["held_by"] == "you" and handed[0].after["held_by"] == "marcus"
+    assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)

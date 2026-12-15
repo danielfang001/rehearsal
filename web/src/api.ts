@@ -43,7 +43,7 @@ export interface Furniture { id: string; label: string; kind: string; x: number;
 /** A floor above or below the ground floor: its own block of the grid; `over` is the ground tile under its corner. */
 export interface Floor { name: string; level: number; x: number; y: number; w: number; h: number; over: Tile }
 /** An object off the map: in someone's hands, or inside another object (World.things). */
-export interface Thing extends Furniture { held_by: string; inside: string; condition: string }
+export interface Thing extends Furniture { held_by: string; inside: string; condition: string; carried_by?: string }
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Area { name: string; x: number; y: number; w: number; h: number; door: string; desc: string; floor: string }
 
@@ -57,7 +57,10 @@ export interface LogLine {
   clip: string;
   walk?: [number, number][]; // the route the speaker walked just before this line
   errand?: string; // the goal of the errand this line was a step of
+  changes?: ObjectChange[]; // objects that changed since the line before: the map shows each when this line plays
 }
+/** One object before and after a line; null = not there (made, or finished and gone). */
+export interface ObjectChange { id: string; before: Thing | null; after: Thing | null }
 
 export interface Moment { at: number; text: string }
 export interface Beat { at: number; character: string; says: string; action: string; move_to: string; door?: string; causes: string[] }

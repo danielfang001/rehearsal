@@ -196,6 +196,7 @@ const act = (a: PlayerAction, label: string) => {
   if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
   return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked, leak_check: $<HTMLInputElement>("leakCheck").checked }), label);
 };
+if (import.meta.env.DEV) (window as unknown as { act: typeof act }).act = act; // for test scripts: act as the page does, then play the turn
 
 let refocus = false; // put the cursor back in the box afterwards only if you were typing
 

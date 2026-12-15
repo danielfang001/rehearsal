@@ -6,7 +6,7 @@
 
 import { CATALOG_VERSION, drawObject, hasStates, inWall, KINDS, loadCatalog, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
-import type { Character, Floor, Furniture, LogLine, Rect, Tile, World } from "./api";
+import type { Character, Floor, Furniture, LogLine, ObjectChange, Rect, Tile, Thing, World } from "./api";
 import { faceURL } from "./face";
 import * as sfx from "./sfx";
 
@@ -61,6 +61,9 @@ export class RoomScene extends Phaser.Scene {
   private walksEnd = 0; // when the last walk now playing ends (scene time, ms)
   private hover?: Phaser.GameObjects.Graphics;
   private world?: World;
+  // every object as the map shows it now (on the map, in hands, inside things): during playback, as of the last
+  // line shown; after it, as the turn ended. Pushed ones are left out: they follow whoever pushes them.
+  private shown = new Map<string, Thing>();
   private drawnScenario = "";
   private selected = "";
   private playerId = "";
@@ -135,12 +138,23 @@ export class RoomScene extends Phaser.Scene {
       this.updateFloor(world);
     }
     this.lastRoom = structuredClone(world.room);
-    for (const f of world.room.furniture) if (hasStates(f.kind)) this.drawStateful(f);
+    // objects as they were when the turn started: the end, with this turn's changes undone; each line puts its own
+    // changes back as it plays (applyChanges), so a beer shows in your hand between taking it and giving it away
+    this.shown = endObjects(world);
+    for (const line of [...newLines].reverse())
+      for (const c of [...(line.changes ?? [])].reverse()) {
+        if (c.before) this.shown.set(c.id, c.before);
+        else this.shown.delete(c.id);
+      }
+    const pushed = world.room.furniture.filter((f) => (f as Thing).carried_by);
+    const startMap = [...[...this.shown.values()].filter(onMap), ...pushed];
+    for (const f of startMap) if (hasStates(f.kind)) this.drawStateful(f);
     this.playerId = world.characters.find((c) => c.is_player)?.id ?? "";
     // people who walk somewhere before one of this turn's lines stay put until that line plays
     const held = new Set(newLines.filter((l) => l.speaker && (l.walk?.length ?? 0) > 1).map((l) => l.speaker!));
     let longestWalk = 0;
-    this.updateThings(world); // before anyone walks: what they push follows them
+    this.updateThings({ ...world, room: { ...world.room, furniture: startMap } }); // before anyone walks: what they push follows them
+    for (const p of this.pawns.values()) this.drawHands(p);
     for (const c of world.characters) longestWalk = Math.max(longestWalk, this.placePawn(c, newLines.length > 0, held.has(c.id)));
     this.showLines(newLines, Math.min(longestWalk, 1500));
   }
@@ -729,6 +743,12 @@ export class RoomScene extends Phaser.Scene {
   /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
+    if (this.world) { // anything the lines didn't show (skipped, or changed after the last line): as the turn ended
+      const end = endObjects(this.world);
+      const ids = new Set([...end.keys(), ...this.shown.keys()]);
+      this.applyChanges([...ids].filter((id) => JSON.stringify(end.get(id)) !== JSON.stringify(this.shown.get(id)))
+        .map((id) => ({ id, before: this.shown.get(id) ?? null, after: end.get(id) ?? null })));
+    }
     for (const p of this.pawns.values()) this.drawHands(p);
     this.watchCatalog();
     // the view follows you up and down the stairs, but only when your floor changed: looking at another
@@ -761,7 +781,7 @@ export class RoomScene extends Phaser.Scene {
   /** While someone holds a thing the catalog can't draw, the backend is drawing it: check every few seconds
    * (for two minutes at most), then show it. */
   private watchCatalog() {
-    const waiting = () => (this.world?.things ?? []).some((t) => t.held_by && !this.heldKind(t));
+    const waiting = () => [...this.shown.values()].some((t) => t.held_by && !this.heldKind(t));
     if (this.catalogTimer || !waiting()) return;
     let tries = 0;
     this.catalogTimer = this.time.addEvent({
@@ -779,10 +799,33 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
+  /** Show what a line changed: an object taken off the map, put down, moved, switched on, or finished; and what
+   * everyone holds. */
+  private applyChanges(changes: ObjectChange[]) {
+    if (!changes.length) return;
+    for (const c of changes) {
+      if (c.after) this.shown.set(c.id, c.after);
+      else this.shown.delete(c.id);
+      const f = c.after && onMap(c.after) ? c.after : null;
+      if (f && hasStates(f.kind)) { this.drawStateful(f); continue; }
+      if (!f) { // off the map now (in someone's hands, in the bin, gone)
+        this.things.get(c.id)?.g.destroy();
+        this.things.delete(c.id);
+        this.doors.get(c.id)?.destroy();
+        this.doors.delete(c.id);
+        continue;
+      }
+      const t = this.things.get(c.id);
+      if (t && t.look === lookKey(f)) this.moveThing(f.id, f.x, f.y, false);
+      else { t?.g.destroy(); this.drawFurniture(f); }
+    }
+    for (const p of this.pawns.values()) this.drawHands(p);
+  }
+
   /** What someone holds, drawn small at their sides from the object's own look: the first in the right hand,
    * the second in the left. */
   private drawHands(p: Pawn) {
-    const held = (this.world?.things ?? []).filter((t) => t.held_by === p.id);
+    const held = [...this.shown.values()].filter((t) => t.held_by === p.id);
     const key = held.map((t) => `${t.id}:${this.heldKind(t)}:${t.state}:${t.condition}`).join("|");
     if (key === p.handsKey) return;
     p.handsKey = key;
@@ -883,13 +926,14 @@ export class RoomScene extends Phaser.Scene {
       const quiet = line.kind === "system" || line.kind === "event" || line.kind === "clip" || !p
         || (line.speaker === this.playerId && line.kind === "action" && /^(walk|head|go)/.test(line.text));
       if (quiet) {
-        schedule(() => this.onLineShown(line));
+        schedule(() => { this.applyChanges(line.changes ?? []); this.onLineShown(line); });
         continue;
       }
       let text = line.kind === "speech" ? line.text : line.text === "stays silent." ? "…" : `*${line.text}*`;
       // your own long lines get shortened so they don't cover the people you're talking to
       if (line.speaker === this.playerId && text.length > 70) text = text.slice(0, 67).trimEnd() + "…";
       schedule(() => {
+        this.applyChanges(line.changes ?? []);
         this.bubble(p!, text, line.kind === "action");
         sfx.play(line.speaker === this.playerId ? "blipYou" : "blip", line.kind === "action" ? 0.5 : 1);
         this.onLineShown(line);
@@ -951,4 +995,13 @@ export class RoomScene extends Phaser.Scene {
 /** What an object's drawing depends on, besides where it is. */
 function lookKey(f: Furniture) {
   return `${f.kind}|${f.label}|${f.w}|${f.h}`;
+}
+
+/** On the map, not in someone's hands or inside something. */
+const onMap = (t: Thing | Furniture) => !(t as Thing).held_by && !(t as Thing).inside;
+
+/** Every object at the end of a turn, by id, as the backend's log lines describe them (engine.objects). */
+function endObjects(w: World): Map<string, Thing> {
+  const all = [...w.room.furniture, ...(w.things ?? [])] as Thing[];
+  return new Map(all.filter((t) => !t.carried_by).map((t) => [t.id, t]));
 }

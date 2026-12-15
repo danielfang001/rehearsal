@@ -24,7 +24,7 @@ from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
-from rehearsal.state import (BREAKS, RELIEF, Beat, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
+from rehearsal.state import (BREAKS, RELIEF, Beat, ObjectChange, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
                              Moment, Situation, Suggestion, Thought, World, sense)
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
@@ -45,10 +45,22 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+def objects(w: World) -> dict:
+    """Every object, on the map or off it (held, inside something), as it is now. Pushed ones are left out: the
+    map already moves them along with whoever pushes them."""
+    return {f.id: f.model_dump(exclude={"since"}) for f in [*w.room.furniture, *w.things] if not f.carried_by}
+
+
 def log(w: World, kind: str, text: str, speaker: str | None = None, *, about: list[str] | None = None,
         everyone: bool = False, time: float | None = None, clip: str = "") -> LogLine:
     line = LogLine(turn=w.turn, time=int(w.clock if time is None else time), kind=kind, speaker=speaker, text=text,
                    witnesses=witnesses(w, kind, speaker, about, everyone), clip=clip)
+    # what changed since the last line (every change is made just before the line that tells it)
+    now = objects(w)
+    was = now if w._objects is None else w._objects
+    line.changes = [ObjectChange(id=i, before=was.get(i), after=now.get(i))
+                    for i in sorted(set(was) | set(now)) if was.get(i) != now.get(i)]
+    w._objects = now
     w.log.append(line)
     return line
 
@@ -450,6 +462,7 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
     w = world.model_copy(deep=True)
     w.turn += 1
     w.pause_reason = ""
+    w._objects = objects(w)  # this turn's lines say what changed from here
     rng = random.Random(f"{w.seed}-{w.turn}")
     for c in w.characters:
         c.action, c.path, c.hears = errands.doing(c), [], ""
