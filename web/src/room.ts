@@ -98,6 +98,7 @@ export class RoomScene extends Phaser.Scene {
   onFloors: () => void = () => {};
   /** the floor shown ("" the ground floor). Floors are blocks of the grid side by side; one is shown at a time. */
   viewFloor = "";
+  private playerFloor = ""; // the player's floor when the view last followed them
   private covers?: Phaser.GameObjects.Graphics;
   private timers: { at: number; run: () => void; t: Phaser.Time.TimerEvent }[] = [];
 
@@ -128,7 +129,7 @@ export class RoomScene extends Phaser.Scene {
       this.viewFloor = "";
       if (!this.keepCamera) this.fitBuilding(world);
       const me = world.characters.find((c) => c.is_player);
-      if (me) this.showFloor(this.floorAt(me.pos)?.name ?? "");
+      if (me) this.showFloor((this.playerFloor = this.floorAt(me.pos)?.name ?? ""));
       this.drawCovers();
     } else {
       this.updateFloor(world);
@@ -214,9 +215,12 @@ export class RoomScene extends Phaser.Scene {
     for (const [pid, p] of this.pawns) p.ring.setVisible(pid === id);
   }
 
+  /** Center on someone: first show their floor (so the camera doesn't pan onto a covered one), then pan. */
   focus(id: string) {
     const p = this.pawns.get(id);
-    if (p) this.cameras.main.pan(p.root.x, p.root.y, 500, "Sine.easeInOut");
+    if (!p) return;
+    this.showFloor(this.floorAt(p.tile)?.name ?? "");
+    this.cameras.main.pan(p.root.x, p.root.y, 500, "Sine.easeInOut");
   }
 
   setThinking(on: boolean, world?: World) {
@@ -710,7 +714,7 @@ export class RoomScene extends Phaser.Scene {
       if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > 1 && this.floorAt(to) !== this.floorAt(from)) {
         // up or down the stairs: they arrive on the other floor at once, and the view follows the player
         p.root.setPosition(x, y);
-        if (p.id === this.playerId) this.showFloor(this.floorAt(to)?.name ?? "");
+        if (p.id === this.playerId) this.showFloor((this.playerFloor = this.floorAt(to)?.name ?? ""));
         else this.onFloors();
         p.walking = this.tweens.add({ targets: p.root, x, y, duration: animate ? STEP_MS : 300, onComplete: step });
         return;
@@ -726,8 +730,12 @@ export class RoomScene extends Phaser.Scene {
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
     for (const p of this.pawns.values()) this.drawHands(p);
+    // the view follows you up and down the stairs, but only when your floor changed: looking at another
+    // floor (someone you clicked) isn't undone by the next turn
     const me = this.world?.characters.find((c) => c.is_player);
-    if (me) this.showFloor(this.floorAt(me.pos)?.name ?? ""); // the view follows you up and down the stairs
+    const mine = me ? this.floorAt(me.pos)?.name ?? "" : "";
+    if (me && mine !== this.playerFloor) this.showFloor(mine);
+    this.playerFloor = mine;
     // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
     this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
       for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);

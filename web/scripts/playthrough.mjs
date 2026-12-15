@@ -128,6 +128,11 @@ try {
   await wait(600);
   check(await page.evaluate(() => window.scene.viewFloor === "upstairs"), "the upstairs button shows the upstairs");
   await shot("upstairs");
+  await page.click('#people .person[data-id="marcus"]'); // he's out back, on the ground floor
+  await wait(800);
+  check(await page.evaluate(() => window.scene.viewFloor === ""), "clicking someone on another floor shows their floor");
+  await page.click('#floorBar button[data-floor="upstairs"]');
+  await wait(400);
   await page.keyboard.press("PageDown");
   await wait(400);
   check(await page.evaluate(() => window.scene.viewFloor === ""), "Page Down goes back to the ground floor");
