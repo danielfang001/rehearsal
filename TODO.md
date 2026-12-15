@@ -40,9 +40,9 @@ The order of items says nothing about priority.
 
 ## From Claude
 
-- Map size in prompts: every scene prompt has the whole map as ASCII, one character per tile (a 100x70 map is
-  about 7,000 characters). Fine for now. Watch it as maps grow; if turns get slow, show each scene only the
-  areas near the people in it.
+- Map size in prompts: the builder's `look` has the whole map as ASCII, one character per tile (a 100x70 map is
+  about 7,000 characters), and scene prompts list every place on the map ("at:sofa14 (the big sofa)"). Fine for
+  now. Watch both as maps grow; if turns get slow, show each scene only the places near the people in it.
 
 - Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on
   top. Each object on the map needs a direction (up, right, down, left); Turn steps through them; the browser
