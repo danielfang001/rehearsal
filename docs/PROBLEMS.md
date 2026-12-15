@@ -39,6 +39,7 @@ into it (a "filled" mark, a position, a state) carries a past that never happene
 **fake success: a step logged as done when it didn't happen.** The text of an action is logged even when the
 game couldn't do it. Entries: "You take an apple" from an empty bowl.
 - General fix: one place says what happens when a use can't happen (`errands.missing`), used by everyone.
+- The root: plans link objects when they're written. Fix: docs/PLANS.md (objects picked when each step runs).
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
@@ -60,7 +61,8 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
   "Give it to Marcus" wasn't listed; the step had no use and was logged as done.
 - **Proposed fix:** a step with no use whose words hand, eat, drink, put down or throw away something you hold by
   then is carried out with that thing's own use, in code.
-- **Status:** open (fix now: any "get X, then do something with X" plan fails this way)
+- **Status:** open. The fix above was a patch; the real fix is picking objects when each step runs:
+  docs/PLANS.md.
 
 ### "You take an apple" when the bowl was empty
 - **Seen:** 2026-12-15, Thanksgiving. The log said you took an apple; your hands stayed empty.
