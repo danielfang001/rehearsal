@@ -33,3 +33,10 @@ Never fix behavior by matching words in what the player or the model wrote (a li
 "near"; a regex on "sit"; a keyword that picks a branch). Someone will always phrase it another way. Put the
 meaning in a field the model fills (a use, a target, a `through`), and check the result in the world after it
 runs. Where word lists already exist (`actions.WITH`, `HANDLING`), they are debts to remove, not patterns to copy.
+
+## Reject, don't patch
+
+What the model hands in is checked at the door. If it's wrong (a step with no use, a use that isn't on offer),
+send it back with the reason and let the model fix it; after a few tries, run it with a visible warning. Never
+fill in or repair the model's output ourselves, and never let a bad value into the world, where it corrupts
+later turns.
