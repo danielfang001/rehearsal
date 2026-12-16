@@ -43,10 +43,14 @@ SEE_OBJECT = {
 }
 
 
+# the game server is on this machine: never through a system proxy (a VPN app), which answers local calls with 503
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def see_map(name: str = "") -> dict:
     try:
         url = BACKEND + ("/api/build/object_picture?name=" + urllib.parse.quote(name) if name else "/api/build/picture")
-        with urllib.request.urlopen(url, timeout=30) as r:
+        with LOCAL.open(url, timeout=30) as r:
             data = json.loads(r.read())["png"]
         return {"content": [{"type": "image", "data": data, "mimeType": "image/png"}], "isError": False}
     except Exception as e:
@@ -55,7 +59,7 @@ def see_map(name: str = "") -> dict:
 
 def post(path: str, body: dict, timeout: float) -> dict:
     req = urllib.request.Request(BACKEND + path, data=json.dumps(body).encode(), headers={"content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with LOCAL.open(req, timeout=timeout) as r:
         return json.loads(r.read())
 
 

@@ -1836,21 +1836,22 @@ def _draw_a_roll(monkeypatch, w, leo):
 
 
 def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
-    """The drawer is shown the carried things already in the catalog; "a cold beer" is the beer, so the model
+    """The drawer is shown the carried things already in the catalog; "a brewski" is the beer, so the model
     answers same_as and the name becomes one of the beer's aliases, drawn as a beer, with no new entry."""
     from rehearsal import catalog, drawer, llm, things
     old = catalog.KINDS["beer"]
     seen = []
     monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
     w = server.load_scenario("thanksgiving")
-    things.make(w, w.char("leo"), "a cold beer")
+    assert things.kind_for("a cold beer") == ("beer", "cold beer")  # ends with a kind: no drawing at all
+    things.make(w, w.char("leo"), "a brewski")
     try:
-        assert drawer.unknown(w) == ["cold beer"] and drawer.draw("cli", "cold beer")
+        assert drawer.unknown(w) == ["brewski"] and drawer.draw("cli", "brewski")
         assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
         drawer.settle(w)
-        assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+        assert things.held(w, w.char("leo"))[0].kind == "beer" and "brewski" not in catalog.KINDS
         catalog.reload()  # a restart keeps it
-        assert "cold beer" in catalog.KINDS["beer"].aliases
+        assert "brewski" in catalog.KINDS["beer"].aliases
     finally:
         catalog.KINDS["beer"] = old
 
@@ -2479,3 +2480,86 @@ def test_which_uses_finish_a_thing_is_its_authors_choice():
     roll = catalog.KINDS.get("dinner roll")  # yours, written with "gone": read as finishing
     if roll:
         assert catalog.finishing(roll)
+
+
+def test_each_line_says_which_objects_it_changed():
+    """The map plays a turn's changes line by line: taking a beer shows it in your hand at that line, giving it
+    moves it to Marcus's at the next. Before, hands were drawn only at the start or end of a turn, so a beer taken
+    and given in one turn never showed in yours."""
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    p = ActionPlan(summary="grab a beer and hand it to Marcus", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")])
+    w2 = take_turn(w, MockDirector(), PlayerAction(plan=p))
+    mine = [l for l in w2.log if l.turn == w2.turn and l.speaker == "you"]
+    take, give = mine[0], mine[1]
+    got = [c for c in take.changes if c.after and c.after["held_by"] == "you"]
+    assert len(got) == 1 and got[0].before["inside"] == "cooler"
+    beer = got[0].id
+    handed = [c for c in give.changes if c.id == beer]
+    assert handed and handed[0].before["held_by"] == "you" and handed[0].after["held_by"] == "marcus"
+    assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)
+
+
+def test_a_planned_step_that_does_something_gets_its_use(monkeypatch):
+    """"Hand Dad his lighter" planned with no use would only be words: the plan check (the same as a scene's) adds
+    the Give use before it runs, and marks the step. A made-up use is refused; a plan that only walks asks nothing."""
+    from rehearsal import actions, llm
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    asked = []
+
+    def fake(backend, system, prompt, schema, effort="low"):
+        asked.append(prompt)
+        return actions.StepFixes(fixes=[
+            actions.StepFix(step=1, use="held:lighter:Give {the} to {name}@dad", conditions=[], why="hands Dad the lighter; no Give use"),
+            actions.StepFix(step=0, use="held:lighter:Juggle {the}", conditions=[], why="made up")])
+    monkeypatch.setattr(llm, "ask_json", fake)
+    p = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
+        _step("grab the lighter from the coat pile"), _step("hand Dad his lighter")])
+    fixed = actions.check_things("cli", w, p)
+    assert len(fixed) == 1 and p.steps[1].use == "held:lighter:Give {the} to {name}@dad" and p.steps[1].fixed
+    assert p.steps[0].use == "" and "HELD USES" in asked[0]
+    walk = ActionPlan(summary="go to the kitchen", feasible=True, why_not="", steps=[_step("head to the kitchen")])
+    assert actions.check_things("cli", w, walk) == [] and len(asked) == 1
+
+
+def test_a_use_that_walks_goes_where_the_use_says():
+    """"Sit next to Nani": the step says near Nani and uses the sofa's Sit. The use's walk wins (onto the sofa),
+    and the step's target picks the spot: the free seat beside her. Before, the step walked next to her and you
+    stood."""
+    from rehearsal.world_map import dist
+    step = _step("sit down on the sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "near:nani"
+    w, left = _thanksgiving_steps(step)
+    me, nani = w.player(), w.char("nani")
+    sofa = next(f for f in w.room.furniture if f.id == "sofa14")
+    assert sofa.y == me.pos[1] and sofa.x <= me.pos[0] < sofa.x + sofa.w, me.pos  # on the sofa
+    assert dist(tuple(me.pos), tuple(nani.pos)) <= 1, (me.pos, nani.pos)  # beside her
+
+
+def test_what_you_hold_can_go_back_in_a_container():
+    """"Put the beer back in the cooler": anything held can go into any container here (not only the bin)."""
+    from rehearsal import things
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("put the beer back in the cooler", "held:beer:Put {the} in the beer cooler"))
+    assert w.player().holding == [] and len(things.inside(w, things.find(w, "cooler"))) == 6 and left == []
+
+
+def test_sit_next_to_someone_takes_the_seat_beside_them():
+    """The planner wrote "at:sofa14" for "sit on the big sofa next to Nani": check_plan points it at the spot
+    beside her, not the far end next to Dad."""
+    from rehearsal import actions
+    from rehearsal.actions import ActionPlan
+    from rehearsal.world_map import dist
+    w = server.load_scenario("thanksgiving")
+    step = _step("sit on the big sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "at:sofa14"
+    w.player().pos = (12, 8)  # coming from Dad's side
+    p = actions.check_plan(w, ActionPlan(summary="sit next to Nani", feasible=True, why_not="", steps=[step]))
+    from rehearsal.engine import run_steps
+    from rehearsal.state import Clip
+    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
+    run_steps(w, clip, p.steps, set(), checkpoints=False)
+    assert dist(tuple(w.player().pos), tuple(w.char("nani").pos)) <= 1, (w.player().pos, p.steps[0].move_to)

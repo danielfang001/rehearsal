@@ -76,7 +76,14 @@ def kind_for(what: str) -> tuple[str, str]:
     for k, v in catalog.KINDS.items():
         if bare(k) == b or b in (bare(a) for a in v.aliases):
             return k, ""
-    return "thing", re.sub(r"^(a|an|some)\s+", "", what.strip())
+    label = re.sub(r"^(a|an|some)\s+", "", what.strip())
+    # the kind it ends with, keeping the words before it as its label: "Dad's lighter" is a lighter, "a cold beer"
+    # a beer. Otherwise no use could find it ("held:lighter:Give...")
+    ends = [(n, k) for k, v in catalog.KINDS.items() if k != "thing" for n in (bare(k), *map(bare, v.aliases))
+            if n and b.endswith(" " + n)]
+    if ends:
+        return max(ends, key=lambda e: len(e[0]))[1], label
+    return "thing", label
 
 
 def _free_hand(w: World, c: Character) -> None:

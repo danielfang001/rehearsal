@@ -97,6 +97,8 @@ A kind marked `portable` gets these without writing them:
 - **Put {the} down**: onto the nearest surface beside you, or the floor.
 - **Give {the} to {name}**: one per person within 2 tiles; it goes into their hands.
 - **Throw {the} away**: into a bin within reach (you walk there); the bin holds it. Without a bin, put it down.
+- **Put {the} in <container>**: one for each container here but bins (the beer back in the cooler, an apple in
+  the bowl); you walk there and it goes inside.
 - **Put {the} in {container}**: into a container beside you that takes this kind (the mug into the dishwasher).
 
 Kinds add their own: Eat, Drink, Peel, Read, Light, Charge.

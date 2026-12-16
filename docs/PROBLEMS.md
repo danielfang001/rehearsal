@@ -66,7 +66,10 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   tile in front of the sofa (row y=7), though her activity says "on the big sofa". Dad too.
 - **Proposed fix:** a step whose use is a Sit goes to the seat (the spot nearest the person named), whatever
   `move_to` says; and put Nani and Dad on the sofa in thanksgiving.json.
-- **Status:** open
+- **Status:** fixed, more generally than proposed: when a use walks (onto the sofa, to the cooler),
+  its walk wins and the step's target only picks the spot (`engine._fill_from_use`); "sit next to X" points at
+  the seat beside X (`actions.check_plan`); Nani and Dad start on the sofa. Freedom test 3 of 3. The first try
+  sat you at the sofa's far end next to Dad: the planner wrote "at the sofa" with no target.
 
 ### "Hand him the lighter" and you still hold it
 - **Seen:** 2026-12-15, freedom test `test_bring_dad_his_lighter` (Thanksgiving), 3 of 3 runs.
@@ -76,7 +79,11 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   works when the planner names the use, and here it didn't.
 - **Proposed fix:** the code fallback first proposed for the beer: a step with no use whose words hand, give,
   eat, drink or put down something you hold is carried out with that thing's own use.
-- **Status:** open
+- **Status:** fixed with a general check, not the word matching proposed: after the planner, the same check
+  scenes get finds steps whose words do something they don't record and adds the use (`actions.check_things`).
+  Also a thing named "Dad's lighter" is now a lighter, so `held:lighter` finds it (`things.kind_for`). Plan
+  detail Full marks steps that are only words. Freedom test 3 of 3 after the merge, but there the planner named
+  the use itself, so the check is a safety net not yet seen firing in play.
 
 ### "Put the beer back in the cooler" leaves it on the ground
 - **Seen:** 2026-12-15, freedom test `test_put_the_beer_back` (Thanksgiving), 3 of 3 runs.
@@ -86,7 +93,28 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   cooler and the cooler stays at 5.
 - **Proposed fix:** a held use "Put {the} in {container}" for every container nearby, done with
   `things.put_in`, as Throw away already does for bins.
-- **Status:** open
+- **Status:** fixed as proposed: anything held gets "Put {the} in <container>" for each container
+  here but bins (`uses._free`). Freedom test 3 of 3.
+
+### Local calls went through the Mac's proxy and came back 503
+- **Seen:** 2026-12-15, a gate test: each account's game answered 503.
+- **Tags:** the machine, not the game
+- **Cause:** the Mac has a system proxy on (127.0.0.1:1082, a VPN app). `httpx` (the gate) and `urllib` (the
+  builder's tools calling the game back) use it even for 127.0.0.1, and the proxy answers 503.
+- **Proposed fix:** calls to the game on this machine skip proxies (`trust_env=False`; a urllib opener with no
+  proxy).
+- **Status:** fixed. Locally, the gate and the builder's tools would have failed the same way.
+
+### A beer taken and given in one turn never showed in your hand
+- **Seen:** 2026-12-15, Thanksgiving: "grab a beer and hand it to Marcus"; you never showed the beer, and Dad
+  showed his before he reached the cooler.
+- **Tags:** the map shows the wrong moment
+- **Cause:** `web/src/room.ts` drew hands only before and after a turn's playback, from the start or end state.
+  Containers, objects put down and object states (a TV on) were the same; only floors and pushed things changed
+  step by step.
+- **Proposed fix:** each log line records the objects that changed since the line before (`LogLine.changes`,
+  made in `engine.log`); the map works out the turn's start by undoing them, then shows each when its line plays.
+- **Status:** fixed. The playthrough checks an apple taken and given in one turn shows in your hand in between.
 
 ### The builder's new kinds ignored their categories' defaults
 - **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't

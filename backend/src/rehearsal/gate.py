@@ -137,7 +137,7 @@ def game_port(name: str) -> int:
         _games[name] = (port, proc)
     for _ in range(150):  # up to 30 s for it to start
         try:
-            httpx.get(f"http://127.0.0.1:{port}/api/state", timeout=2)
+            httpx.get(f"http://127.0.0.1:{port}/api/state", timeout=2, trust_env=False)  # local: never a proxy
             return port
         except httpx.TransportError:
             if proc.poll() is not None:
@@ -160,7 +160,9 @@ async def forward(path: str, request: Request):
         return Response(status_code=401)
     from fastapi.concurrency import run_in_threadpool
     port = await run_in_threadpool(game_port, name)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10)) as client:  # turns can take minutes
+    # turns can take minutes. trust_env=False: the game is on this machine, so a system proxy (a VPN app) must
+    # not see these calls; through one they came back 503
+    async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10), trust_env=False) as client:
         r = await client.request(request.method, f"http://127.0.0.1:{port}/api/{path}",
                                  params=request.query_params, content=await request.body(),
                                  headers={k: v for k, v in request.headers.items() if k.lower() in ("content-type", "accept")})

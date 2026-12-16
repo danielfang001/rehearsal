@@ -8,7 +8,7 @@ now, what one means as a walk, a door and minutes (`plan`), and the rest of its 
 import logging
 from dataclasses import dataclass
 
-from rehearsal.catalog import leftover, KINDS, Use, When, tile_kind, tiles
+from rehearsal.catalog import in_category, leftover, KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Character, Furniture, World, sense
 
@@ -65,7 +65,8 @@ def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) 
 
 
 def _free(f: Furniture, k, w: World | None) -> list[Use]:
-    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it."""
+    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it, or put
+    it in any container here (the beer back in the cooler, an apple in the bowl)."""
     from rehearsal.catalog import Effect
     if f.filled and w is not None:  # a container: take one of each kind that's in it
         from rehearsal import things
@@ -76,9 +77,17 @@ def _free(f: Furniture, k, w: World | None) -> list[Use]:
         return []
     if not f.held_by:
         return [Use(label="Take {the}", effects=[Effect(go="here"), Effect(take=True)])]
-    return [Use(label="Put {the} down", effects=[Effect(put=True)]),
-            Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
-            Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    out = [Use(label="Put {the} down", effects=[Effect(put=True)]),
+           Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
+           Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    if w is not None:  # one for each container here but bins (Throw away), by name: "Put the beer in the beer cooler"
+        from rehearsal.catalog import in_category
+        seen = set()
+        for c in w.room.furniture:
+            if in_category(c.kind, "containers") and c.kind != "bin" and the(c) not in seen:
+                seen.add(the(c))
+                out.append(Use(label=f"Put {{the}} in {the(c)}", effects=[Effect(put_in=c.id)]))
+    return out
 
 
 def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:
@@ -158,6 +167,20 @@ def bind(w: World, r: str, who: Character) -> tuple[str, str]:
     from rehearsal import things
     t = next((t for t in things.held(w, who) if matches(t, want)), None)
     return (f"{t.id}:{rest}", "") if t else ("", want)
+
+
+def valid_held(w: World, r: str, who: Character) -> bool:
+    """Whether "held:<kind or category>:<use>" names a use that some carried kind in that category has once held:
+    checked when a plan is written, though the thing may not be in hand yet (bind matches it when the step runs)."""
+    if not r.startswith(HELD):
+        return False
+    want, _, label = r[len(HELD):].partition(":")
+    label = label.partition("@")[0]
+    for kd, k in KINDS.items():
+        if k.portable and (kd == want or in_category(kd, want)):
+            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)):
+                return True
+    return False
 
 
 CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
