@@ -1,7 +1,7 @@
 # A world as free as possible
 
 The goal: a player can try almost anything a real person could do, and what they try really happens in the world,
-or honestly doesn't. This doc is the plan for objects. People and places come later.
+or honestly doesn't. This doc is the plan for objects; people and places are near the end.
 
 ## Where AI games are stuck
 
@@ -76,6 +76,14 @@ honest "can't do that here".
 `eval/freedom`: the share of things people try that really happen as they said, with nothing faked. Each layer
 should push it up. Every "won't happen" and infeasible plan is a record of something someone wanted to do: count
 them, and the most common is the next use, reaction or block.
+
+## People and places
+
+- **People** act through the same system as the player: the scene's model writes what they do in words, and the
+  same planner turns it into steps that each do one use (`actions.plan_all`). Their freedom is in their minds
+  (what they want, feel and say); the engine checks only what they could know (docs/SENSES.md).
+- **Places are fixed by the map.** The map is the constraint: no rooms or places made during play. What the
+  player can reach is what the builder built; asking for somewhere else is an honest "not here".
 
 ## Order
 
