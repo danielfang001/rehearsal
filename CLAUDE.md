@@ -34,7 +34,7 @@ Either way, add it to docs/PROBLEMS.md (fixed ones too, so the patterns stay com
 Never fix behavior by matching words in what the player or the model wrote (a list like "next to", "beside",
 "near"; a regex on "sit"; a keyword that picks a branch). Someone will always phrase it another way. Put the
 meaning in a field the model fills (a use, a target, a `through`), and check the result in the world after it
-runs. Where word lists already exist (`actions.WITH`, `HANDLING`), they are debts to remove, not patterns to copy.
+runs. Where word lists still exist (`ANIMAL_SOUND`), they are debts to remove, not patterns to copy.
 
 ## Reject, don't patch
 

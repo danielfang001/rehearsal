@@ -76,8 +76,7 @@ Rules:
   from the lists.
   `use`: every step does exactly one use, and only what a use does happens. One of the OBJECT USES,
   "<object id>:<use label>" exactly as listed (opening or closing a door is the door's own use); a HELD USE (below);
-  or one of your own: "go" (walk to `move_to`), "say" (only talk: the words in `say`), "wait" (let `minutes` pass:
-  watch, listen, think). A step that does two things is two steps. If what the player wants needs a use that isn't
+  or """ + uses.OWN_RULE + """. A step that does two things is two steps. If what the player wants needs a use that isn't
   listed, the plan isn't feasible.
   Something the player holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
@@ -125,27 +124,8 @@ def step_problems(w: World, p: ActionPlan) -> list[tuple[int | None, str]]:
     if not p.steps:
         return [(None, "a feasible plan needs at least one step")]
     me = w.player()
-    doors = {f.id for f in w.room.furniture if catalog.in_wall(f)}
-    out: list[tuple[int | None, str]] = []
-    for i, s in enumerate(p.steps):
-        name = f'step {i + 1} ("{s.text}")'
-        u = s.use.strip()
-        if not u:
-            out.append((i, f"{name} names no use. Every step does exactly one: one of the OBJECT USES, a HELD USE, "
-                           "or go / say / wait."))
-        elif u == "go" and not s.move_to:
-            out.append((i, f'{name} is "go" but has no move_to.'))
-        elif u == "say" and not s.say.strip():
-            out.append((i, f'{name} is "say" but `say` is empty: write the words.'))
-        elif u.startswith(uses.HELD) and not uses.valid_held(w, u, me):
-            out.append((i, f"{name}: {u!r} isn't one of the HELD USES."))
-        elif u not in uses.OWN and not u.startswith(uses.HELD) and not uses.known(w, u):
-            out.append((i, f"{name}: {u!r} isn't one of the OBJECT USES."))
-        if s.move_to and resolve(w, s.move_to, me.id) is None:
-            out.append((i, f"{name}: move_to {s.move_to!r} isn't a place here, or has no free spot."))
-        if s.door and s.door.partition(":")[0] not in doors:
-            out.append((i, f"{name}: door {s.door!r} isn't one of the DOORS."))
-    return out
+    return [(i, x) for i, st in enumerate(p.steps)
+            for x in uses.problems(w, me, f'step {i + 1} ("{st.text}")', st.use, st.move_to, st.say, st.door)]
 
 
 def place_description(w: World) -> str:

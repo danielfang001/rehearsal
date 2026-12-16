@@ -828,8 +828,8 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
     note saying what leaked. With it off, there's no extra call."""
     from rehearsal import llm, scenes
     w = world()
-    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[])])
-    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[])])
+    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[], use="say")])
+    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[], use="say")])
     calls = []
 
     def fake(backend, system, prompt, schema, effort="low"):
@@ -840,6 +840,7 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
         return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
 
     monkeypatch.setattr(llm, "ask_json", fake)
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, effort="low", tries=3: (fake(b, s, p, schema), []))
     d = scenes.LLMDirector("api")
     import random as r
     assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
@@ -1633,58 +1634,47 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
 
 
-def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
-    """A line that says Sam finished his apple but records nothing gets the missing condition from the check,
-    and the gap log says so. Scenes where nobody holds anything and nothing is used aren't checked."""
-    from rehearsal import draft, llm, scenes, things
-    from rehearsal.state import ThingCondition
+def test_a_scene_beat_that_does_nothing_goes_back_to_its_model(monkeypatch):
+    """Sam "finishes his apple" with no use would be only words. The scene's beats are checked like the player's
+    plan steps: problems go back to the model; what's still wrong only says its words and changes nothing."""
+    from rehearsal import llm, scenes, things
     w = server.load_scenario("roommates")
     sam = w.char("sam")
-    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="finishes his apple", move_to="", door="", causes=[])])
-    calls = []
-
-    def fake(backend, system, prompt, model):
-        calls.append(prompt)
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", conditions=[ThingCondition(thing=apple.id, condition="gone")],
-                                                         why="says he finished it; nothing recorded it")])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
-    stir = scene_out(beats=[Beat(at=1, character="sam", says="", action="stirs the pasta", move_to="", door="", causes=[])])
-    assert scenes.check_things("cli", w, ["you", "sam"], stir) == [] and not calls  # no line names the apple
-    fixed = scenes.check_things("cli", w, ["you", "sam"], out)
-    assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
-    clip = make_clip(w, ["you", "sam"], out, 0, 0)
-    apply_clip(w, clip)
-    assert sam.holding == ["an apple core"]  # finished, it leaves what its kind says
-    gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
-    assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+    bad = scene_out(beats=[Beat(at=1, character="sam", says="Done.", action="finishes his apple", move_to="", door="", causes=[]),
+                           Beat(at=2, character="sam", says="", action="nods", move_to="", door="", causes=[], use="act")])
+    good = scene_out(beats=[Beat(at=1, character="sam", says="Done.", action="finishes his apple", move_to="", door="",
+                                 causes=[], use=f"{apple.id}:Eat {{the}}")])
+    probs = [x for *_, x in scenes.scene_problems(w, bad)]
+    assert len(probs) == 1 and "beat 1" in probs[0] and "names no use" in probs[0]
+    assert scenes.scene_problems(w, good) == []
 
+    def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
+        return bad.model_copy(deep=True), check(bad)
+    monkeypatch.setattr(llm, "ask_checked", stubborn)
+    out = scenes.LLMDirector("cli").scene(w, ["you", "sam"], True, None)
+    assert out.beats[0].problem and not out.beats[0].use  # nothing filled in
+    apply_clip(w, make_clip(w, ["you", "sam"], out, 0, 0))
+    assert sam.holding == ["an apple"]  # it didn't happen
+    assert any(l.text == "Done." for l in w.log) and not any("finishes his apple" in l.text for l in w.log)
 
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
-    """Leo "whips a dinner roll behind his back": nothing in the game was a roll, so it used to be just words.
-    The action now triggers the check, which adds {thing: "new:a dinner roll"}, and the roll is in his hands;
-    a later beat that eats it takes it away."""
+    """Leo "whips a dinner roll behind his back": nothing in the game was a roll. The scene's model records it
+    with {thing: "new:a dinner roll"}, and the roll is in his hands; a later beat that eats it takes it away."""
     from rehearsal import llm, scenes, things
     from rehearsal.state import ThingCondition
     w = server.load_scenario("thanksgiving")
     leo = w.char("leo")
     out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
-                                door="", causes=[])])
-
-    def fake(backend, system, prompt, model):
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", why="brings out a roll nobody holds",
-                                                         conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "leo"], out)
+                                door="", causes=[], use="act",
+                                conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
     apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
     roll = things.find_held(w, leo, "dinner roll")
     assert roll and leo.holding
     eat = scene_out(beats=[Beat(at=1, character="leo", says="", action="stuffs the rest in his mouth", move_to="", door="",
                                 causes=[], conditions=[ThingCondition(thing=roll.id, condition="gone")])])
-    monkeypatch.setattr(llm, "ask_json", lambda *a: scenes.ThingFixes(fixes=[]))
     apply_clip(w, make_clip(w, ["you", "leo"], eat, 0, 0))
     assert not things.held(w, leo)
 

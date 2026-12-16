@@ -11,6 +11,7 @@ Time is a game clock in seconds. Every action takes time (a sentence ~15s, makin
 from typing import Literal
 
 from pydantic import BaseModel, Field, PrivateAttr, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal.looks import Looks, fill
 
@@ -546,6 +547,7 @@ class Beat(BaseModel):
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
+    problem: SkipJsonSchema[str] = ""  # set by the game: what the model still got wrong; the beat only says its words
 
 
 class ClipEffect(BaseModel):

@@ -364,8 +364,6 @@ ANIMAL_SOUND = re.compile(
     r"[\s*.,!?~-]*((wo+f|ar+f|ru+f|bo+rk|ba+rk|yi+p|ya+p|gr+|hu+ff|whi+ne|aw+o+|a+r+o+o+|me+o+w|mi+a+o+w|mr+p|mr+o+w|pu+rr+|"
     r"hi+ss+|chi+rp|twee+t|squa+wk|cheep|cau+|ca+w|coo+|hoo+t|nei+gh|whi+nn+y|mo+o+|ba+a+|qua+ck|oi+nk|squee+k|snort|"
     r"cluck|bleat|mm+|hm+)[\s*.,!?~-]*)+", re.I)
-MOVE_WORDS = re.compile(r"\b(walks?|steps? (?:out|into|back|away|over|inside|outside)|heads?|leaves?|goes|sits? down|sits? on|"
-                        r"moves? (?:to|over|away)|crosses (?:to|the room)|wanders|follows)\b", re.I)
 log_ = logging.getLogger("rehearsal")
 
 
@@ -394,6 +392,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
+            if b.problem:  # the model couldn't get it right (scenes.refuse): what's said was said, nothing else happens
+                b = b.model_copy(update={"use": "", "move_to": "", "door": "", "conditions": [], "action": ""})
             used = _fill_from_use(w, b, c)
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
                 # using a door: stop beside it, not in the doorway it's about to close
@@ -407,8 +407,6 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 if walk(w, c, b.move_to, keep_path=True):
                     walked[c.id] = walked.get(c.id) or [start]
                     walked[c.id] += c.path[n:] if n else c.path[1:]
-            elif b.action and MOVE_WORDS.search(b.action):
-                log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
             if used:

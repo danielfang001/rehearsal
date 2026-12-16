@@ -266,7 +266,36 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
     return (f, u, person) if u else None
 
 
-OWN = ("go", "say", "wait")  # uses everyone always has, with no object: walk somewhere, talk, let time pass
+OWN = ("go", "say", "wait", "act")  # uses everyone always has, with no object: walk somewhere, only talk, let time
+# pass, or do something with your own body that changes no object (nod, laugh, cross your arms)
+OWN_RULE = ('one of your own: "go" (walk to `move_to`), "say" (only talk: the words), "wait" (let time pass: '
+            'watch, listen, think), "act" (something with your own body that changes no object: nod, laugh, '
+            'stretch, cross your arms). Handing, taking, eating, opening are never "act": they are the object\'s use')
+
+
+def problems(w: World, who: Character, name: str, use: str, move_to: str = "", says: str = "", door: str = "") -> list[str]:
+    """What's wrong with one step or beat, in words for the model that wrote it: every one does exactly one use
+    that exists (CLAUDE.md, "Reject, don't patch"). Empty if it's fine."""
+    from rehearsal.catalog import in_wall
+    from rehearsal.world_map import resolve
+    u = use.strip()
+    out = []
+    if not u:
+        out.append(f"{name} names no use. Every one does exactly one: one of the OBJECT USES, a HELD USE, or "
+                   "go / say / wait / act.")
+    elif u == "go" and not move_to:
+        out.append(f'{name} is "go" but has no move_to.')
+    elif u == "say" and not says.strip():
+        out.append(f'{name} is "say" but says nothing: write the words.')
+    elif u.startswith(HELD) and not valid_held(w, u, who):
+        out.append(f"{name}: {u!r} isn't one of the HELD USES.")
+    elif u not in OWN and not u.startswith(HELD) and not known(w, u):
+        out.append(f"{name}: {u!r} isn't one of the OBJECT USES.")
+    if move_to and resolve(w, move_to, who.id) is None:
+        out.append(f"{name}: move_to {move_to!r} isn't a place here, or has no free spot.")
+    if door and door.partition(":")[0] not in {f.id for f in w.room.furniture if in_wall(f)}:
+        out.append(f"{name}: door {door!r} isn't one of the doors.")
+    return out
 
 
 def known(w: World, r: str) -> bool:

@@ -562,10 +562,12 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   it also decides which side of the doorway you end up on.
 - **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
   that go inside must exist first), and `look` lists what's in each container.
-- **The thing check** (`scenes.check_things`): after a scene is written line by line, one more call compares
-  what the lines say with what they record ("finishes his apple" but no Eat use and no condition "gone"). The
-  missing use or condition is added before the scene happens, and each catch goes in the gap log (kind
-  "mismatch"). It only runs when someone in the scene holds something or a line uses an object.
+- **Every beat does one use**, like the player's plan steps (docs/PLANS.md): an object's use, or go / say /
+  wait / act ("act": something with your own body that changes no object). `scenes.scene_problems` checks the
+  beats and errand steps; problems go back to the scene's model in the same conversation, up to 3 answers. A
+  beat still wrong only says its words (nothing else happens) and an errand still wrong doesn't start
+  (`scenes.refuse`); each goes in the gap log (kind "mismatch", severity "refused"). The game never fills in a
+  use itself (CLAUDE.md, "Reject, don't patch").
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps

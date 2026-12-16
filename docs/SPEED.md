@@ -15,8 +15,8 @@ The scene call itself is 5 to 7.5 s of model time. That's now most of a turn.
 
 ## Done
 
-- **The thing check only runs when a line names something held or used** (`scenes.named`): "finishes the
-  apple" while holding an apple is checked; "stirs the pasta" isn't. Saves 2 to 3 s on most turns.
+- **No thing check.** It was a second call after some scenes (2 to 3 s). Now a scene's beats are checked in code,
+  and only a scene with a problem costs one more answer, in the same conversation (`llm.ask_checked`).
 - **claude -p is started ahead of time** (`llm._cli`, cli backend only). Starting claude takes about 1 s
   (4.6 s on the first call). After each call, the next claude for the same system prompt and answer format is
   started and left waiting for its prompt, in streaming input mode (plain `-p` gives up after 3 s with no
@@ -24,7 +24,7 @@ The scene call itself is 5 to 7.5 s of model time. That's now most of a turn.
   minutes, at most 6 wait at once, all are closed when the server exits, and each reads from a pipe the server
   holds, so if the server dies claude exits by itself.
 - **The first turn's claudes start with the server** (`LLMDirector.warm_up`): the scene (line by line and in
-  summary), the Do planner and the thing check. On Fly, starting claude takes about 9 s, so without this the
+  summary) and the Do planner. On Fly, starting claude takes about 9 s, so without this the
   first turn after the machine wakes waited for it.
 
 ## Next

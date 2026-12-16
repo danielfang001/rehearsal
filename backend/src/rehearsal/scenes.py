@@ -14,7 +14,6 @@ import json
 import logging
 import os
 import random
-import re
 import threading
 from datetime import datetime
 from pathlib import Path
@@ -24,7 +23,7 @@ from pydantic import BaseModel
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
-from rehearsal.state import Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, ThingCondition, World
+from rehearsal.state import Beat, Clip, ClipEffect, ClipEnd, ErrandStep, Moment, World
 from rehearsal.world_map import SEATS, area_of, where
 
 
@@ -160,7 +159,7 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 - `errands`: when a character sets out to do something on their own that takes a few steps or minutes ("I'll
   grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character`, `goal`, and
   `steps`, each with `text` (what it looks like: "gets two beers from the fridge"), `move_to` (a place as above,
-  or ""), `use` (one of the OBJECT USES, or ""), `minutes` there, and `say` (or ""). The simulator carries it out
+  or ""), `use` (exactly one, as for beats), `minutes` there, and `say` (or ""). The simulator carries it out
   after the clip, so don't also write those steps as beats. Usually [].
 - `drops_errand`: ids of characters who stop what they were doing on their own (the block says if they're in the
   middle of something) because something more important came up. Usually [].
@@ -189,9 +188,10 @@ Write what happens next in this scene, from now until a natural pause, as a clip
 
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
   `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
-  "<door id>:closed" if they open or close a door, else ""), `use` ("<object id>:<use label>" if the beat is
-  one of the OBJECT USES, so the simulator walks them there and does it; else ""; the beat's own `character`
-  does the use: someone asking for a coffee doesn't make it, the one making it does. Things in someone's hands
+  "<door id>:closed" if they open or close a door, else ""), `use`: every beat does exactly one use, and only
+  what a use does happens: one of the OBJECT USES, "<object id>:<use label>" exactly as listed (the simulator walks
+  them there and does it), or """ + uses.OWN_RULE + """. A beat that does two things is two beats. The beat's own
+  `character` does the use: someone asking for a coffee doesn't make it, the one making it does. Things in someone's hands
   have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
   fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
   <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold". To finish
@@ -206,8 +206,9 @@ EXPAND_SYSTEM = """You expand a summarized clip from a rehearsal simulator into 
 The outcome is already decided and other things depend on it: the beats must pass through the key moments
 at about their times, and lead to exactly the listed effects and end states. Each beat: `at` (seconds from
 the clip start, increasing, within the duration), `character` (id), `says` (short real speech or ""),
-`action` (or ""), `move_to` (or ""), `door` ("<door id>:open|closed" or ""), `causes` (ids of the effects it
-brings about; each effect exactly once).
+`action` (or ""), `move_to` (or ""), `door` ("<door id>:open|closed" or ""), `use` (every beat does exactly one
+use, and only what a use does happens: one of the OBJECT USES exactly as listed, or """ + uses.OWN_RULE + """),
+`conditions` (usually []), `causes` (ids of the effects it brings about; each effect exactly once).
 Characters act only on what they knew; their blocks show it."""
 
 
@@ -331,78 +332,40 @@ def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
     return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
 
 
-THINGS_SYSTEM = """You check one scene of a life simulation against what it changed. The game only knows an object
-changed if a line says so with `use` (one of the listed uses) or `conditions` ({thing: <object id>, condition: a few
-words}). Finishing something is its use marked "(finishes it)". Find lines whose words say something happened to
-an object that the line doesn't record: "finishes the apple" with no finishing use; "takes a bite" with no condition;
-"hands Sam the mug" with no Give use; "puts the mug down" with no Put down use; someone bringing out or eating a
-small thing that isn't in their hands or listed anywhere, with no condition {thing: "new:<what>", condition: "in
-hand"}.
-For each, give `beat` (its number), the `use` that records it (exactly as listed, or ""), and the `conditions`
-to add ([] if none). Only clear cases; talking about a thing isn't doing something to it. Usually []."""
-
-
-class ThingFix(BaseModel):
-    beat: int
-    use: str
-    conditions: list[ThingCondition]
-    why: str  # "says she finished the apple; nothing recorded it"
-
-
-class ThingFixes(BaseModel):
-    fixes: list[ThingFix]
-
-
-def named(out: SceneOut, objects: list) -> bool:
-    """Whether a line's words name one of these objects: its kind ("apple"), the last word of it ("fruit" for
-    "piece of fruit"), its label, or another name for its kind ("couch")."""
-    from rehearsal import things
-    words = set()
-    for t in objects:
-        for n in (t.kind, things.bare(t.label or ""), *(catalog.KINDS[t.kind].aliases if t.kind in catalog.KINDS else [])):
-            if n:
-                words |= {n, n.split()[-1]}
-    if not words:
-        return False
-    pattern = re.compile(r"\b(" + "|".join(re.escape(x) for x in sorted(words, key=len, reverse=True)) + r")(e?s)?\b")
-    return any(pattern.search(f"{b.action} {b.says}".lower()) for b in out.beats)
-
-
-# an action that handles something in the hands, even a thing the game doesn't know about ("holds up a roll")
-HANDLING = re.compile(r"\b(bites?|bite of|eats?|eating|munch\w*|chews?|sips?|drinks?|gulps?|holds? up|pulls? out|"
-                      r"takes? out|fishes out|produces|stuffs?|unwraps?|peels?|hands? (?:over|him|her|them|you)|"
-                      r"tosses|whips)\b", re.I)
-
-
-def check_things(backend: str, w: World, members: list[str], out: SceneOut) -> list[ThingFix]:
-    """Lines that describe a change to an object the line doesn't record (docs/OBJECTS.md). Fixes them in `out`
-    where the fix names a real use or object, and logs each to the gap log. Only when a line names something
-    someone there holds or a line uses ("finishes the apple"; not "stirs the pasta"), or an action handles something
-("holds up a dinner roll"), so most scenes cost nothing
-    (docs/SPEED.md)."""
-    from rehearsal import things
-    held = [t for t in w.things if t.held_by in members]
-    used = [t for b in out.beats if b.use for t in [things.find(w, b.use.split(":")[0])] if t]
-    if not out.beats or not (named(out, held + used) or any(b.action and HANDLING.search(b.action) for b in out.beats)):
-        return []
-    lines = [f"{i}. {b.character}: " + " ".join(x for x in (f"*{b.action}*" if b.action else "", f'"{b.says}"' if b.says else "") if x)
-             + f"  [use: {b.use or '-'}; conditions: {[(c.thing, c.condition) for c in b.conditions] or '-'}]"
-             for i, b in enumerate(out.beats)]
-    prompt = ("IN HANDS: " + ("; ".join(f"{t.id} ({things.describe(t)}, held by {t.held_by})" for t in held) or "nothing")
-              + "\nOBJECT USES: " + uses.listing(w, w.room.furniture + held) + "\n\nTHE SCENE'S LINES:\n" + "\n".join(lines))
-    fixes = llm.ask_json(backend, THINGS_SYSTEM, prompt, ThingFixes).fixes
-    good = []
-    for f in fixes:
-        if not 0 <= f.beat < len(out.beats):
+def scene_problems(w: World, out) -> list[tuple[str, int, str]]:
+    """What's wrong with a scene's beats and errands, each as ("beat" or "errand", its index, the problem in words
+    for the model). Every beat and errand step does exactly one use that exists (uses.problems)."""
+    found = []
+    ids = {c.id for c in w.characters}
+    for i, b in enumerate(out.beats):
+        if b.character not in ids:
+            found.append(("beat", i, f"beat {i + 1}: {b.character!r} isn't anyone here."))
             continue
-        b = out.beats[f.beat]
-        if f.use and not b.use and uses.find(w, f.use):
-            b.use = f.use
-        b.conditions += [c for c in f.conditions if things.find(w, c.thing) or c.thing.startswith("new:")]
-        good.append(f)
-        things.log_gap(w, {"kind": "mismatch", "severity": "worked around", "asked": f"{b.character}: {b.action or b.says}",
-                           "blocked_by": f.why, "did_instead": f"added {f.use or ''} {[(c.thing, c.condition) for c in f.conditions]}"})
-    return good
+        name = f'beat {i + 1} ({b.character}: {b.action or b.says or "nothing"!r})'
+        found += [("beat", i, x) for x in uses.problems(w, w.char(b.character), name, b.use, b.move_to, b.says, b.door)]
+    for i, e in enumerate(getattr(out, "errands", [])):
+        if e.character not in ids:
+            found.append(("errand", i, f"errand {i + 1}: {e.character!r} isn't anyone here."))
+            continue
+        for j, st in enumerate(e.steps):
+            name = f'errand {i + 1} ({e.goal!r}) step {j + 1} ({st.text!r})'
+            found += [("errand", i, x) for x in uses.problems(w, w.char(e.character), name, st.use, st.move_to, st.say, st.door)]
+    return found
+
+
+def refuse(w: World, out) -> None:
+    """What the scene's model still got wrong after it was sent back: a beat keeps only its words (what's said was
+    said) and does nothing else; an errand doesn't start. Each is logged to the gap log."""
+    from rehearsal import things
+    wrong = scene_problems(w, out)
+    for what, i, why in wrong:
+        if what == "beat":
+            out.beats[i].problem = why
+        things.log_gap(w, {"kind": "mismatch", "severity": "refused", "asked": why, "blocked_by": why,
+                           "did_instead": "the beat only says its words" if what == "beat" else "the errand doesn't start"})
+    bad = {i for what, i, _ in wrong if what == "errand"}
+    if bad:
+        out.errands = [e for i, e in enumerate(out.errands) if i not in bad]
 
 
 class LLMDirector:
@@ -411,28 +374,21 @@ class LLMDirector:
         self.name = {"cli": "claude-code", "api": "claude"}[backend]
         self.leak_check = False  # a setting: check scenes for leaks and rewrite once if any (one more call)
         self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
-        self.thing_check = True  # check written scenes for changes to objects the lines don't record (one more
-        # call, only when someone there holds something or a line uses an object)
 
     def warm_up(self) -> None:
-        """Start claude for the first turn's calls ahead of time: scenes written line by line and in summary, the
-        Do planner, and the thing check (llm.warm_up)."""
+        """Start claude for the first turn's calls ahead of time: scenes written line by line and in summary, and
+        the Do planner (llm.warm_up)."""
         if self.backend != "cli":
             return
         from rehearsal.actions import PLAN_SYSTEM, ActionPlan
         llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneOut, "low"),
                      (SYSTEM.format(beats_rule=BEATS_COARSE), SceneOut, "low"),
-                     (PLAN_SYSTEM, ActionPlan, "low"), (THINGS_SYSTEM, ThingFixes, "low")])
+                     (PLAN_SYSTEM, ActionPlan, "low")])
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
         prompt = _blocks(w, members)
-        out = llm.ask_json(self.backend, system, prompt, SceneOut)
-        if self.thing_check and detail:
-            try:
-                check_things(self.backend, w, members, out)
-            except Exception as e:  # a check that fails mustn't stop the game
-                log_.warning("thing check failed: %s", e)
+        out = self._ask(w, system, prompt)
         if not (self.leak_check and out.beats):
             return out
         leaks = find_leaks(self.backend, w, out)
@@ -444,9 +400,16 @@ class LLMDirector:
                          f'"{l.line}": {l.why}' for l in leaks)
         prompt += ("\n\nA DRAFT OF THIS SCENE HAD CHARACTERS USE THINGS THEY COULDN'T KNOW:\n" + note
                    + "\nWrite the scene again. Each character acts only on their own block.")
-        rewrite = llm.ask_json(self.backend, system, prompt, SceneOut)
+        rewrite = self._ask(w, system, prompt)
         save_leaks(w, members, leaks, out, rewrite)
         return rewrite
+
+    def _ask(self, w: World, system: str, prompt: str) -> SceneOut:
+        """Write the scene; wrong beats and errands go back to the model to fix (CLAUDE.md, "Reject, don't patch"),
+        and what's still wrong is refused."""
+        out, _ = llm.ask_checked(self.backend, system, prompt, SceneOut, lambda o: [x for *_, x in scene_problems(w, o)])
+        refuse(w, out)
+        return out
 
     def expand(self, w: World, clip: Clip) -> list[Beat]:
         prompt = (
@@ -458,7 +421,9 @@ class LLMDirector:
             + "\nEND STATES:\n"
             + "\n".join(f"  {e.character}: ends at '{e.move_to or 'same place'}', then {e.activity}" for e in clip.ends)
         )
-        return llm.ask_json(self.backend, EXPAND_SYSTEM, prompt, ExpandOut).beats
+        out, _ = llm.ask_checked(self.backend, EXPAND_SYSTEM, prompt, ExpandOut, lambda o: [x for *_, x in scene_problems(w, o)])
+        refuse(w, out)
+        return out.beats
 
 
 # ---------------------------------------------------------------- offline mock

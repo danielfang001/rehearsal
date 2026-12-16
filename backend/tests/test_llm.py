@@ -50,13 +50,13 @@ def test_only_the_cli_backend_starts_claudes(fake):
 
 
 def test_the_first_turns_claudes_start_with_the_server(fake):
-    """The server starts claude for the scene (both kinds), the planner and the thing check, so the first turn
+    """The server starts claude for the scene (both kinds) and the planner, so the first turn
     uses them; the mock and api backends start none."""
     from rehearsal import scenes
     from rehearsal.actions import PLAN_SYSTEM, ActionPlan
     scenes.LLMDirector("api").warm_up()
     assert not llm._warm
     scenes.LLMDirector("cli").warm_up()
-    assert len(llm._warm) == 4
+    assert len(llm._warm) == 3
     waiting = llm._warm[tuple(llm._command(PLAN_SYSTEM, ActionPlan, "low"))][0][1]
     assert waiting.poll() is None

@@ -52,7 +52,9 @@ Every step names exactly one use in `use`, and only what a use does happens:
 - a HELD USE: "held:beer:Give {the} to {name}@dad". HELD USES list every kind the player could hold here (things
   in containers, objects on the map like Dad's lighter) and what finishing one leaves (a banana's peel), so a
   later step can bin it.
-- one of your own: "go" (walk to `move_to`), "say" (only talk, the words in `say`), "wait" (let `minutes` pass)
+- one of your own: "go" (walk to `move_to`), "say" (only talk, the words in `say`), "wait" (let `minutes` pass),
+  "act" (something with your own body that changes no object: stretch, nod). The other characters' beats follow
+  the same rule (docs/MECHANISMS.md).
 
 A step that does two things is two steps. Words can go with any step (`say`).
 
