@@ -26,3 +26,10 @@ When something goes wrong in play, tell the user in this format, in as few words
   or the game is broken without it, and say why. Otherwise it waits in docs/PROBLEMS.md, and say why it can wait.
 
 Either way, add it to docs/PROBLEMS.md (fixed ones too, so the patterns stay complete).
+
+## No word-matching
+
+Never fix behavior by matching words in what the player or the model wrote (a list like "next to", "beside",
+"near"; a regex on "sit"; a keyword that picks a branch). Someone will always phrase it another way. Put the
+meaning in a field the model fills (a use, a target, a `through`), and check the result in the world after it
+runs. Where word lists already exist (`actions.WITH`, `HANDLING`), they are debts to remove, not patterns to copy.
