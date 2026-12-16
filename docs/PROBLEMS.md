@@ -69,6 +69,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   shown as "won't happen" and doesn't run. "Next to" is the planner's to work out from SEATS (who each free spot
   is beside). CLAUDE.md now says: no word-matching; reject, don't patch.
 - **Status:** fixed. Freedom: Nani, lighter, beer back, two things at once 2 of 2.
+  Scenes had the same patch (`scenes.check_things`, picked by the `HANDLING` word list) and a `MOVE_WORDS` list:
+  both removed the same way (2026-12-16). 8 freedom tests with people in them passed; no scene needed sending back.
 
 ### The planner couldn't hand over Dad's lighter: it wasn't in HELD USES
 - **Seen:** 2026-12-16, freedom test `test_bring_dad_his_lighter`, after the change above: the plan came back
