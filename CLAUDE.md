@@ -5,6 +5,8 @@ tests, the type check, `scripts/playthrough.sh`, and a look at the screenshots f
 
 How the game works: [docs/MECHANISMS.md](docs/MECHANISMS.md). Open work: [TODO.md](TODO.md).
 
+Where the world is headed (the model writes rules, the engine checks and runs them): [docs/FREEDOM.md](docs/FREEDOM.md).
+
 Who sees and hears what, conditions and stats: [docs/SENSES.md](docs/SENSES.md).
 
 Object categories: [docs/CATEGORIES.md](docs/CATEGORIES.md). Categories exist first to give kinds shared attributes
@@ -26,3 +28,17 @@ When something goes wrong in play, tell the user in this format, in as few words
   or the game is broken without it, and say why. Otherwise it waits in docs/PROBLEMS.md, and say why it can wait.
 
 Either way, add it to docs/PROBLEMS.md (fixed ones too, so the patterns stay complete).
+
+## No word-matching
+
+Never fix behavior by matching words in what the player or the model wrote (a list like "next to", "beside",
+"near"; a regex on "sit"; a keyword that picks a branch). Someone will always phrase it another way. Put the
+meaning in a field the model fills (a use, a target, a `through`), and check the result in the world after it
+runs. Where word lists still exist (`ANIMAL_SOUND`), they are debts to remove, not patterns to copy.
+
+## Reject, don't patch
+
+What the model hands in is checked at the door. If it's wrong (a step with no use, a use that isn't on offer),
+send it back with the reason and let the model fix it; after a few tries, run it with a visible warning. Never
+fill in or repair the model's output ourselves, and never let a bad value into the world, where it corrupts
+later turns.

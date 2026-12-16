@@ -118,7 +118,7 @@ export interface PlanStep {
   checks?: string[]; // conditions checked when the step comes: "here:marcus", "has:cooler:beer"
   if_fails?: "stop" | "skip"; // if it can't happen: drop the rest of the plan, or go on
   through?: boolean; // goes through the door in this step
-  fixed?: string; // set by the game: why its check added a use or condition the planner left out
+  problem?: string; // set by the game: what the planner still got wrong after it was sent back; the step won't run
 }
 
 export interface ActionPlan {

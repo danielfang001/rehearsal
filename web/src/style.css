@@ -124,8 +124,7 @@ button.mode.do { background: #6a4a1f; border-color: #8f6528; }
 #preview .summary { font-weight: 600; margin-bottom: 4px; }
 #preview ol { margin: 2px 0 6px 18px; padding: 0; color: var(--muted); }
 #preview .meta { color: var(--muted); font-size: 12px; }
-#preview .how .nouse { color: #e0a84a; }
-#preview .how .fixed { color: #7fc48a; }
+#preview .how .problem { color: #e0a84a; }
 #preview .buttons { display: flex; gap: 6px; margin-top: 6px; }
 #preview.bad { border-color: var(--neg); }
 

@@ -422,17 +422,6 @@ def test_you_can_sit_on_a_sofa_next_to_someone():
     assert "sitting on the den couch" in perceive(w2, w2.char("alex"))
 
 
-def test_planner_check_sends_you_to_the_person_not_another_sofa():
-    from rehearsal.actions import check_plan
-    w = server.load_scenario("party")
-    w.char("alex").pos = (28, 18)
-    w.player().pos = (27, 17)
-    p = check_plan(w, plan("sit next to Alex on the couch", ("sit next to Alex on the couch", "big_sofa", "", 0.1)))
-    assert p.steps[0].move_to == "near:alex"
-    q = check_plan(w, plan("go out back with Theo", ("go out to the backyard with Theo", "backyard", "", 0)))
-    assert q.steps[0].move_to == "backyard"
-
-
 def test_repeated_thoughts_count_less_and_stack_to_three():
     from rehearsal.engine import add_thought
     c = world().char("marcus")
@@ -839,8 +828,8 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
     note saying what leaked. With it off, there's no extra call."""
     from rehearsal import llm, scenes
     w = world()
-    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[])])
-    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[])])
+    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[], use="say")])
+    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[], use="say")])
     calls = []
 
     def fake(backend, system, prompt, schema, effort="low"):
@@ -848,16 +837,17 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
         if schema is scenes.LeakOut:
             return scenes.LeakOut(leaks=[scenes.Leak(character="marcus", line="So you're leaving for that new job?",
                                                     why="nobody told him about the job")])
-        return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
+        return leaky if len([c for c in calls if c[0] == "SceneDraft"]) == 1 else clean
 
     monkeypatch.setattr(llm, "ask_json", fake)
     d = scenes.LLMDirector("api")
     import random as r
-    assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
+    said = lambda o: [b.says for b in o.beats]
+    assert said(d.scene(w, ["you", "marcus"], True, r.Random(1))) == said(leaky) and len(calls) == 1  # off: no check
     calls.clear()
     d.leak_check = True
     out = d.scene(w, ["you", "marcus"], True, r.Random(1))
-    assert out is clean and [c[0] for c in calls] == ["SceneOut", "LeakOut", "SceneOut"]
+    assert said(out) == said(clean) and [c[0] for c in calls] == ["SceneDraft", "LeakOut", "SceneDraft"]
     assert "nobody told him about the job" in calls[2][1] and "Marcus's lines in the draft" in calls[1][1]
     assert d.leaks_fixed[0].character == "marcus"
     # the catch is saved, with what Marcus was shown, so the cause can be found later
@@ -1644,58 +1634,68 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
 
 
-def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
-    """A line that says Sam finished his apple but records nothing gets the missing condition from the check,
-    and the gap log says so. Scenes where nobody holds anything and nothing is used aren't checked."""
-    from rehearsal import draft, llm, scenes, things
-    from rehearsal.state import ThingCondition
+def test_what_people_do_in_a_scene_is_planned_like_the_players_do(monkeypatch):
+    """The scene's model writes only words ("finishes his apple") and errand goals; the same planner as the
+    player's Do turns them into steps, in one call for the scene. A beat the planner splits plays as one beat per
+    step; one it can't plan keeps only its line; an errand gets its steps."""
+    from rehearsal import actions, scenes, things
+    from rehearsal.actions import ActionPlan
     w = server.load_scenario("roommates")
     sam = w.char("sam")
-    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="finishes his apple", move_to="", door="", causes=[])])
-    calls = []
-
-    def fake(backend, system, prompt, model):
-        calls.append(prompt)
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", conditions=[ThingCondition(thing=apple.id, condition="gone")],
-                                                         why="says he finished it; nothing recorded it")])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
-    stir = scene_out(beats=[Beat(at=1, character="sam", says="", action="stirs the pasta", move_to="", door="", causes=[])])
-    assert scenes.check_things("cli", w, ["you", "sam"], stir) == [] and not calls  # no line names the apple
-    fixed = scenes.check_things("cli", w, ["you", "sam"], out)
-    assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
-    clip = make_clip(w, ["you", "sam"], out, 0, 0)
-    apply_clip(w, clip)
-    assert sam.holding == ["an apple core"]  # finished, it leaves what its kind says
-    gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
-    assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+    draft = scenes.SceneDraft(**scene_out().model_dump(exclude={"beats", "errands"}), beats=[
+        scenes.DraftBeat(at=1, character="sam", says="Done.", action="finishes his apple", causes=[]),
+        scenes.DraftBeat(at=3, character="sam", says="", action="juggles three knives", causes=[]),
+        scenes.DraftBeat(at=5, character="sam", says="Anyway.", action="", causes=[])],
+        errands=[scenes.DraftErrand(character="sam", goal="go wash up in the bathroom")])
+    asked = []
 
+    def fake_plan_all(backend, w_, asks):
+        asked.append([(a.item, a.who, a.words) for a in asks])
+        return {"beat 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("eat the apple", f"{apple.id}:Eat {{the}}")]),
+                "beat 2": ActionPlan(summary="", feasible=False, why_not="no use juggles knives", steps=[]),
+                "errand 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("go to the bathroom", "go")])}
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    out = scenes.carry_out("cli", w, draft)
+    assert asked == [[("beat 1", "sam", "finishes his apple"), ("beat 2", "sam", "juggles three knives"),
+                      ("errand 1", "sam", "go wash up in the bathroom")]]  # one call; the line-only beat isn't asked
+    assert out.beats[0].use == f"{apple.id}:Eat {{the}}" and out.beats[0].says == "Done."
+    assert out.beats[1].problem and out.beats[2].use == "say"
+    assert out.errands[0].steps[0].use == "go"
+    apply_clip(w, make_clip(w, ["you", "sam"], out, 0, 0))
+    assert sam.holding == ["an apple core"]  # eaten: the planner's use did it
+    assert not any("juggles" in l.text for l in w.log)  # refused: only words, and there were none
+
+
+def test_the_planners_answer_is_checked_for_every_item():
+    """Every item planned once, every step one use that exists; problems name the item and step."""
+    from rehearsal import actions
+    from rehearsal.actions import Ask, ItemPlan, Plans
+    w = server.load_scenario("thanksgiving")
+    asks = [Ask(item="beat 1", who="leo", words="grabs a beer"), Ask(item="errand 1", who="mom", words="check the oven")]
+    answer = Plans(plans=[ItemPlan(item="beat 1", summary="", feasible=True, why_not="", steps=[_step("grab a beer")]),
+                          ItemPlan(item="beat 9", summary="", feasible=True, why_not="", steps=[])])
+    probs = [x for *_, x in actions.plan_problems(w, asks, answer)]
+    assert any('"beat 1" step 1' in x and "names no use" in x for x in probs)
+    assert any('no item "beat 9"' in x for x in probs) and any('"errand 1" has no plan' in x for x in probs)
 
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
-    """Leo "whips a dinner roll behind his back": nothing in the game was a roll, so it used to be just words.
-    The action now triggers the check, which adds {thing: "new:a dinner roll"}, and the roll is in his hands;
-    a later beat that eats it takes it away."""
+    """Leo "whips a dinner roll behind his back": nothing in the game was a roll. The scene's model records it
+    with {thing: "new:a dinner roll"}, and the roll is in his hands; a later beat that eats it takes it away."""
     from rehearsal import llm, scenes, things
     from rehearsal.state import ThingCondition
     w = server.load_scenario("thanksgiving")
     leo = w.char("leo")
     out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
-                                door="", causes=[])])
-
-    def fake(backend, system, prompt, model):
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", why="brings out a roll nobody holds",
-                                                         conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "leo"], out)
+                                door="", causes=[], use="act",
+                                conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
     apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
     roll = things.find_held(w, leo, "dinner roll")
     assert roll and leo.holding
     eat = scene_out(beats=[Beat(at=1, character="leo", says="", action="stuffs the rest in his mouth", move_to="", door="",
                                 causes=[], conditions=[ThingCondition(thing=roll.id, condition="gone")])])
-    monkeypatch.setattr(llm, "ask_json", lambda *a: scenes.ThingFixes(fixes=[]))
     apply_clip(w, make_clip(w, ["you", "leo"], eat, 0, 0))
     assert not things.held(w, leo)
 
@@ -2502,27 +2502,40 @@ def test_each_line_says_which_objects_it_changed():
     assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)
 
 
-def test_a_planned_step_that_does_something_gets_its_use(monkeypatch):
-    """"Hand Dad his lighter" planned with no use would only be words: the plan check (the same as a scene's) adds
-    the Give use before it runs, and marks the step. A made-up use is refused; a plan that only walks asks nothing."""
+def test_a_plan_with_a_step_that_does_nothing_goes_back_to_the_planner(monkeypatch):
+    """"Hand Grandpa his phone" with no use would only be words. The planner's answer is checked, and each problem
+    goes back to it in the same conversation; we never fill in a use ourselves. What's still wrong after 3 answers
+    is marked on its step, and that step doesn't run."""
     from rehearsal import actions, llm
     from rehearsal.actions import ActionPlan
     w = server.load_scenario("thanksgiving")
-    asked = []
+    bad = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
+        _step("hand Dad his lighter"), _step("juggle it", "held:lighter:Juggle {the}"), _step("go there", "go")])
+    good = ActionPlan(summary="hand Dad a beer", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand it to Dad", "held:beer:Give {the} to {name}@dad"),
+        _step("tell him it's cold", "say"), _step("watch the game", "wait")])
+    good.steps[2].say = "It's cold."
+    asks = [actions.Ask(item="do", who="you", words="bring Dad his lighter")]
+    wrap = lambda p: actions.Plans(plans=[actions.ItemPlan(item="do", **p.model_dump())])
+    check = lambda a: [x for *_, x in actions.plan_problems(w, asks, a)]
+    problems = check(wrap(bad))
+    assert len(problems) == 3 and "names no use" in problems[0] and "HELD USES" in problems[1] and "move_to" in problems[2]
+    assert check(wrap(good)) == []
 
-    def fake(backend, system, prompt, schema, effort="low"):
-        asked.append(prompt)
-        return actions.StepFixes(fixes=[
-            actions.StepFix(step=1, use="held:lighter:Give {the} to {name}@dad", conditions=[], why="hands Dad the lighter; no Give use"),
-            actions.StepFix(step=0, use="held:lighter:Juggle {the}", conditions=[], why="made up")])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    p = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
-        _step("grab the lighter from the coat pile"), _step("hand Dad his lighter")])
-    fixed = actions.check_things("cli", w, p)
-    assert len(fixed) == 1 and p.steps[1].use == "held:lighter:Give {the} to {name}@dad" and p.steps[1].fixed
-    assert p.steps[0].use == "" and "HELD USES" in asked[0]
-    walk = ActionPlan(summary="go to the kitchen", feasible=True, why_not="", steps=[_step("head to the kitchen")])
-    assert actions.check_things("cli", w, walk) == [] and len(asked) == 1
+    sent = []
+    answers = iter([wrap(bad), wrap(good)])
+    out = llm.converse(lambda t: (sent.append(t), next(answers))[1], "PROMPT", check, 3)
+    assert out[1] == [] and sent[0] == "PROMPT" and "names no use" in sent[1]  # sent back once, then fixed
+
+    def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
+        return wrap(bad), check(wrap(bad))
+    monkeypatch.setattr(llm, "ask_checked", stubborn)
+    p = actions.plan("cli", w, "bring Dad his lighter")
+    assert p.steps[0].problem and p.steps[1].problem and not p.steps[0].use  # nothing filled in
+    w2, left = _thanksgiving_steps(*p.steps)
+    assert not any("hand Dad his lighter." == l.text for l in w2.log)  # it didn't "happen"
+    assert any("can't be done here" in l.text for l in w2.log)
 
 
 def test_a_use_that_walks_goes_where_the_use_says():
@@ -2547,19 +2560,15 @@ def test_what_you_hold_can_go_back_in_a_container():
     assert w.player().holding == [] and len(things.inside(w, things.find(w, "cooler"))) == 6 and left == []
 
 
-def test_sit_next_to_someone_takes_the_seat_beside_them():
-    """The planner wrote "at:sofa14" for "sit on the big sofa next to Nani": check_plan points it at the spot
-    beside her, not the far end next to Dad."""
+def test_the_planner_sees_which_seat_spots_are_beside_whom():
+    """The planner works out "next to Nani" itself: SEATS lists each spot and who it's beside, and a Sit use with
+    move_to "tile:x,y" sits you on that spot."""
     from rehearsal import actions
-    from rehearsal.actions import ActionPlan
     from rehearsal.world_map import dist
     w = server.load_scenario("thanksgiving")
+    seats = next(l for l in actions.place_description(w).splitlines() if l.startswith("SEATS"))
+    assert "6,7 free beside Nani; 7,7 Nani;" in seats
     step = _step("sit on the big sofa next to Nani", "sofa14:Sit on {the}")
-    step.move_to = "at:sofa14"
-    w.player().pos = (12, 8)  # coming from Dad's side
-    p = actions.check_plan(w, ActionPlan(summary="sit next to Nani", feasible=True, why_not="", steps=[step]))
-    from rehearsal.engine import run_steps
-    from rehearsal.state import Clip
-    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
-    run_steps(w, clip, p.steps, set(), checkpoints=False)
-    assert dist(tuple(w.player().pos), tuple(w.char("nani").pos)) <= 1, (w.player().pos, p.steps[0].move_to)
+    step.move_to = "tile:6,7"
+    w2, left = _thanksgiving_steps(step)
+    assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1

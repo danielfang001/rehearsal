@@ -189,6 +189,71 @@ def warm_up(calls: list[tuple[str, type[BaseModel], str]]) -> None:
         _prestart(tuple(cmd), cmd)
 
 
+def ask_checked[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], check, effort: str = "low",
+                              tries: int = 3) -> tuple[T, list[str]]:
+    """Ask, then check the answer with `check(answer) -> [problems]`. If there are problems, they go back to the
+    model in the same conversation ("step 2 names no use...") and it answers again, up to `tries` answers in all.
+    We never repair an answer ourselves (CLAUDE.md, "Reject, don't patch"). Returns the last answer and the
+    problems it still has ([] if it passed), for the caller to refuse or warn about."""
+    if backend == "cli":
+        return _cli_checked(system, prompt, schema, effort, check, tries)
+    if backend == "api":
+        return _api_checked(system, prompt, schema, effort, check, tries)
+    raise ValueError("mock backend has no model; use the caller's offline rules")
+
+
+def converse(send, prompt: str, check, tries: int, name: str = "") -> tuple:
+    """Send the prompt; while the answer has problems, send them back (at most `tries` answers)."""
+    answer = send(prompt)
+    problems = check(answer)
+    for _ in range(tries - 1):
+        if not problems:
+            break
+        log_.warning("%s sent back: %s", name, "; ".join(problems))
+        answer = send(again(problems))
+        problems = check(answer)
+    return answer, problems
+
+
+def again(problems: list[str]) -> str:
+    return ("Your answer can't be used as it is:\n" + "\n".join(f"- {x}" for x in problems)
+            + "\nAnswer again in full, fixed.")
+
+
+def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int) -> tuple[T, list[str]]:
+    """One claude, several messages: it keeps the conversation, so a fix costs one more answer, not a new start."""
+    cmd = _command(system, schema, effort)
+    key = tuple(cmd)
+    start = time.monotonic()
+    proc = _take(key) or _start(cmd)
+    _prestart(key, cmd)
+    timer = threading.Timer(180 * tries, proc.kill)
+    timer.daemon = True
+    timer.start()
+
+    def send(text: str) -> T:
+        proc.stdin.write(json.dumps({"type": "user", "message": {"role": "user", "content": text}}) + "\n")
+        proc.stdin.flush()
+        for line in proc.stdout:
+            if not line.startswith("{"):
+                continue
+            out = json.loads(line)
+            if out.get("type") != "result":
+                continue
+            if out.get("is_error") or "structured_output" not in out:
+                raise RuntimeError(f"claude -p returned no JSON: {str(out.get('result'))[:300]}")
+            return schema.model_validate(out["structured_output"])
+        raise RuntimeError(f"claude -p failed: {(proc.stderr.read() if proc.stderr else '').strip()[:300]}")
+
+    try:
+        answer, problems = converse(send, prompt, check, tries, schema.__name__)
+    finally:
+        timer.cancel()
+        _close(proc)
+    _timed(schema.__name__, len(system) + len(prompt), time.monotonic() - start, None)
+    return answer, problems
+
+
 def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -> T:
     cmd = _command(system, schema, effort)
     key = tuple(cmd)
@@ -236,3 +301,31 @@ def _api[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -
         raise RuntimeError("response cut off at max_tokens")
     raw = next(b.text for b in resp.content if b.type == "text")
     return schema.model_validate(json.loads(raw))
+
+
+def _api_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int) -> tuple[T, list[str]]:
+    global _client
+    import anthropic
+
+    _client = _client or anthropic.Anthropic()
+    messages: list[dict] = []
+
+    def send(text: str) -> T:
+        messages.append({"role": "user", "content": text})
+        resp = _client.beta.messages.create(
+            model="claude-opus-5-5",
+            max_tokens=4000,
+            system=system,
+            messages=messages,
+            output_config={"effort": effort, "format": {"type": "json_schema", "schema": strict_schema(schema)}},
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+        )
+        if resp.stop_reason == "refusal":
+            raise Refused(str(resp.stop_details))
+        if resp.stop_reason == "max_tokens":
+            raise RuntimeError("response cut off at max_tokens")
+        messages.append({"role": "assistant", "content": resp.content})
+        return schema.model_validate(json.loads(next(b.text for b in resp.content if b.type == "text")))
+
+    return converse(send, prompt, check, tries, schema.__name__)

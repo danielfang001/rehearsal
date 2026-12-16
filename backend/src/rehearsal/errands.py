@@ -162,7 +162,7 @@ def _next(w: World, c: Character) -> None:
         if why:
             _give_up(w, c, why)
             return
-        if s.use and not uses.find(w, s.use):
+        if s.use and s.use not in uses.OWN and not uses.find(w, s.use):
             _cant(w, c, s)
             return
         used = _fill_from_use(w, s, c)
