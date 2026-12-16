@@ -57,6 +57,41 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### "Priya puts the cheese knife down" with nothing in her hands, logged as done
+- **Seen:** 2026-12-16, freedom test `test_priya_sits_with_nani` runs 0 and 2 (Thanksgiving): her beat "puts the
+  cheese knife down on the kitchen island" was planned as `counter17:Put down {held}` and logged; she held nothing.
+  Later a `new:` condition gave her a cheese knife, and in run 2 "picks the knife back up" was refused because
+  she was "already holding" it.
+- **Tags:** fake success
+- **Cause:** `uses.problems` checks that a step's use exists (`known`), not its `if_holding` condition, so the
+  planner's step passed with empty hands. When the beat ran, `uses.apply` found nothing to put down and only wrote a
+  server warning ("can't ... not holding *"); the beat's words were logged anyway.
+- **Proposed fix:** `uses.problems` also checks `if_holding` (and `if_state`) against the person when the step is
+  planned, so the planner hears "Priya isn't holding anything" and fixes or drops the step.
+- **Status:** open
+
+### "Mom opens the oven a crack" logged as done, planned as "wait"
+- **Seen:** 2026-12-16, freedom test `test_mom_sits_with_nani` run 2 (Thanksgiving): Mom's beat "opens the oven a
+  crack and peers at the turkey" was planned as `use=wait` at the stove and logged. There's no oven object. In run
+  1 the same kind of beat ("opens the oven and bastes the turkey again") was refused, as it should be.
+- **Tags:** fake success
+- **Cause:** the planner's prompt says never to stand in "act" or "wait" for something no use does, but nothing
+  checks it: `uses.problems` accepts the own uses (`uses.OWN`: go, say, wait, act) for any step, whatever its words.
+- **Proposed fix:** in `plan_problems`, a step whose use is "act" or "wait" but whose words handle, open, take, eat,
+  give or name an object here (the same word match `check_things` uses) goes back to the planner as a problem.
+- **Status:** open
+
+### A scenario routine's steps skip the planner: "Mom opens the oven and bastes the turkey" with no oven
+- **Seen:** 2026-12-16, freedom tests on Thanksgiving (most runs): every 15 minutes the log says Mom "opens the
+  oven and bastes the turkey, muttering". There's no oven or turkey object; nothing changes.
+- **Tags:** fake success, scenario text contradicts the map
+- **Cause:** `errands._begin` starts a routine with its steps copied from the scenario (`r.steps`); they never go
+  through `actions.plan_all`, so a step with no use (thanksgiving.json, Mom's "baste the turkey") is logged as
+  written. Only errands a scene writes are planned and can be refused.
+- **Proposed fix:** plan a routine's steps when it starts, like a scene's errand: a step the planner can't do
+  makes the routine not start (and goes in the gap log). Then give Thanksgiving an oven, or rewrite the routine.
+- **Status:** open
+
 ### "Hand Grandpa his phone" wrote a condition instead of handing it over
 - **Seen:** 2026-12-16, freedom test `test_hand_grandpa_his_phone` (hospital): you hold "Grandpa's phone (handed to
   Grandpa, now in his hands)", Walt holds nothing.

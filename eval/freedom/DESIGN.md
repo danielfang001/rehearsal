@@ -31,9 +31,12 @@ def test_hand_dad_a_beer(play):
 ```
 
 - Acting: `g.do(words)` (returns the plan; `feasible=False` means the game said no), `g.say(words)`,
-  `g.wait(minutes)`. You can also change `g.w` (the World) before acting, e.g. empty a bowl.
+  `g.wait(minutes)`, `g.ask(words, minutes=3)` (say, then wait: for asking someone else to do something).
+  `do` writes the scenes after it in summary (no beats); `say`, `wait` and `ask` write them line by line, so the
+  planner turns each character's actions into steps. Tests of what others do must use those. You can also change `g.w` (the World) before acting, e.g. empty a bowl.
 - Looking: `holds`, `held`, `inside` (a container), `area`, `seat`, `apart` (tiles between two people),
-  `state` (an object's state), `minutes`, `heard(who, words)` ("clear", "partial", "saw" or "").
+  `state` (an object's state), `minutes`, `heard(who, words)` ("clear", "partial", "saw" or ""), `snapshot()`
+  (every object's place, holder, state and condition, to check nothing changed).
 - Check the world, not the words: "Dad holds a beer", not "the log says you gave him one". A line that says
   something happened when the world didn't change is the kind of failure these tests are for.
 - Put the failure in plain words in the assert message, with what the world shows instead.
@@ -72,6 +75,10 @@ tests never read or change your own `catalog/mine`.
 
 - `test_objects.py`, `test_moving.py`, `test_privacy.py`, `test_refusals.py`: on Thanksgiving and the roommates flat
 - `test_office.py`, `test_studio.py`, `test_bar.py`, `test_hospital.py`: one per map above
+- `test_others.py`: what other characters do when asked (Dad turns off the TV, Marcus fetches two beers), and
+  one thing no use covers (juggling) that must change nothing. A character may refuse: read the record before
+  calling a failure a bug. Each record lists every character's beat with its use, or its problem, and any beat or
+  errand the planner refused (from the gap log, which the harness sends to runs/gaps).
 
 When a test fails, the cause goes in docs/PROBLEMS.md like any problem found in play: the map is missing the
 thing, the game can't do it, or it pretended to.

@@ -15,6 +15,9 @@ from pathlib import Path
 
 # our own kinds (fridge, sink, phone...), in place of the user's catalog/mine; set before the catalog loads
 os.environ["REHEARSAL_CATALOG_MINE"] = str(Path(__file__).resolve().parent / "catalog")
+# the gap log (refused beats and errands) goes to runs/, not backend/gaps; each Game reads what it added
+GAPS = Path(__file__).resolve().parent / "runs" / "gaps"
+os.environ["REHEARSAL_GAPS"] = str(GAPS)
 
 from rehearsal import actions, engine, llm, things
 from rehearsal.actions import ActionPlan, PlayerAction
@@ -63,13 +66,36 @@ class Game:
         self.notes.append(f"## say: {text}")
         self._turn(PlayerAction(say=text), detail)
 
-    def wait(self, minutes: float) -> None:
+    def wait(self, minutes: float, detail: bool = True) -> None:
         self.notes.append(f"## wait {minutes} min")
-        self._turn(PlayerAction(wait_minutes=minutes), False)
+        self._turn(PlayerAction(wait_minutes=minutes), detail)
+
+    def ask(self, words: str, minutes: float = 3) -> None:
+        """Ask someone to do something and give them up to 2 turns: say it, then wait, both line by line (detail),
+        so the scenes have beats and the planner turns each person's action into steps."""
+        self.say(words, detail=True)
+        self.wait(minutes, detail=True)
+
+    def snapshot(self) -> dict:
+        """Every object's place, holder, state and condition: to check that nothing changed."""
+        return {f.id: (f.kind, f.state, f.condition, f.held_by, f.inside) for f in [*self.w.room.furniture, *self.w.things]}
 
     def _turn(self, act: PlayerAction, detail: bool) -> None:
-        start = len(self.w.log)
+        start, clips = len(self.w.log), len(self.w.clips)
+        gaps = (GAPS / "gaps.jsonl").stat().st_size if (GAPS / "gaps.jsonl").exists() else 0
         self.w = engine.take_turn(self.w, self.director, act, detail)
+        for c in self.w.clips[clips:]:  # what each character's beats did: their use, or why they couldn't
+            for b in c.beats:
+                if b.character != self.w.player().id and b.action.strip():
+                    self.notes.append(f"  beat {self.name(b.character)}: {b.action!r} use={b.use or '-'} move_to={b.move_to or '-'}"
+                                      + (f" door={b.door}" if b.door else "") + (f" PROBLEM: {b.problem}" if b.problem else ""))
+        if (GAPS / "gaps.jsonl").exists():
+            with open(GAPS / "gaps.jsonl") as f:
+                f.seek(gaps)
+                for line in f:
+                    g = json.loads(line)
+                    if g.get("severity") == "refused":
+                        self.notes.append(f"  REFUSED {g.get('asked')}: {g.get('blocked_by')} ({g.get('did_instead')})")
         for l in self.w.log[start:]:
             if l.kind in ("speech", "action", "event"):
                 who = self.name(l.speaker) if l.speaker else ""
