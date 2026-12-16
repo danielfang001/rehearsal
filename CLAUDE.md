@@ -5,6 +5,8 @@ tests, the type check, `scripts/playthrough.sh`, and a look at the screenshots f
 
 How the game works: [docs/MECHANISMS.md](docs/MECHANISMS.md). Open work: [TODO.md](TODO.md).
 
+Where the world is headed (the model writes rules, the engine checks and runs them): [docs/FREEDOM.md](docs/FREEDOM.md).
+
 Who sees and hears what, conditions and stats: [docs/SENSES.md](docs/SENSES.md).
 
 Object categories: [docs/CATEGORIES.md](docs/CATEGORIES.md). Categories exist first to give kinds shared attributes
