@@ -107,6 +107,56 @@ sight or hearing.
   situation instead (worse day, a reason to care), as the replay variants do.
 - Prepare for a range, not one script: the real person may react in a way never rehearsed.
 
+## First version: plan
+
+Start simple. The storyteller can do two things: drop in events, and tell people other than the player what to
+do or say. It can steer anyone in the scene except the player. Each part has its own switch in settings.
+
+**When it runs.** Once at the start of each turn, before the rounds. One model call. It sees what Nathan's cameras
+would: the whole log so far, every person's mood, thoughts, opinions and where they are, the player's goal, and
+the scenario's premise. It answers with a short list of moves, or nothing. Most turns it should do nothing.
+
+**Its moves:**
+1. **Event**: the existing `StoryEvent` (text, thoughts it causes, people it moves or brings back), fired now with
+   `storyteller.fire`. "The fire alarm goes off", "Marcus's phone rings: it's his wife".
+2. **Direction to a person**: who, what to do or say, and why. Two kinds:
+   - **say/act**: goes into that person's block in their next scene prompt as a private note ("Something pushes
+     you to: ask him straight out if he's leaving. Do it now, in your own words."). They still say it as
+     themselves, so it fits who they are and what's happening.
+   - **go do something**: becomes an errand (`errands.start`), the same as one a scene starts ("go to the
+     kitchen and make tea"). The character walks there and does it, seen by whoever can see.
+
+Each move carries `why`: which part of the player's goal it serves.
+
+**What the player sees.** Nothing while it plays. A "Storyteller" list in the run's log, folded, shows every move
+with its why, and the timeline marks where each happened. A setting can hide it until the run ends.
+
+**Settings** (in the settings panel, stored in the browser like "Plan detail" and the leak check, sent with each
+turn):
+- Storyteller: on / off (off: no call; the scenario's scripted events still fire as today)
+- Events: on / off
+- Directing people: on / off
+- Show its moves: during the run / after the run
+
+**Code:**
+- `storyteller.py`: `decide(w)` makes the call and returns the moves; `apply(w, moves)` fires events, adds notes
+  and starts errands. Offline mode: a simple rule (if the player hasn't spoken for 3 turns, someone asks them a
+  question) so tests can run it.
+- `state.py`: `Character.direction` (the note, cleared after their next scene); `World.storyteller_log`.
+- `scenes._blocks`: show the note in that person's block.
+- `engine.take_turn`: call it at the start of the turn when switched on.
+- `actions.PlayerAction` (or the request): the switches.
+- Web: the switches in settings; the folded list in the log.
+
+**Tests:** each switch off means that kind of move never happens; a direction shows up in that person's prompt
+and only theirs; an errand direction moves the person; an event fires once; offline rule works.
+
+**Check with the real model:** play roommates and resignation a few times with it on. Does it step in at the
+right moments, too often, or never? Do directed lines still sound like the person?
+
+**Later** (not in the first version): between-run notes to the player, choosing the next variant, the player
+asking it for something, a trigger instead of every turn.
+
 ## Open questions
 
 - How often does it look during a run, and is it one call per look? (Cost and speed, like everything else.)
