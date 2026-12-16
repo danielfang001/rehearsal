@@ -226,7 +226,7 @@ def held_listing(w: World, who: Character) -> str:
     ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""
     kinds = list(dict.fromkeys([t.kind for t in w.things if t.inside or not t.held_by]
                                + [f.kind for f in w.room.furniture if f.kind in KINDS and KINDS[f.kind].portable]))
-    kinds += [t.kind for t in w.things if t.held_by == who.id and t.kind not in kinds]
+    kinds += [t.kind for t in w.things if t.held_by and t.kind not in kinds]  # anyone's: plans are for everyone
     out = []
     for kd in kinds:  # grows as it goes: what finishing a use leaves (a banana's peel) can be used later in the plan
         k = KINDS.get(kd)

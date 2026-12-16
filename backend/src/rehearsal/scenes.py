@@ -55,6 +55,31 @@ class ExpandOut(BaseModel):
     beats: list[Beat]
 
 
+# What the scene's model writes: the story in words. The planner turns each action into steps (actions.plan_all),
+# and that makes the SceneOut the simulator runs.
+
+class DraftBeat(BaseModel):
+    at: float
+    character: str
+    says: str
+    action: str
+    causes: list[str]
+
+
+class DraftErrand(BaseModel):
+    character: str
+    goal: str
+
+
+class SceneDraft(SceneOut):
+    beats: list[DraftBeat]  # type: ignore[assignment]
+    errands: list[DraftErrand] = []  # type: ignore[assignment]
+
+
+class ExpandDraft(BaseModel):
+    beats: list[DraftBeat]
+
+
 class Leak(BaseModel):
     character: str  # id
     line: str  # the line or action, as written
@@ -157,15 +182,13 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   Never move the player: they decide next turn.
 - `drops_plan`: ids of characters who give up on something they agreed to (e.g. waited too long).
 - `errands`: when a character sets out to do something on their own that takes a few steps or minutes ("I'll
-  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character`, `goal`, and
-  `steps`, each with `text` (what it looks like: "gets two beers from the fridge"), `move_to` (a place as above,
-  or ""), `use` (exactly one, as for beats), `minutes` there, and `say` (or ""). The simulator carries it out
-  after the clip, so don't also write those steps as beats. Usually [].
+  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character` and `goal`, in
+  plain words, saying what and for whom ("get two beers from the fridge for Marcus and me"). The simulator plans
+  and carries it out after the clip, so don't also write it as beats. Usually [].
 - `drops_errand`: ids of characters who stop what they were doing on their own (the block says if they're in the
   middle of something) because something more important came up. Usually [].
-- Movement is real only through `move_to`. Whenever a beat or end has someone change place (walks over, steps
-  into the hallway, sits down on the couch, leaves the room), set `move_to` to where they end up. To stand in a
-  doorway use at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
+- Whenever an end has someone change place, set its `move_to` to where they end up. To stand in a doorway use
+  at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
   Describe people where they really are: the blocks say who is sitting on what and where everyone stands.
 - Characters have their own lives. Usually 0-1 characters speak. Lines are short, real speech.
   Only talk to someone within ~4 tiles; walk over first otherwise. When nothing is aimed at them, they get on
@@ -186,29 +209,25 @@ Write what happens next in this scene, from now until a natural pause, as a clip
   they never say out loud can come out. Extreme: they're done; they leave (the simulator walks them out after
   this scene) and their last words or action show why."""
 
+ACTION_RULE = """An action is planned and carried out by the simulator from your words, so say plainly what the
+  person does, with what, to whom, where: "takes a beer from the cooler and hands it to Marcus", "walks over and
+  sits on the big sofa next to Nani", "finishes his apple", "pulls a dinner roll out of his pocket", "closes the
+  den door". Only what the simulator can carry out happens; the rest is only words. The beat's own `character`
+  does it: someone asking for a coffee doesn't make it, the one making it does. Use what they already hold; don't
+  fetch another."""
+
 BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
-  `says` (speech, or ""), `action` (short visible action, or ""), `move_to` (or ""), `door` ("<door id>:open" or
-  "<door id>:closed" if they open or close a door, else ""), `use`: every beat does exactly one use, and only
-  what a use does happens: one of the OBJECT USES, "<object id>:<use label>" exactly as listed (the simulator walks
-  them there and does it), or """ + uses.OWN_RULE + """. A beat that does two things is two beats. The beat's own
-  `character` does the use: someone asking for a coffee doesn't make it, the one making it does. Things in someone's hands
-  have their own uses in OBJECT USES: giving, eating, putting down, throwing away; use what they hold, don't
-  fetch another), `conditions` (objects whose condition changes in this beat without a listed use, each {thing:
-  <object id>, condition: a few words}: a bite taken "half-eaten", left to go cold "gone cold". To finish
-  something (drink it up, eat the last of it), use its use marked "(finishes it)" in OBJECT USES; what's left (an
-  empty bottle) comes from the object. If someone brings out a small thing they had on them but isn't listed (a roll they stole, their
-  phone, a cigarette), add {thing: "new:<what it is>", condition: "in hand"} on that beat so it's in their hands.
-  Usually []), and `causes`: the ids of the
-  effects this beat brings about. Every effect must be caused by exactly one beat."""
+  `says` (speech, or ""), `action` (what they visibly do, or ""), and `causes` (the ids of the effects this beat
+  brings about; every effect is caused by exactly one beat).
+  """ + ACTION_RULE
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 
 EXPAND_SYSTEM = """You expand a summarized clip from a rehearsal simulator into its line-by-line beats.
 The outcome is already decided and other things depend on it: the beats must pass through the key moments
 at about their times, and lead to exactly the listed effects and end states. Each beat: `at` (seconds from
 the clip start, increasing, within the duration), `character` (id), `says` (short real speech or ""),
-`action` (or ""), `move_to` (or ""), `door` ("<door id>:open|closed" or ""), `use` (every beat does exactly one
-use, and only what a use does happens: one of the OBJECT USES exactly as listed, or """ + uses.OWN_RULE + """),
-`conditions` (usually []), `causes` (ids of the effects it brings about; each effect exactly once).
+`action` (or ""), `causes` (ids of the effects it brings about; each effect exactly once).
+""" + ACTION_RULE + """
 Characters act only on what they knew; their blocks show it."""
 
 
@@ -332,40 +351,58 @@ def find_leaks(backend: str, w: World, out: SceneOut) -> list[Leak]:
     return llm.ask_json(backend, LEAK_SYSTEM, "\n\n".join(parts), LeakOut).leaks
 
 
-def scene_problems(w: World, out) -> list[tuple[str, int, str]]:
-    """What's wrong with a scene's beats and errands, each as ("beat" or "errand", its index, the problem in words
-    for the model). Every beat and errand step does exactly one use that exists (uses.problems)."""
-    found = []
-    ids = {c.id for c in w.characters}
-    for i, b in enumerate(out.beats):
-        if b.character not in ids:
-            found.append(("beat", i, f"beat {i + 1}: {b.character!r} isn't anyone here."))
-            continue
-        name = f'beat {i + 1} ({b.character}: {b.action or b.says or "nothing"!r})'
-        found += [("beat", i, x) for x in uses.problems(w, w.char(b.character), name, b.use, b.move_to, b.says, b.door)]
-    for i, e in enumerate(getattr(out, "errands", [])):
-        if e.character not in ids:
-            found.append(("errand", i, f"errand {i + 1}: {e.character!r} isn't anyone here."))
-            continue
-        for j, st in enumerate(e.steps):
-            name = f'errand {i + 1} ({e.goal!r}) step {j + 1} ({st.text!r})'
-            found += [("errand", i, x) for x in uses.problems(w, w.char(e.character), name, st.use, st.move_to, st.say, st.door)]
-    return found
+BEAT_GAP = 1.5  # seconds between the steps of one beat that the planner split ("takes a beer... hands it over")
 
 
-def refuse(w: World, out) -> None:
-    """What the scene's model still got wrong after it was sent back: a beat keeps only its words (what's said was
-    said) and does nothing else; an errand doesn't start. Each is logged to the gap log."""
+def carry_out(backend: str, w: World, draft) -> "SceneOut | list[Beat]":
+    """The planner turns the scene's actions into steps (actions.plan_all, one call for the whole scene; none if
+    nobody does anything). A beat becomes one beat per step, its line and causes on the first; an errand gets its
+    steps. What can't be planned stays words only: a beat keeps its line and does nothing (`problem`), an errand
+    doesn't start. Each goes in the gap log. A SceneDraft gives a SceneOut, an ExpandDraft its beats."""
     from rehearsal import things
-    wrong = scene_problems(w, out)
-    for what, i, why in wrong:
-        if what == "beat":
-            out.beats[i].problem = why
-        things.log_gap(w, {"kind": "mismatch", "severity": "refused", "asked": why, "blocked_by": why,
-                           "did_instead": "the beat only says its words" if what == "beat" else "the errand doesn't start"})
-    bad = {i for what, i, _ in wrong if what == "errand"}
-    if bad:
-        out.errands = [e for i, e in enumerate(out.errands) if i not in bad]
+    from rehearsal.actions import Ask, plan_all
+    ids = {c.id for c in w.characters}
+    asks = [Ask(item=f"beat {i + 1}", who=b.character, words=b.action) for i, b in enumerate(draft.beats)
+            if b.action.strip() and b.character in ids]
+    errands = getattr(draft, "errands", [])
+    asks += [Ask(item=f"errand {i + 1}", who=e.character, words=e.goal) for i, e in enumerate(errands) if e.character in ids]
+    plans = plan_all(backend, w, asks) if asks else {}
+
+    def refused(item: str, words: str, why: str, did: str) -> None:
+        things.log_gap(w, {"kind": "mismatch", "severity": "refused", "asked": f"{item}: {words}", "blocked_by": why,
+                           "did_instead": did})
+
+    beats: list[Beat] = []
+    for i, b in enumerate(draft.beats):
+        p = plans.get(f"beat {i + 1}")
+        line = Beat(at=b.at, character=b.character, says=b.says, action=b.action, move_to="", causes=b.causes,
+                    use="say" if b.says.strip() else "act")
+        if p is None:
+            beats.append(line)
+            continue
+        ok = [st for st in p.steps if not st.problem] if p.feasible else []
+        if not ok:
+            why = p.why_not or next((st.problem for st in p.steps if st.problem), "")
+            refused(f"beat {i + 1}", f"{b.character}: {b.action}", why, "the beat only says its words")
+            beats.append(line.model_copy(update={"problem": why or "couldn't be planned"}))
+            continue
+        for j, st in enumerate(ok):
+            beats.append(Beat(at=b.at + j * BEAT_GAP, character=b.character, says=b.says if j == 0 else "",
+                              action=b.action if len(ok) == 1 else st.text, move_to=st.move_to, door=st.door,
+                              use=st.use, conditions=st.conditions, causes=b.causes if j == 0 else []))
+    if isinstance(draft, ExpandDraft):
+        return beats
+    planned = []
+    for i, e in enumerate(errands):
+        p = plans.get(f"errand {i + 1}")
+        if p is None or not p.feasible or any(st.problem for st in p.steps) or not p.steps:
+            why = (p.why_not or next((st.problem for st in p.steps if st.problem), "")) if p else "not anyone here"
+            refused(f"errand {i + 1}", f"{e.character}: {e.goal}", why, "the errand doesn't start")
+            continue
+        planned.append(SceneErrand(character=e.character, goal=e.goal, steps=[
+            ErrandStep(text=st.text, move_to=st.move_to, use=st.use, door=st.door, minutes=st.minutes, say=st.say,
+                       checks=st.checks) for st in p.steps]))
+    return SceneOut(**draft.model_dump(exclude={"beats", "errands"}), beats=beats, errands=planned)
 
 
 class LLMDirector:
@@ -380,10 +417,10 @@ class LLMDirector:
         the Do planner (llm.warm_up)."""
         if self.backend != "cli":
             return
-        from rehearsal.actions import PLAN_SYSTEM, ActionPlan
-        llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneOut, "low"),
-                     (SYSTEM.format(beats_rule=BEATS_COARSE), SceneOut, "low"),
-                     (PLAN_SYSTEM, ActionPlan, "low")])
+        from rehearsal.actions import PLAN_SYSTEM, Plans
+        llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneDraft, "low"),
+                     (SYSTEM.format(beats_rule=BEATS_COARSE), SceneDraft, "low"),
+                     (PLAN_SYSTEM, Plans, "low")])
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
@@ -405,11 +442,8 @@ class LLMDirector:
         return rewrite
 
     def _ask(self, w: World, system: str, prompt: str) -> SceneOut:
-        """Write the scene; wrong beats and errands go back to the model to fix (CLAUDE.md, "Reject, don't patch"),
-        and what's still wrong is refused."""
-        out, _ = llm.ask_checked(self.backend, system, prompt, SceneOut, lambda o: [x for *_, x in scene_problems(w, o)])
-        refuse(w, out)
-        return out
+        """The scene's model writes the story; the planner turns what people do into steps (carry_out)."""
+        return carry_out(self.backend, w, llm.ask_json(self.backend, system, prompt, SceneDraft))
 
     def expand(self, w: World, clip: Clip) -> list[Beat]:
         prompt = (
@@ -421,9 +455,7 @@ class LLMDirector:
             + "\nEND STATES:\n"
             + "\n".join(f"  {e.character}: ends at '{e.move_to or 'same place'}', then {e.activity}" for e in clip.ends)
         )
-        out, _ = llm.ask_checked(self.backend, EXPAND_SYSTEM, prompt, ExpandOut, lambda o: [x for *_, x in scene_problems(w, o)])
-        refuse(w, out)
-        return out.beats
+        return carry_out(self.backend, w, llm.ask_json(self.backend, EXPAND_SYSTEM, prompt, ExpandDraft))
 
 
 # ---------------------------------------------------------------- offline mock

@@ -58,9 +58,15 @@ Every step names exactly one use in `use`, and only what a use does happens:
 
 A step that does two things is two steps. Words can go with any step (`say`).
 
+## One planner for everyone
+
+`actions.plan_all` takes a list of items, each who does it and their words: the player's Do is a list of one
+("do"); a scene is every beat with an action and every errand in it ("beat 2", "errand 1"), in one call. Same
+prompt, same lists, same check, for the player and the other characters.
+
 ## The planner's answer is checked, not repaired
 
-`actions.step_problems` checks the plan: a step with no use, a use that isn't listed, "go" with nowhere to go,
+`actions.plan_problems` checks the answer (every item planned once): a step with no use, a use that isn't listed, "go" with nowhere to go,
 "say" with no words, a place or door that isn't here. Problems go back to the planner in the same conversation
 ("step 2 names no use...") and it answers again (`llm.ask_checked`, up to 3 answers). We never fill anything in
 ourselves (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step

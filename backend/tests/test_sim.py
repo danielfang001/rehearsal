@@ -837,17 +837,17 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
         if schema is scenes.LeakOut:
             return scenes.LeakOut(leaks=[scenes.Leak(character="marcus", line="So you're leaving for that new job?",
                                                     why="nobody told him about the job")])
-        return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
+        return leaky if len([c for c in calls if c[0] == "SceneDraft"]) == 1 else clean
 
     monkeypatch.setattr(llm, "ask_json", fake)
-    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, effort="low", tries=3: (fake(b, s, p, schema), []))
     d = scenes.LLMDirector("api")
     import random as r
-    assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
+    said = lambda o: [b.says for b in o.beats]
+    assert said(d.scene(w, ["you", "marcus"], True, r.Random(1))) == said(leaky) and len(calls) == 1  # off: no check
     calls.clear()
     d.leak_check = True
     out = d.scene(w, ["you", "marcus"], True, r.Random(1))
-    assert out is clean and [c[0] for c in calls] == ["SceneOut", "LeakOut", "SceneOut"]
+    assert said(out) == said(clean) and [c[0] for c in calls] == ["SceneDraft", "LeakOut", "SceneDraft"]
     assert "nobody told him about the job" in calls[2][1] and "Marcus's lines in the draft" in calls[1][1]
     assert d.leaks_fixed[0].character == "marcus"
     # the catch is saved, with what Marcus was shown, so the cause can be found later
@@ -1634,30 +1634,51 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
 
 
-def test_a_scene_beat_that_does_nothing_goes_back_to_its_model(monkeypatch):
-    """Sam "finishes his apple" with no use would be only words. The scene's beats are checked like the player's
-    plan steps: problems go back to the model; what's still wrong only says its words and changes nothing."""
-    from rehearsal import llm, scenes, things
+def test_what_people_do_in_a_scene_is_planned_like_the_players_do(monkeypatch):
+    """The scene's model writes only words ("finishes his apple") and errand goals; the same planner as the
+    player's Do turns them into steps, in one call for the scene. A beat the planner splits plays as one beat per
+    step; one it can't plan keeps only its line; an errand gets its steps."""
+    from rehearsal import actions, scenes, things
+    from rehearsal.actions import ActionPlan
     w = server.load_scenario("roommates")
     sam = w.char("sam")
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
-    bad = scene_out(beats=[Beat(at=1, character="sam", says="Done.", action="finishes his apple", move_to="", door="", causes=[]),
-                           Beat(at=2, character="sam", says="", action="nods", move_to="", door="", causes=[], use="act")])
-    good = scene_out(beats=[Beat(at=1, character="sam", says="Done.", action="finishes his apple", move_to="", door="",
-                                 causes=[], use=f"{apple.id}:Eat {{the}}")])
-    probs = [x for *_, x in scenes.scene_problems(w, bad)]
-    assert len(probs) == 1 and "beat 1" in probs[0] and "names no use" in probs[0]
-    assert scenes.scene_problems(w, good) == []
+    draft = scenes.SceneDraft(**scene_out().model_dump(exclude={"beats", "errands"}), beats=[
+        scenes.DraftBeat(at=1, character="sam", says="Done.", action="finishes his apple", causes=[]),
+        scenes.DraftBeat(at=3, character="sam", says="", action="juggles three knives", causes=[]),
+        scenes.DraftBeat(at=5, character="sam", says="Anyway.", action="", causes=[])],
+        errands=[scenes.DraftErrand(character="sam", goal="go wash up in the bathroom")])
+    asked = []
 
-    def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
-        return bad.model_copy(deep=True), check(bad)
-    monkeypatch.setattr(llm, "ask_checked", stubborn)
-    out = scenes.LLMDirector("cli").scene(w, ["you", "sam"], True, None)
-    assert out.beats[0].problem and not out.beats[0].use  # nothing filled in
+    def fake_plan_all(backend, w_, asks):
+        asked.append([(a.item, a.who, a.words) for a in asks])
+        return {"beat 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("eat the apple", f"{apple.id}:Eat {{the}}")]),
+                "beat 2": ActionPlan(summary="", feasible=False, why_not="no use juggles knives", steps=[]),
+                "errand 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("go to the bathroom", "go")])}
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    out = scenes.carry_out("cli", w, draft)
+    assert asked == [[("beat 1", "sam", "finishes his apple"), ("beat 2", "sam", "juggles three knives"),
+                      ("errand 1", "sam", "go wash up in the bathroom")]]  # one call; the line-only beat isn't asked
+    assert out.beats[0].use == f"{apple.id}:Eat {{the}}" and out.beats[0].says == "Done."
+    assert out.beats[1].problem and out.beats[2].use == "say"
+    assert out.errands[0].steps[0].use == "go"
     apply_clip(w, make_clip(w, ["you", "sam"], out, 0, 0))
-    assert sam.holding == ["an apple"]  # it didn't happen
-    assert any(l.text == "Done." for l in w.log) and not any("finishes his apple" in l.text for l in w.log)
+    assert sam.holding == ["an apple core"]  # eaten: the planner's use did it
+    assert not any("juggles" in l.text for l in w.log)  # refused: only words, and there were none
+
+
+def test_the_planners_answer_is_checked_for_every_item():
+    """Every item planned once, every step one use that exists; problems name the item and step."""
+    from rehearsal import actions
+    from rehearsal.actions import Ask, ItemPlan, Plans
+    w = server.load_scenario("thanksgiving")
+    asks = [Ask(item="beat 1", who="leo", words="grabs a beer"), Ask(item="errand 1", who="mom", words="check the oven")]
+    answer = Plans(plans=[ItemPlan(item="beat 1", summary="", feasible=True, why_not="", steps=[_step("grab a beer")]),
+                          ItemPlan(item="beat 9", summary="", feasible=True, why_not="", steps=[])])
+    probs = [x for *_, x in actions.plan_problems(w, asks, answer)]
+    assert any('"beat 1" step 1' in x and "names no use" in x for x in probs)
+    assert any('no item "beat 9"' in x for x in probs) and any('"errand 1" has no plan' in x for x in probs)
 
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
@@ -2495,17 +2516,20 @@ def test_a_plan_with_a_step_that_does_nothing_goes_back_to_the_planner(monkeypat
         _step("hand it to Dad", "held:beer:Give {the} to {name}@dad"),
         _step("tell him it's cold", "say"), _step("watch the game", "wait")])
     good.steps[2].say = "It's cold."
-    problems = [x for _, x in actions.step_problems(w, bad)]
+    asks = [actions.Ask(item="do", who="you", words="bring Dad his lighter")]
+    wrap = lambda p: actions.Plans(plans=[actions.ItemPlan(item="do", **p.model_dump())])
+    check = lambda a: [x for *_, x in actions.plan_problems(w, asks, a)]
+    problems = check(wrap(bad))
     assert len(problems) == 3 and "names no use" in problems[0] and "HELD USES" in problems[1] and "move_to" in problems[2]
-    assert actions.step_problems(w, good) == []
+    assert check(wrap(good)) == []
 
     sent = []
-    answers = iter([bad, good])
-    out = llm.converse(lambda t: (sent.append(t), next(answers))[1], "PROMPT", lambda a: [x for _, x in actions.step_problems(w, a)], 3)
-    assert out == (good, []) and sent[0] == "PROMPT" and "names no use" in sent[1]  # sent back once, then fixed
+    answers = iter([wrap(bad), wrap(good)])
+    out = llm.converse(lambda t: (sent.append(t), next(answers))[1], "PROMPT", check, 3)
+    assert out[1] == [] and sent[0] == "PROMPT" and "names no use" in sent[1]  # sent back once, then fixed
 
     def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
-        return bad, check(bad)
+        return wrap(bad), check(wrap(bad))
     monkeypatch.setattr(llm, "ask_checked", stubborn)
     p = actions.plan("cli", w, "bring Dad his lighter")
     assert p.steps[0].problem and p.steps[1].problem and not p.steps[0].use  # nothing filled in

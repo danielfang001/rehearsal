@@ -562,12 +562,14 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   it also decides which side of the doorway you end up on.
 - **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
   that go inside must exist first), and `look` lists what's in each container.
-- **Every beat does one use**, like the player's plan steps (docs/PLANS.md): an object's use, or go / say /
-  wait / act ("act": something with your own body that changes no object). `scenes.scene_problems` checks the
-  beats and errand steps; problems go back to the scene's model in the same conversation, up to 3 answers. A
-  beat still wrong only says its words (nothing else happens) and an errand still wrong doesn't start
-  (`scenes.refuse`); each goes in the gap log (kind "mismatch", severity "refused"). The game never fills in a
-  use itself (CLAUDE.md, "Reject, don't patch").
+- **What people do in a scene is planned like the player's Do** (docs/PLANS.md). The scene's model writes only
+  the story: who says what, when, and what each person does in plain words ("takes a beer from the cooler and
+  hands it to Marcus"), and errands as goals. Then the same planner as the player's turns every action in the
+  scene into steps, in one call (`scenes.carry_out`, `actions.plan_all`; none if nobody does anything). Each
+  step does one use; mistakes go back to the planner. A beat split into several steps plays as one beat per step;
+  a beat that can't be planned only says its line; an errand that can't doesn't start. Each refusal goes in the
+  gap log (kind "mismatch", severity "refused"). The game never fills in a use itself (CLAUDE.md, "Reject, don't
+  patch").
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps
