@@ -144,7 +144,70 @@ First step: a trial on one scenario. Count how often scenes look around and how 
 Routines don't change: the builder writes them seeing the map, and code runs them with no model call. Only
 errands a scene starts depend on what the scene can see.
 
-Wait for the Do planner's rework before building this (the planner is being changed; ask before looking at it).
+The Do planner's rework (docs/PLANS.md) is done: plans name kinds and categories, and objects are picked when
+each step runs. That makes the next idea possible.
+
+### An agent version of the Do planner, for large maps only
+
+Built next to today's planner, not replacing it. The plan it hands back is the same (steps with `use`, `checks`,
+`if_fails`) and goes through the same `check_plan` and `run_steps`, so nothing after the planner changes. Only how
+it finds out about the map differs:
+
+- Today's planner: one prompt with every object's uses on the map, one answer.
+- The agent version: starts with the player's room and the rooms next door in full, looks further with tools
+  ("what's in the bedroom?" gives `shelf_4: Take the photo album`), then answers. `claude -p` with a read-only tool
+  server, apart from the builder's editing tools.
+
+Which one runs: the builder sets `map_size: small | large` in the scenario when it builds or resizes the map.
+Scenarios without it are small. If a small map has more than about 150 objects (number to set with
+`scripts/town_bench.py`), `look` lists it under PROBLEMS so the builder reconsiders. Offline mode uses today's
+planner.
+
+Why the planner before scenes: one call, easy to measure; the player waits on it, so the speed cost is felt at
+once; its tools are the ones scene agents will use.
+
+Merging later: when the agent version is fast enough on small maps too, it becomes the only one.
+
+Steps: read-only tools; agent planner; `map_size` and the builder rule; tests (offline falls back); then the
+300-tile test town, both planners on the same requests, comparing time and whether the plans are right.
+
+### Far-away people: not paused, not frozen
+
+What runs today for every present person wherever they are, with no model: the clock, needs, mood, errands
+and routines (`errands.py` walks everyone each turn). Model calls (`perception.worth_a_call`): your own scene when
+there's news; two or more people together anywhere when one saw or heard something new (a summary away from you);
+someone alone only when they heard talk or an event happened.
+
+Where it falls short in a town:
+1. Quiet people stay quiet. Two people together far away with nothing new get no call and never start talking;
+   someone with no routine stands still forever. With 100 people, most would look frozen.
+2. Too many calls the other way: every far meeting with news gets its own call (18 groups at once at 300 tiles).
+3. Nothing happens by itself: no events (a delivery, a power cut, a knock at the door). The storyteller, TODO.md.
+
+Idea, by distance from the player:
+- Near (you see or hear them): full scenes, as now.
+- Same building (or cell): summary calls when there's news, as now.
+- Far (another house, the cafe): no call per meeting. Code moves them along a daily schedule ("Sam: cafe 2-4 pm").
+  Once an hour of game time, one call covers every far meeting as a list ("Sam and Jordan met at the cafe; both
+  annoyed about rent. What happened?"), a line each, with mood and opinion changes. One call for the town.
+- Keeping things moving: a daily schedule per person written by the builder; boredom as a need, so idle people go
+  do something; the storyteller adding events.
+- When you walk in, the last summary is where the scene starts: you arrive at the tail of the argument.
+
+### Hearing and seeing on a big map
+
+The rules (`world_map.py`) are distance and walls, so they work the same at any size. Sight: 14 tiles in a straight
+line, walls block, never through a floor. Talk: clear within 5 tiles, fragments within 9; +4 for a wall between,
++3 through an open door, +4 with a TV on near the listener; a closed door blocks it; inside and outside don't hear
+each other.
+
+Missing for a town:
+- Seeing far outdoors: 14 tiles is fine inside, but on a street you'd see someone 50 tiles away.
+- Loud sounds: a shout, a car horn, a fire alarm should carry further. Only objects have their own reach today;
+  talk is always 5 and 9.
+- Speed: who notices whom compares every pair (fix under "Smaller fixes").
+- With the tree of maps: hearing across a cell's edge (a shout from the house heard on the street). Same rule,
+  the code has to look across the edge.
 
 ### Smaller fixes, each on its own
 
@@ -162,7 +225,8 @@ Wait for the Do planner's rework before building this (the planner is being chan
 ## Order
 
 1. Ground storage (what crashes today).
-2. Scene agents that look around: the one-scenario trial first (helps every map now).
+2. The agent Do planner for large maps, then scene agents that look around (helps every map now).
 3. Who's with whom: cached walls, nearby pairs only.
-4. Then a design for the tree of maps and the many-builder build, before more code. The tree changes how
+4. Far-away people: daily schedules, one batched call for far meetings; needs the storyteller for events.
+5. Then a design for the tree of maps and the many-builder build, before more code. The tree changes how
    prompts, level of detail, saves and the builder work, so the smaller fixes above should fit it, not fight it.
