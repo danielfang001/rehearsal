@@ -110,7 +110,8 @@ sight or hearing.
 ## First version: plan
 
 Start simple. The storyteller can do two things: drop in events, and tell people other than the player what to
-do or say. It can steer anyone in the scene except the player. Each part has its own switch in settings.
+do or say. It can steer anyone in the scene except the player. It's a storyteller mode in settings (Base or Nathan), and
+each part has its own switch.
 
 **When it runs.** Once at the start of each turn, before the rounds. One model call. It sees what Nathan's cameras
 would: the whole log so far, every person's mood, thoughts, opinions and where they are, the player's goal, and
@@ -133,9 +134,12 @@ with its why, and the timeline marks where each happened. A setting can hide it 
 
 **Settings** (in the settings panel, stored in the browser like "Plan detail" and the leak check, sent with each
 turn):
-- Storyteller: on / off (off: no call; the scenario's scripted events still fire as today)
-- Events: on / off
-- Directing people: on / off
+- Storyteller mode:
+  - **Base**: what the game does today. No storyteller call; the scenario's scripted events fire in order
+    (`storyteller.maybe_fire`).
+  - **Nathan**: the storyteller call each turn, firing events and directing people as the run goes. The
+    scenario's scripted events still fire too.
+- In Nathan mode: Events on / off, Directing people on / off.
 - Show its moves: during the run / after the run
 
 **Code:**
@@ -144,11 +148,11 @@ turn):
   question) so tests can run it.
 - `state.py`: `Character.direction` (the note, cleared after their next scene); `World.storyteller_log`.
 - `scenes._blocks`: show the note in that person's block.
-- `engine.take_turn`: call it at the start of the turn when switched on.
-- `actions.PlayerAction` (or the request): the switches.
-- Web: the switches in settings; the folded list in the log.
+- `engine.take_turn`: call it at the start of the turn in Nathan mode.
+- `actions.PlayerAction` (or the request): the mode and the switches.
+- Web: the mode and switches in settings; the folded list in the log.
 
-**Tests:** each switch off means that kind of move never happens; a direction shows up in that person's prompt
+**Tests:** Base mode makes no storyteller call; each switch off means that kind of move never happens; a direction shows up in that person's prompt
 and only theirs; an errand direction moves the person; an event fires once; offline rule works.
 
 **Check with the real model:** play roommates and resignation a few times with it on. Does it step in at the
