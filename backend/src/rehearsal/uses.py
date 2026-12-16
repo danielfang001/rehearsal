@@ -224,13 +224,15 @@ def first_failed(w: World, conds: list[str], who: Character | None = None) -> st
 def held_listing(w: World, who: Character) -> str:
     """For the planner: what each kind the person could pick up here can be used for once in hand, by kind
     ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""
-    kinds = list(dict.fromkeys(t.kind for t in w.things if t.inside or not t.held_by))
+    kinds = list(dict.fromkeys([t.kind for t in w.things if t.inside or not t.held_by]
+                               + [f.kind for f in w.room.furniture if f.kind in KINDS and KINDS[f.kind].portable]))
     kinds += [t.kind for t in w.things if t.held_by == who.id and t.kind not in kinds]
     out = []
-    for kd in kinds:
+    for kd in kinds:  # grows as it goes: what finishing a use leaves (a banana's peel) can be used later in the plan
         k = KINDS.get(kd)
         if not k or not k.portable:
             continue
+        kinds += [left for u in k.uses if (left := leftover(u)) and left not in kinds]
         us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
         names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
         if names:
@@ -262,6 +264,27 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
     names = {"", p.name} if p else {""}  # "Make a coffee for {name}" or, filled in, "Make a coffee for Marcus"
     u = next((u for u in uses_of(f, w=w) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
     return (f, u, person) if u else None
+
+
+OWN = ("go", "say", "wait")  # uses everyone always has, with no object: walk somewhere, talk, let time pass
+
+
+def known(w: World, r: str) -> bool:
+    """Whether a reference names a use its object has now or in another state: "Close the door" after a step that
+    opens it. For checking a plan when it's written; whether it can happen is decided when the step runs."""
+    if find(w, r):
+        return True
+    base = r.rpartition("#")[0] if part_of(r) else r
+    base, _, person = base.partition("@")
+    fid, _, label = base.partition(":")
+    f = next((x for x in [*w.room.furniture, *w.things] if x.id == fid), None)
+    k = KINDS.get(f.kind) if f else None
+    if not k or (person and not any(c.id == person for c in w.characters)):
+        return False
+    p = next((c for c in w.characters if c.id == person), None)
+    names = {"", p.name} if p else {""}
+    return any(_applies(u.when, f) and (u.label == label or any(fill(u.label, f, n) == label for n in names))
+               for u in k.uses)
 
 
 def plan_of(w: World, r: str, who: Character | None = None) -> Plan | None:

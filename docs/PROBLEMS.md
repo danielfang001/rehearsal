@@ -57,6 +57,28 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### The game repaired the planner's plans, and repairs went wrong
+- **Seen:** 2026-12-16, freedom tests: "hand Grandpa his phone" (the plan check wrote "handed to Grandpa" on the
+  phone instead of giving it), "sit at the table near Nora" (the "next to" word list had no "near").
+- **Tags:** fake success
+- **Cause:** after the planner, `check_things` filled in missing uses or conditions with a second model call, and
+  `check_plan` rewrote where steps went when their words matched a list ("next to", "beside"...). Each patch
+  covered some phrasings, and a wrong patch went into the world.
+- **Fix:** both removed. Every step does exactly one use (go, say, wait included); `step_problems` checks the
+  answer and sends problems back to the planner in the same conversation, up to 3 answers; a step still wrong is
+  shown as "won't happen" and doesn't run. "Next to" is the planner's to work out from SEATS (who each free spot
+  is beside). CLAUDE.md now says: no word-matching; reject, don't patch.
+- **Status:** fixed. Freedom: Nani, lighter, beer back, two things at once 2 of 2.
+
+### The planner couldn't hand over Dad's lighter: it wasn't in HELD USES
+- **Seen:** 2026-12-16, freedom test `test_bring_dad_his_lighter`, after the change above: the plan came back
+  not feasible ("its held uses only cover fruit, beer and trash").
+- **Tags:** the planner isn't told
+- **Cause:** `uses.held_listing` listed kinds of loose things (`w.things`) only; the lighter is an object on the
+  map. Before, the planner guessed `held:lighter:...` anyway and it passed.
+- **Fix:** HELD USES list every portable kind on the map too, and what finishing one leaves (the banana's peel).
+- **Status:** fixed. 2 of 2.
+
 ### "You sit down on the sofa next to Nani" and you're standing
 - **Seen:** 2026-12-15, freedom test `test_sit_next_to_nani` (Thanksgiving), 3 of 3 runs.
 - **Tags:** fake success, scenario text contradicts the map

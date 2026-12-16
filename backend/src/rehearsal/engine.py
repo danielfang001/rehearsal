@@ -124,7 +124,7 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
     to Nani" sits on the sofa beside her). A use that doesn't walk (drinking what you hold) keeps the step's walk.
     Returns the use, looked up now (before a door it opens changes what applies), for uses.apply after the walk.
     Unknown uses are ignored: the free text still happens."""
-    if not getattr(x, "use", ""):
+    if not getattr(x, "use", "") or x.use in uses.OWN:  # go, say and wait need no object: move_to, say, minutes do them
         return None
     if x.use.startswith(uses.HELD):  # a scene's beat or an errand naming what's in hand by kind: the one held now
         bound, _ = uses.bind(w, x.use, who)
@@ -168,7 +168,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     p = w.player()
     steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
-        why = uses.first_failed(w, step.checks, p)
+        why = "that can't be done here" if getattr(step, "problem", "") else uses.first_failed(w, step.checks, p)
         if not why and step.use.startswith(uses.HELD):  # what's in hand is matched now, not when the plan was written
             bound, lacking = uses.bind(w, step.use, p)
             if bound:
@@ -196,7 +196,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
-        if step.use and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
+        if step.use and step.use not in uses.OWN and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
             text = errands.missing(w, p, step.use)[0]
             text = re.sub(r"^(reaches|goes)\b", lambda m: {"reaches": "reach", "goes": "go"}[m.group(1)], text)  # "You reach..."
             p.action = text

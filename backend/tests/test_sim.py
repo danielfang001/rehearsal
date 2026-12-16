@@ -422,17 +422,6 @@ def test_you_can_sit_on_a_sofa_next_to_someone():
     assert "sitting on the den couch" in perceive(w2, w2.char("alex"))
 
 
-def test_planner_check_sends_you_to_the_person_not_another_sofa():
-    from rehearsal.actions import check_plan
-    w = server.load_scenario("party")
-    w.char("alex").pos = (28, 18)
-    w.player().pos = (27, 17)
-    p = check_plan(w, plan("sit next to Alex on the couch", ("sit next to Alex on the couch", "big_sofa", "", 0.1)))
-    assert p.steps[0].move_to == "near:alex"
-    q = check_plan(w, plan("go out back with Theo", ("go out to the backyard with Theo", "backyard", "", 0)))
-    assert q.steps[0].move_to == "backyard"
-
-
 def test_repeated_thoughts_count_less_and_stack_to_three():
     from rehearsal.engine import add_thought
     c = world().char("marcus")
@@ -2502,27 +2491,37 @@ def test_each_line_says_which_objects_it_changed():
     assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)
 
 
-def test_a_planned_step_that_does_something_gets_its_use(monkeypatch):
-    """"Hand Dad his lighter" planned with no use would only be words: the plan check (the same as a scene's) adds
-    the Give use before it runs, and marks the step. A made-up use is refused; a plan that only walks asks nothing."""
+def test_a_plan_with_a_step_that_does_nothing_goes_back_to_the_planner(monkeypatch):
+    """"Hand Grandpa his phone" with no use would only be words. The planner's answer is checked, and each problem
+    goes back to it in the same conversation; we never fill in a use ourselves. What's still wrong after 3 answers
+    is marked on its step, and that step doesn't run."""
     from rehearsal import actions, llm
     from rehearsal.actions import ActionPlan
     w = server.load_scenario("thanksgiving")
-    asked = []
+    bad = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
+        _step("hand Dad his lighter"), _step("juggle it", "held:lighter:Juggle {the}"), _step("go there", "go")])
+    good = ActionPlan(summary="hand Dad a beer", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand it to Dad", "held:beer:Give {the} to {name}@dad"),
+        _step("tell him it's cold", "say"), _step("watch the game", "wait")])
+    good.steps[2].say = "It's cold."
+    problems = [x for _, x in actions.step_problems(w, bad)]
+    assert len(problems) == 3 and "names no use" in problems[0] and "HELD USES" in problems[1] and "move_to" in problems[2]
+    assert actions.step_problems(w, good) == []
 
-    def fake(backend, system, prompt, schema, effort="low"):
-        asked.append(prompt)
-        return actions.StepFixes(fixes=[
-            actions.StepFix(step=1, use="held:lighter:Give {the} to {name}@dad", conditions=[], why="hands Dad the lighter; no Give use"),
-            actions.StepFix(step=0, use="held:lighter:Juggle {the}", conditions=[], why="made up")])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    p = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
-        _step("grab the lighter from the coat pile"), _step("hand Dad his lighter")])
-    fixed = actions.check_things("cli", w, p)
-    assert len(fixed) == 1 and p.steps[1].use == "held:lighter:Give {the} to {name}@dad" and p.steps[1].fixed
-    assert p.steps[0].use == "" and "HELD USES" in asked[0]
-    walk = ActionPlan(summary="go to the kitchen", feasible=True, why_not="", steps=[_step("head to the kitchen")])
-    assert actions.check_things("cli", w, walk) == [] and len(asked) == 1
+    sent = []
+    answers = iter([bad, good])
+    out = llm.converse(lambda t: (sent.append(t), next(answers))[1], "PROMPT", lambda a: [x for _, x in actions.step_problems(w, a)], 3)
+    assert out == (good, []) and sent[0] == "PROMPT" and "names no use" in sent[1]  # sent back once, then fixed
+
+    def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
+        return bad, check(bad)
+    monkeypatch.setattr(llm, "ask_checked", stubborn)
+    p = actions.plan("cli", w, "bring Dad his lighter")
+    assert p.steps[0].problem and p.steps[1].problem and not p.steps[0].use  # nothing filled in
+    w2, left = _thanksgiving_steps(*p.steps)
+    assert not any("hand Dad his lighter." == l.text for l in w2.log)  # it didn't "happen"
+    assert any("can't be done here" in l.text for l in w2.log)
 
 
 def test_a_use_that_walks_goes_where_the_use_says():
@@ -2547,19 +2546,15 @@ def test_what_you_hold_can_go_back_in_a_container():
     assert w.player().holding == [] and len(things.inside(w, things.find(w, "cooler"))) == 6 and left == []
 
 
-def test_sit_next_to_someone_takes_the_seat_beside_them():
-    """The planner wrote "at:sofa14" for "sit on the big sofa next to Nani": check_plan points it at the spot
-    beside her, not the far end next to Dad."""
+def test_the_planner_sees_which_seat_spots_are_beside_whom():
+    """The planner works out "next to Nani" itself: SEATS lists each spot and who it's beside, and a Sit use with
+    move_to "tile:x,y" sits you on that spot."""
     from rehearsal import actions
-    from rehearsal.actions import ActionPlan
     from rehearsal.world_map import dist
     w = server.load_scenario("thanksgiving")
+    seats = next(l for l in actions.place_description(w).splitlines() if l.startswith("SEATS"))
+    assert "6,7 free beside Nani; 7,7 Nani;" in seats
     step = _step("sit on the big sofa next to Nani", "sofa14:Sit on {the}")
-    step.move_to = "at:sofa14"
-    w.player().pos = (12, 8)  # coming from Dad's side
-    p = actions.check_plan(w, ActionPlan(summary="sit next to Nani", feasible=True, why_not="", steps=[step]))
-    from rehearsal.engine import run_steps
-    from rehearsal.state import Clip
-    clip = Clip(id="t", turn=w.turn, round=-1, start=w.clock, duration=0, members=["you"], summary="", moments=[], effects=[], ends=[])
-    run_steps(w, clip, p.steps, set(), checkpoints=False)
-    assert dist(tuple(w.player().pos), tuple(w.char("nani").pos)) <= 1, (w.player().pos, p.steps[0].move_to)
+    step.move_to = "tile:6,7"
+    w2, left = _thanksgiving_steps(step)
+    assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1

@@ -180,9 +180,9 @@ person stays where they are, whatever the text says. If a line's action sounds l
   - `through`: true means you go through the door, and closing it leaves you on the far side
   - minutes for the step itself
 - The planner is told where each person is and what they're sitting on, and which area each object is in.
-  A step done with or next to someone goes to `near:<id>` (or their seat, for sitting). After planning,
-  `check_plan` makes sure of it: if a step says "next to Alex" but its place is more than 2 tiles from Alex,
-  it's changed to Alex.
+  A step done with or next to someone goes to `near:<id>`; to sit beside someone, the planner picks the free spot
+  beside them from SEATS. Every step does exactly one use (go, say and wait are uses too); the plan is checked
+  and sent back to the planner until it's right, never repaired by the game (docs/PLANS.md).
 - A step or line can change objects' **conditions** (`conditions`: [{thing, condition}]): "half-eaten", "gone cold";
   "gone" when it's finished. Handing over, eating or putting down is a use of the thing in hand (section 16).
 - Menu items (right-click on things) are ready-made one-step plans.

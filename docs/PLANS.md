@@ -45,29 +45,42 @@ A scene's beat naming `held:` gets the object held then; with nothing held the u
   `checks`.
 - Scene beats: `engine._fill_from_use`.
 
+## Every step does one use
+
+Every step names exactly one use in `use`, and only what a use does happens:
+- one of the OBJECT USES: "tv15:Turn {the} off" (opening or closing a door is the door's own use)
+- a HELD USE: "held:beer:Give {the} to {name}@dad". HELD USES list every kind the player could hold here (things
+  in containers, objects on the map like Dad's lighter) and what finishing one leaves (a banana's peel), so a
+  later step can bin it.
+- one of your own: "go" (walk to `move_to`), "say" (only talk, the words in `say`), "wait" (let `minutes` pass)
+
+A step that does two things is two steps. Words can go with any step (`say`).
+
+## The planner's answer is checked, not repaired
+
+`actions.step_problems` checks the plan: a step with no use, a use that isn't listed, "go" with nowhere to go,
+"say" with no words, a place or door that isn't here. Problems go back to the planner in the same conversation
+("step 2 names no use...") and it answers again (`llm.ask_checked`, up to 3 answers). We never fill anything in
+ourselves (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
+(`problem`), shown in the plan as "won't happen: ...", and the step doesn't run: the log says you tried and
+couldn't.
+
+A use is checked against every state of its object ("Close the door" after a step that opens it); whether it can
+really happen is decided when the step runs.
+
 ## Where a step with a use goes
 
 When a step's use walks somewhere (onto the sofa, to the cooler), its walk wins: a use done from the wrong spot
-isn't done. The step's own `move_to` only picks which part: on a seat, the free spot nearest it
-("at:sofa14|toward:7,7"). "Sit next to Nani" points at the seat beside her (`actions.check_plan`). A use that
-doesn't walk (drinking what you hold) keeps the step's walk.
-
-## Steps that are only words
-
-A step with no use, door or condition changes nothing but where you stand. When its words do something to an
-object ("hand Dad his lighter"), the game would only log them. So after the planner, `actions.check_things` (the
-same check scenes get, `scenes.check_things`) asks the model which steps do something they don't record, and adds
-the use (`held:` included) or condition. It only asks when a step without a use names a carried kind or handles
-something, so most plans cost no extra call. Each fix is marked on the step (`fixed`) and logged to the gap log.
-
-A thing named with words before its kind ("Dad's lighter", "a cold beer") is that kind, with those words as its
-label (`things.kind_for`), so uses find it.
+isn't done. The step's own `move_to` only picks which part: on a seat, the free spot nearest it. The planner works
+out "next to Nani" itself: SEATS lists each seat's spots by tile with who sits there and who each free spot is
+beside ("6,7 free beside Nani; 7,7 Nani"), and it sends the Sit use to "tile:6,7". A use that doesn't walk
+(drinking what you hold) keeps the step's walk.
 
 ## What the player sees
 
 Settings, "Plan detail": Summary (one line), Steps (default), or Full, for testing: where each step walks, its
-door, use, condition changes, minutes, checks and if-it-fails; "no use: only words" on a step that changes
-nothing; and "added by the check" on a step `check_things` fixed.
+door, use, condition changes, minutes, checks and if-it-fails. A step with a problem shows "won't happen: ..." at
+every level.
 
 ## Decided against
 
