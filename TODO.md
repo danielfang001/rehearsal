@@ -18,7 +18,8 @@ The order of items says nothing about priority.
   summaries), and decide how to switch between the two as the player moves. This was the hard part in
   world-substrate.
 
-- Storyteller: nathan fielder?
+- Storyteller: something that watches the whole run and changes it to help the player, modelled on how Nathan
+  runs rehearsals in The Rehearsal (from the season 1 transcripts): docs/STORYTELLER.md.
 
 - Self-evolution: the platform should be able to change its own code to make a request happen. Example: "add
   my golden retriever" needed a new kind of character (animals), new drawing code and new prompt rules. Today a
