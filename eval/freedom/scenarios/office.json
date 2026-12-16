@@ -1,0 +1,255 @@
+{
+ "scenario_id": "office",
+ "title": "Asking Dana for a raise",
+ "start_time": "15:10",
+ "premise": "You've worked at the agency three years. You're going to ask your manager Dana for a raise before her 4pm call.",
+ "setting": "A small design agency on a Thursday afternoon. Most people are at their desks; Dana is in her office with the door shut.",
+ "player_goal": "Get Dana to agree to talk about a raise.",
+ "layout": {
+  "rows": [
+   {
+    "height": 8,
+    "rooms": [
+     {
+      "name": "open office",
+      "width": 18,
+      "desc": "six desks in two rows, monitors, quiet typing",
+      "floor": "carpet"
+     },
+     {
+      "name": "Dana's office",
+      "width": 8,
+      "desc": "the manager's office: a desk, a shelf of awards",
+      "floor": "carpet"
+     }
+    ]
+   },
+   {
+    "height": 5,
+    "rooms": [
+     {
+      "name": "kitchen",
+      "width": 7,
+      "desc": "a small office kitchen with a coffee counter",
+      "floor": "tile"
+     },
+     {
+      "name": "meeting room",
+      "width": 7,
+      "desc": "a meeting table and a whiteboard",
+      "floor": "carpet"
+     },
+     {
+      "name": "hallway",
+      "width": 11,
+      "desc": "the hallway to the front door",
+      "floor": "wood"
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "between": [
+     "open office",
+     "kitchen"
+    ],
+    "id": "door_kitchen"
+   },
+   {
+    "between": [
+     "open office",
+     "meeting room"
+    ],
+    "id": "door_meeting",
+    "state": "closed"
+   },
+   {
+    "between": [
+     "open office",
+     "hallway"
+    ],
+    "id": "door_hall"
+   },
+   {
+    "between": [
+     "hallway",
+     "Dana's office"
+    ],
+    "id": "door_dana",
+    "state": "closed",
+    "label": "Dana's door"
+   },
+   {
+    "between": [
+     "hallway",
+     "sidewalk"
+    ],
+    "id": "door_front",
+    "state": "closed",
+    "label": "the front door"
+   }
+  ],
+  "outside": [
+   {
+    "side": "south",
+    "name": "sidewalk",
+    "depth": 3,
+    "kind": "sidewalk"
+   },
+   {
+    "side": "south",
+    "name": "street",
+    "depth": 4,
+    "kind": "street"
+   }
+  ],
+  "furniture": [
+   {
+    "kind": "desk",
+    "room": "open office",
+    "place": "rows",
+    "count": 6,
+    "chairs": 1
+   },
+   {
+    "kind": "desk",
+    "room": "Dana's office",
+    "place": "center",
+    "id": "dana_desk",
+    "label": "Dana's desk",
+    "chairs": 2
+   },
+   {
+    "kind": "shelf",
+    "room": "Dana's office",
+    "place": "north wall"
+   },
+   {
+    "kind": "counter",
+    "room": "kitchen",
+    "place": "south wall",
+    "size": [
+     5,
+     1
+    ],
+    "label": "Coffee",
+    "id": "coffee_counter",
+    "landmark": "coffee_machine"
+   },
+   {
+    "kind": "fruit bowl",
+    "room": "kitchen",
+    "place": "center",
+    "id": "fruit_bowl"
+   },
+   {
+    "kind": "bin",
+    "room": "kitchen",
+    "place": "corner",
+    "id": "kitchen_bin"
+   },
+   {
+    "kind": "board",
+    "room": "meeting room",
+    "place": "north wall",
+    "id": "whiteboard"
+   },
+   {
+    "kind": "desk",
+    "room": "meeting room",
+    "place": "center",
+    "id": "meeting_table",
+    "label": "the meeting table",
+    "chairs": 2
+   },
+   {
+    "kind": "plant",
+    "room": "hallway",
+    "place": "corner"
+   },
+   {
+    "kind": "fridge",
+    "room": "kitchen",
+    "place": "east wall",
+    "id": "fridge"
+   },
+   {
+    "kind": "sink",
+    "room": "kitchen",
+    "place": "west wall",
+    "id": "sink"
+   },
+   {
+    "kind": "phone",
+    "room": "open office",
+    "place": "center",
+    "id": "your_phone",
+    "label": "your phone"
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "designer, three years at the agency",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "open office"
+  },
+  {
+   "id": "dana",
+   "name": "Dana",
+   "role": "your manager",
+   "color": "#c0392b",
+   "start": "Dana's office",
+   "activity": "going over the quarter's budget at her desk",
+   "private": "You run the design team. Budgets are tight this quarter and you have a 4pm call with the client.",
+   "traits": [
+    "direct",
+    "busy",
+    "fair"
+   ],
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 40
+   }
+  },
+  {
+   "id": "raj",
+   "name": "Raj",
+   "role": "your coworker",
+   "color": "#27ae60",
+   "start": "open office",
+   "activity": "laying out a brochure at his desk",
+   "private": "You also want a raise and haven't asked. You notice who goes into Dana's office.",
+   "traits": [
+    "chatty",
+    "nosy"
+   ],
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 50
+   }
+  },
+  {
+   "id": "mei",
+   "name": "Mei",
+   "role": "the intern",
+   "color": "#8e44ad",
+   "start": "kitchen",
+   "activity": "making herself a coffee",
+   "private": "It's your second week. You're eager to help anyone with anything.",
+   "traits": [
+    "eager",
+    "polite"
+   ],
+   "base_mood": 65,
+   "opinion_base": {
+    "you": 40
+   }
+  }
+ ],
+ "events": []
+}

@@ -1,0 +1,195 @@
+{
+ "scenario_id": "bar",
+ "title": "Telling Nora you can't be her maid of honour",
+ "start_time": "21:30",
+ "premise": "Your oldest friend Nora asked you to be her maid of honour. You can't afford the trip, and you're going to tell her tonight.",
+ "setting": "A neighbourhood bar on a Friday night: a long bar, four tables, a TV with the game on, a patio out front.",
+ "player_goal": "Tell Nora, and keep the friendship.",
+ "layout": {
+  "rows": [
+   {
+    "height": 8,
+    "rooms": [
+     {
+      "name": "bar room",
+      "width": 16,
+      "desc": "the bar along the north wall, four tables, the game on TV",
+      "floor": "wood"
+     },
+     {
+      "name": "restroom",
+      "width": 4,
+      "desc": "a single restroom",
+      "floor": "tile"
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "between": [
+     "bar room",
+     "restroom"
+    ],
+    "id": "door_wc",
+    "state": "closed"
+   },
+   {
+    "between": [
+     "bar room",
+     "patio"
+    ],
+    "id": "door_front",
+    "label": "the front door"
+   }
+  ],
+  "outside": [
+   {
+    "side": "south",
+    "name": "patio",
+    "depth": 4,
+    "kind": "patio"
+   },
+   {
+    "side": "south",
+    "name": "street",
+    "depth": 4,
+    "kind": "street"
+   }
+  ],
+  "furniture": [
+   {
+    "kind": "counter",
+    "room": "bar room",
+    "place": "north wall",
+    "size": [
+     9,
+     1
+    ],
+    "id": "bar",
+    "label": "the bar",
+    "landmark": "the_bar"
+   },
+   {
+    "kind": "beer cooler",
+    "room": "bar room",
+    "place": "corner",
+    "id": "cooler"
+   },
+   {
+    "kind": "desk",
+    "room": "bar room",
+    "place": "rows",
+    "count": 4,
+    "chairs": 2,
+    "label": "table"
+   },
+   {
+    "kind": "tv",
+    "room": "bar room",
+    "place": "east wall",
+    "id": "tv",
+    "state": "on"
+   },
+   {
+    "kind": "bin",
+    "room": "bar room",
+    "place": "corner",
+    "id": "bin"
+   },
+   {
+    "kind": "bench",
+    "room": "patio",
+    "place": "center",
+    "id": "patio_bench"
+   },
+   {
+    "kind": "bin",
+    "room": "patio",
+    "place": "corner",
+    "id": "patio_bin"
+   },
+   {
+    "kind": "toilet",
+    "room": "restroom",
+    "place": "north wall",
+    "id": "toilet"
+   },
+   {
+    "kind": "sink",
+    "room": "restroom",
+    "place": "south wall",
+    "id": "sink"
+   },
+   {
+    "kind": "car keys",
+    "room": "bar room",
+    "place": "center",
+    "id": "noras_keys",
+    "label": "Nora's car keys"
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "Nora's oldest friend",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "bar room"
+  },
+  {
+   "id": "nora",
+   "name": "Nora",
+   "role": "your oldest friend, getting married in June",
+   "color": "#d35400",
+   "start": "bar room",
+   "activity": "waiting at a table with two drinks",
+   "private": "You're so happy tonight. You've booked a villa in Lisbon for the wedding party.",
+   "traits": [
+    "excited",
+    "sensitive about the wedding"
+   ],
+   "base_mood": 70,
+   "opinion_base": {
+    "you": 85
+   }
+  },
+  {
+   "id": "gus",
+   "name": "Gus",
+   "role": "the bartender",
+   "color": "#7f8c8d",
+   "start": "the_bar",
+   "activity": "wiping down the bar",
+   "private": "Busy night. You keep an eye on who's had too much.",
+   "traits": [
+    "dry",
+    "watchful"
+   ],
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 10
+   }
+  },
+  {
+   "id": "vic",
+   "name": "Vic",
+   "role": "a regular at the bar",
+   "color": "#2c3e50",
+   "start": "the_bar",
+   "activity": "watching the game at the bar",
+   "private": "Your team is losing. You talk to whoever is nearby.",
+   "traits": [
+    "loud",
+    "friendly drunk"
+   ],
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 0
+   }
+  }
+ ],
+ "events": []
+}

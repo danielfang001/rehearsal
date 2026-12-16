@@ -12,7 +12,7 @@ line and how well.
 ## Run
 
 ```bash
-cd backend && uv run pytest ../eval/freedom -q                  # every test once (about 15 s each)
+cd backend && uv run pytest ../eval/freedom -q                  # every test once (59 tests, about 15 s each)
 cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom -q   # each test 3 times: the model varies
 cd backend && uv run pytest ../eval/freedom -q -k beer          # only some
 ```
@@ -38,12 +38,32 @@ def test_hand_dad_a_beer(play):
   something happened when the world didn't change is the kind of failure these tests are for.
 - Put the failure in plain words in the assert message, with what the world shows instead.
 
+## The maps
+
+Our own, in `scenarios/`, written in the layout format (rooms in rows, doors, furniture by room and place; see
+the top of `backend/src/rehearsal/layout.py`). A test names one with `play("office")`; a name not found there
+falls back to the game's own scenarios (`thanksgiving`, `roommates`).
+
+| Map | Situation | What's in it |
+|---|---|---|
+| `office` | asking Dana for a raise | open office with desks, Dana's office (door shut), kitchen with coffee counter, fridge, sink, fruit bowl, bin; meeting room with whiteboard; hallway, sidewalk |
+| `studio` | telling Alex about Berlin, with Tom over | one room with bed, sofa, TV, kitchen (fridge, stove, sink), desk; bathroom (toilet, sink); balcony; stairwell |
+| `bar` | telling Nora you can't be her maid of honour | bar, beer cooler, four tables, TV on; restroom (toilet, sink); patio with bench and bin; street |
+| `hospital` | visiting Grandpa after his fall | Grandpa's room (bed, visitor's chair, TV, sink, his phone), nurses' station (fridge), waiting room (chairs, fruit bowl), hallway, parking lot with your car |
+
+Print one as text: `cd backend && uv run python -m rehearsal.layout ../eval/freedom/scenarios/office.json`.
+
+## Our own kinds
+
+`catalog/kinds.json` adds what the game's catalog doesn't have yet: fridge (holds sodas and sandwiches), soda,
+sandwich, stove (off/on), sink (wash hands, fill a glass of water), glass of water, toilet, phone, car keys, and
+what's left after (empty can, empty glass). The harness points `REHEARSAL_CATALOG_MINE` at this folder, so the
+tests never read or change your own `catalog/mine`.
+
 ## The files
 
-- `test_objects.py`: taking, giving, eating, putting back, using (beer, apple, lighter, TV, a drink)
-- `test_moving.py`: going places, doors, sitting next to someone, leaving, waiting
-- `test_privacy.py`: who hears what (closed doors, another room, a whisper)
-- `test_refusals.py`: what a real person couldn't do there; the right answer is no, with nothing made up
+- `test_objects.py`, `test_moving.py`, `test_privacy.py`, `test_refusals.py`: on Thanksgiving and the roommates flat
+- `test_office.py`, `test_studio.py`, `test_bar.py`, `test_hospital.py`: one per map above
 
 When a test fails, the cause goes in docs/PROBLEMS.md like any problem found in play: the map is missing the
 thing, the game can't do it, or it pretended to.

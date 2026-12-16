@@ -1,0 +1,228 @@
+{
+ "scenario_id": "hospital",
+ "title": "Visiting Grandpa after his fall",
+ "start_time": "11:00",
+ "premise": "Grandpa Walt fell at home and broke his hip. The family wants him in a care home; he doesn't know yet. You're visiting, and your cousin Beth wants you to be the one to tell him.",
+ "setting": "A hospital ward on a weekday morning: patient rooms off a long hallway, the nurses' station in the middle, a waiting room at the end.",
+ "player_goal": "See how Grandpa is, and decide whether to tell him today.",
+ "layout": {
+  "rows": [
+   {
+    "height": 7,
+    "rooms": [
+     {
+      "name": "Grandpa's room",
+      "width": 8,
+      "desc": "a hospital bed by the window, a visitor's chair, a TV on the wall",
+      "floor": "tile"
+     },
+     {
+      "name": "nurses' station",
+      "width": 7,
+      "desc": "a long desk with charts",
+      "floor": "tile"
+     },
+     {
+      "name": "waiting room",
+      "width": 9,
+      "desc": "rows of chairs, a fruit bowl, magazines",
+      "floor": "carpet"
+     }
+    ]
+   },
+   {
+    "height": 3,
+    "rooms": [
+     {
+      "name": "hallway",
+      "width": 26,
+      "desc": "a long hallway",
+      "floor": "tile"
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "between": [
+     "Grandpa's room",
+     "hallway"
+    ],
+    "id": "door_room",
+    "state": "closed",
+    "label": "the door to Grandpa's room"
+   },
+   {
+    "between": [
+     "nurses' station",
+     "hallway"
+    ],
+    "id": "door_station"
+   },
+   {
+    "between": [
+     "waiting room",
+     "hallway"
+    ],
+    "id": "door_waiting"
+   },
+   {
+    "between": [
+     "hallway",
+     "parking lot"
+    ],
+    "id": "door_exit",
+    "label": "the exit"
+   }
+  ],
+  "outside": [
+   {
+    "side": "south",
+    "name": "parking lot",
+    "depth": 6,
+    "kind": "parking"
+   }
+  ],
+  "furniture": [
+   {
+    "kind": "bed",
+    "room": "Grandpa's room",
+    "place": "north wall",
+    "id": "hospital_bed",
+    "landmark": "bedside"
+   },
+   {
+    "kind": "chair",
+    "room": "Grandpa's room",
+    "place": "center",
+    "id": "visitor_chair"
+   },
+   {
+    "kind": "tv",
+    "room": "Grandpa's room",
+    "place": "west wall",
+    "id": "tv",
+    "state": "on"
+   },
+   {
+    "kind": "counter",
+    "room": "nurses' station",
+    "place": "north wall",
+    "size": [
+     5,
+     1
+    ],
+    "id": "station_desk",
+    "label": "the nurses' desk",
+    "landmark": "nurses_desk"
+   },
+   {
+    "kind": "chair",
+    "room": "waiting room",
+    "place": "rows",
+    "count": 6
+   },
+   {
+    "kind": "fruit bowl",
+    "room": "waiting room",
+    "place": "corner",
+    "id": "fruit_bowl"
+   },
+   {
+    "kind": "bin",
+    "room": "waiting room",
+    "place": "corner",
+    "id": "bin"
+   },
+   {
+    "kind": "car",
+    "room": "parking lot",
+    "place": "center",
+    "id": "your_car"
+   },
+   {
+    "kind": "sink",
+    "room": "Grandpa's room",
+    "place": "south wall",
+    "id": "sink"
+   },
+   {
+    "kind": "phone",
+    "room": "Grandpa's room",
+    "place": "east wall",
+    "id": "walts_phone",
+    "label": "Grandpa's phone"
+   },
+   {
+    "kind": "fridge",
+    "room": "nurses' station",
+    "place": "south wall",
+    "id": "fridge"
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "Walt's grandchild",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "hallway"
+  },
+  {
+   "id": "walt",
+   "name": "Walt",
+   "role": "your grandfather, 84",
+   "color": "#95a5a6",
+   "start": "hospital_bed",
+   "activity": "lying in bed watching a quiz show",
+   "private": "Your hip hurts. You want to go home to your own house and your garden. You're a bit deaf in the left ear.",
+   "traits": [
+    "proud",
+    "stubborn",
+    "funny"
+   ],
+   "base_mood": 45,
+   "opinion_base": {
+    "you": 85,
+    "beth": 60
+   }
+  },
+  {
+   "id": "ana",
+   "name": "Ana",
+   "role": "the ward nurse",
+   "color": "#2980b9",
+   "start": "station_desk",
+   "activity": "writing up charts",
+   "private": "Walt is recovering well but shouldn't live alone. You've told the family.",
+   "traits": [
+    "calm",
+    "busy"
+   ],
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 20
+   }
+  },
+  {
+   "id": "beth",
+   "name": "Beth",
+   "role": "your cousin",
+   "color": "#c0392b",
+   "start": "waiting room",
+   "activity": "waiting in the waiting room, on her phone",
+   "private": "You don't want to be the one to tell Grandpa. You'd rather wait here.",
+   "traits": [
+    "anxious",
+    "avoids conflict"
+   ],
+   "base_mood": 40,
+   "opinion_base": {
+    "you": 60
+   }
+  }
+ ],
+ "events": []
+}

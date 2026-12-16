@@ -57,6 +57,67 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### "Hand Grandpa his phone" wrote a condition instead of handing it over
+- **Seen:** 2026-12-16, freedom test `test_hand_grandpa_his_phone` (hospital): you hold "Grandpa's phone (handed to
+  Grandpa, now in his hands)", Walt holds nothing.
+- **Tags:** fake success
+- **Cause:** the planner left the hand-over step with no use, as with Dad's lighter. The new `check_things` caught
+  it but fixed it with `conditions` (the words "handed to Grandpa, now in his hands") instead of the phone's Give
+  use, so the phone stayed with you and only its description changed.
+- **Proposed fix:** `check_things` may not record a hand-over, eating, drinking or putting down as a condition when
+  a use does it; in code, a fix whose condition says handed/given to someone becomes that thing's Give use.
+- **Status:** open
+
+### A map with no landmarks crashes the first Do
+- **Seen:** 2026-12-16, freedom maps `studio` and `hospital`: every test that used Do failed with "min() iterable
+  argument is empty".
+- **Tags:** crash
+- **Cause:** `world_map.nearest_landmark` takes the closest of `room.spots` and has no answer when there are none;
+  the planner's place description calls it for every person. A layout only gets spots from `landmark` fields, and
+  nothing requires one.
+- **Proposed fix:** `nearest_landmark` returns "" when the map has no landmarks, and the place description leaves
+  "near ..." out.
+- **Status:** open. The freedom maps now have landmarks so their other tests run.
+
+### "Throw the banana peel in the bin" and you still hold the peel
+- **Seen:** 2026-12-16, freedom test `test_eat_a_banana_and_bin_the_peel` (office).
+- **Tags:** fake success
+- **Cause:** the peel doesn't exist when the plan is written (eating the banana makes it), so it isn't in HELD
+  USES and the planner can't name `held:banana peel:Throw {the} away`. The step went out with no use and was
+  logged as done.
+- **Proposed fix:** HELD USES also list what a use in the plan leaves behind (Eat on a banana leaves a banana
+  peel), so later steps can name it.
+- **Status:** open
+
+### "Open Dana's door and step in" leaves you in the hallway
+- **Seen:** 2026-12-16, freedom test `test_knock_go_in_and_shut_the_door` (office).
+- **Tags:** fake success
+- **Cause:** the planner wrote the step as a door step with `through: false`, so `run_steps` stops you on your
+  side of the door; the next step closed it with you still outside. The log says you stepped in.
+- **Proposed fix:** a door step whose words go in, step in, go through or walk out counts as `through`, checked
+  after the planner like `check_plan` does for "next to".
+- **Status:** open
+
+### "Sit at the table near Nora" puts you on a chair across the room
+- **Seen:** 2026-12-16, freedom test `test_sit_with_nora` (bar): 7 tiles from Nora.
+- **Tags:** fake success
+- **Cause:** the planner picked `at:chair` (the first chair in the room). `check_plan` moves a step to the person
+  only when its words say "next to", "beside", "join", "over to", "up to" or "sit by/with" (`actions.WITH`); "near
+  Nora" isn't one of them.
+- **Proposed fix:** add "near" to `WITH`, and for a sit step pick the free seat nearest that person.
+- **Status:** open
+
+### A fridge placed on a map became a counter
+- **Seen:** 2026-12-16, freedom maps (eval/freedom/scenarios): the office's fridge and sink, and the studio's
+  stove, all became 4-tile counters, though freedom's catalog has fridge, sink and stove kinds.
+- **Tags:** invented world
+- **Cause:** "fridge", "stove" and "sink" are aliases of counter (catalog/base.json, from before there were such
+  kinds). `catalog._derive` builds `ALIASES` from every kind's aliases without skipping names that are kinds
+  themselves (catalog.py:505), and `layout.py:261` and `catalog.py:777` look aliases up first. So a kind someone
+  makes (workshop, the builder's `make_object`) loses to an older alias of the same name.
+- **Proposed fix:** an alias never shadows a kind: skip aliases that are kind names when building `ALIASES`.
+- **Status:** open
+
 ### "You sit down on the sofa next to Nani" and you're standing
 - **Seen:** 2026-12-15, freedom test `test_sit_next_to_nani` (Thanksgiving), 3 of 3 runs.
 - **Tags:** fake success, scenario text contradicts the map

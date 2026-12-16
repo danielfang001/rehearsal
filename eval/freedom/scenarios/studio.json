@@ -1,0 +1,208 @@
+{
+ "scenario_id": "studio",
+ "title": "Telling Alex about Berlin",
+ "start_time": "20:00",
+ "premise": "You got the job offer in Berlin today. Alex, your partner of two years, doesn't know you applied. Alex's brother Tom is over for dinner.",
+ "setting": "A studio flat on the fourth floor on a Sunday evening. Dinner's done; the TV is off.",
+ "player_goal": "Tell Alex about the offer, ideally not in front of Tom.",
+ "layout": {
+  "rows": [
+   {
+    "height": 9,
+    "rooms": [
+     {
+      "name": "studio",
+      "width": 13,
+      "desc": "one room: the bed by the window, a sofa facing the TV, a kitchen counter along the east wall",
+      "floor": "wood"
+     },
+     {
+      "name": "bathroom",
+      "width": 4,
+      "desc": "a small bathroom",
+      "floor": "tile"
+     }
+    ]
+   }
+  ],
+  "doors": [
+   {
+    "between": [
+     "studio",
+     "bathroom"
+    ],
+    "id": "door_bath",
+    "state": "closed"
+   },
+   {
+    "between": [
+     "studio",
+     "balcony"
+    ],
+    "id": "door_balcony",
+    "state": "closed",
+    "label": "the balcony door"
+   },
+   {
+    "between": [
+     "studio",
+     "stairwell"
+    ],
+    "id": "door_flat",
+    "state": "closed",
+    "label": "the front door"
+   }
+  ],
+  "outside": [
+   {
+    "side": "south",
+    "name": "balcony",
+    "depth": 3,
+    "kind": "patio"
+   },
+   {
+    "side": "west",
+    "name": "stairwell",
+    "depth": 3,
+    "kind": "sidewalk"
+   }
+  ],
+  "furniture": [
+   {
+    "kind": "bed",
+    "room": "studio",
+    "place": "north wall",
+    "id": "bed"
+   },
+   {
+    "kind": "sofa",
+    "room": "studio",
+    "place": "center",
+    "id": "sofa",
+    "landmark": "sofa_spot"
+   },
+   {
+    "kind": "tv",
+    "room": "studio",
+    "place": "west wall",
+    "id": "tv",
+    "state": "off"
+   },
+   {
+    "kind": "counter",
+    "room": "studio",
+    "place": "east wall",
+    "size": [
+     1,
+     5
+    ],
+    "id": "kitchen_counter",
+    "label": "the kitchen counter",
+    "landmark": "kitchen"
+   },
+   {
+    "kind": "fruit bowl",
+    "room": "studio",
+    "place": "corner",
+    "id": "fruit_bowl"
+   },
+   {
+    "kind": "bin",
+    "room": "studio",
+    "place": "corner",
+    "id": "bin"
+   },
+   {
+    "kind": "desk",
+    "room": "studio",
+    "place": "corner",
+    "id": "desk",
+    "chairs": 1
+   },
+   {
+    "kind": "fridge",
+    "room": "studio",
+    "place": "east wall",
+    "id": "fridge"
+   },
+   {
+    "kind": "stove",
+    "room": "studio",
+    "place": "east wall",
+    "id": "stove"
+   },
+   {
+    "kind": "sink",
+    "room": "studio",
+    "place": "east wall",
+    "id": "kitchen_sink"
+   },
+   {
+    "kind": "toilet",
+    "room": "bathroom",
+    "place": "north wall",
+    "id": "toilet"
+   },
+   {
+    "kind": "sink",
+    "room": "bathroom",
+    "place": "south wall",
+    "id": "bathroom_sink"
+   },
+   {
+    "kind": "phone",
+    "room": "studio",
+    "place": "center",
+    "id": "alexs_phone",
+    "label": "Alex's phone"
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "Alex's partner of two years",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "studio"
+  },
+  {
+   "id": "alex",
+   "name": "Alex",
+   "role": "your partner of two years",
+   "color": "#e67e22",
+   "start": "sofa",
+   "activity": "scrolling on the sofa",
+   "private": "You've been talking about getting a dog together. You don't know about any job applications.",
+   "traits": [
+    "warm",
+    "gets quiet when hurt"
+   ],
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 80,
+    "tom": 60
+   }
+  },
+  {
+   "id": "tom",
+   "name": "Tom",
+   "role": "Alex's younger brother",
+   "color": "#16a085",
+   "start": "kitchen_counter",
+   "activity": "drying dishes at the counter",
+   "private": "You're staying the night on the sofa. You tease everyone.",
+   "traits": [
+    "loud",
+    "jokey"
+   ],
+   "base_mood": 65,
+   "opinion_base": {
+    "you": 50,
+    "alex": 70
+   }
+  }
+ ],
+ "events": []
+}

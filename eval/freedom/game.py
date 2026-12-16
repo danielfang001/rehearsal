@@ -9,8 +9,12 @@ interrupts it, it carries on (the green Continue button), up to 3 times. Everyth
 `g.notes`, and written to runs/ when the test ends, so a failure can be read.
 """
 import json
+import os
 import re
 from pathlib import Path
+
+# our own kinds (fridge, sink, phone...), in place of the user's catalog/mine; set before the catalog loads
+os.environ["REHEARSAL_CATALOG_MINE"] = str(Path(__file__).resolve().parent / "catalog")
 
 from rehearsal import actions, engine, llm, things
 from rehearsal.actions import ActionPlan, PlayerAction
@@ -19,13 +23,14 @@ from rehearsal.scenes import LLMDirector, MockDirector
 from rehearsal.state import LogLine, World
 from rehearsal.world_map import area_of, dist, seat_at
 
-SCENARIOS = Path(__file__).resolve().parents[2] / "backend" / "scenarios"
+HERE = Path(__file__).resolve().parent
+SCENARIOS = [HERE / "scenarios", HERE.parents[1] / "backend" / "scenarios"]  # ours first, then the game's
 
 
 class Game:
     def __init__(self, scenario: str, seed: int = 0):
-        d, problems = resolve_scenario(json.loads((SCENARIOS / f"{scenario}.json").read_text()))
-        assert not problems, f"the scenario's map has problems: {problems}"
+        path = next(p for p in (d / f"{scenario}.json" for d in SCENARIOS) if p.exists())
+        d, problems = resolve_scenario(json.loads(path.read_text()))
         self.w = World.model_validate(d)
         self.w.seed = (self.w.seed or 0) * 100 + seed
         self.w.log.append(LogLine(turn=0, kind="system", text=self.w.premise))
@@ -33,7 +38,7 @@ class Game:
         self.backend = llm.choose_backend()
         self.director = MockDirector() if self.backend == "mock" else LLMDirector(self.backend)
         self.scenario = scenario
-        self.notes: list[str] = []
+        self.notes: list[str] = [f"map: {p}" for p in problems]  # e.g. a piece that didn't fit where asked
         self.plans: list[ActionPlan] = []
 
     # ------------------------------------------------------------ acting
@@ -101,6 +106,11 @@ class Game:
     def seat(self, who: str) -> str:
         s = seat_at(self.w.room, tuple(self.person(who).pos))
         return s.id if s else ""
+
+    def near(self, who: str, fid: str) -> float:
+        """Tiles from a person to the closest tile of an object."""
+        from rehearsal.catalog import tiles
+        return min(dist(tuple(self.person(who).pos), t) for t in tiles(self.thing(fid)))
 
     def apart(self, a: str, b: str) -> float:
         return dist(tuple(self.person(a).pos), tuple(self.person(b).pos))

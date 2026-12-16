@@ -17,7 +17,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
-from game import Game  # noqa: E402
+from game import Game  # noqa: E402  (sets REHEARSAL_CATALOG_MINE before rehearsal loads)
 from rehearsal import llm  # noqa: E402
 
 RUNS = int(os.environ.get("FREEDOM_RUNS", "1"))
