@@ -40,8 +40,15 @@ def test_hand_dad_a_beer(play):
 
 ## The maps
 
-Our own, in `scenarios/`, written in the layout format (rooms in rows, doors, furniture by room and place; see
-the top of `backend/src/rehearsal/layout.py`). A test names one with `play("office")`; a name not found there
+Our own, in `scenarios/`, in the layout format (rooms in rows, doors, furniture by room and place; see the top of
+`backend/src/rehearsal/layout.py`).
+
+**Make a new map with the builder, then change it by hand.** Describe the place to the game's builder agent
+(the way eval/replay runs it, `_builder` in `eval/replay/stages.py`), save its scenario here, then edit what the
+tests rely on: ids (`door_dana`, `fruit_bowl`), labels, people's names, an object a test needs. Don't write the
+file from scratch: hand-written maps miss things the builder always adds (landmarks), and the bugs they hit may
+not be ones a player would. The four maps below were hand-written before this rule; rebuild them with the
+builder when they next change. A test names one with `play("office")`; a name not found there
 falls back to the game's own scenarios (`thanksgiving`, `roommates`).
 
 | Map | Situation | What's in it |
