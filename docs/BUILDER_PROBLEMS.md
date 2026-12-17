@@ -24,6 +24,20 @@ doesn't have, or has in another state. Entries: text not checked against the map
 
 ## Entries
 
+### The builder could finish with problems left, and tell the user how the system works
+- **Seen:** 2026-12-17, reading agent.py after replica part 1: the builder's "is it ready" message came before any
+  check, and nothing stopped it from finishing while `look` listed problems. Its instructions also invited "things
+  to check" lists in its reply, which a player who doesn't know the game can't act on.
+- **Tags:** builder tools
+- **Cause:** `BuildSession._run` ran `claude -p` once per request and took whatever it ended with; `look`'s
+  PROBLEMS were only advice.
+- **Fix:** `draft.problems_left` (what look lists, including "not tried since the last change"). When a run that
+  changed the draft ends with problems left, the builder is sent back with them, out of the user's sight, up to
+  twice; it then says only what's different from what it told them, in plain words ("Our system can't have Leo
+  start lying on his bed yet, so he's at his desk"). What's still left goes to the gap log. AGENT_SYSTEM: never
+  name tools, ids or problem lists to the user; saying the game can't do something yet is fine.
+- **Status:** fixed (2026-12-17)
+
 ### The builder leaves out a room's fixtures it has no kind for, instead of making them
 - **Seen:** 2026-12-17, replica part 1 (10 places built): the breakfast kitchen has no fridge or sink, the studio's
   bathroom has no toilet, sink or shower, the cafe has no bathroom, Thanksgiving has no oven. Player tries failed

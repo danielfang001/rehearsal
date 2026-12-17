@@ -19,7 +19,7 @@ import time
 from pydantic import BaseModel
 
 from rehearsal.builder import PEOPLE_SYSTEM, PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
-from rehearsal.draft import Draft, look
+from rehearsal.draft import Draft, log_gap, look, problems_left
 
 AGENT_SYSTEM = f"""You build and edit scenarios for a rehearsal simulator: realistic simulations of moments from
 the person's own life that they want to practice. The people in a scenario are played by a model and only know
@@ -63,7 +63,9 @@ How to work:
   can't do, an object no effect can describe), don't stand in something else for it, like a normal bed for a
   dog bed or a fake room to fill space. Leave it out and tell them plainly what you couldn't make.
 - Finish with a short plain message: what you did, and anything you guessed that they might want to correct.
-  No markdown headings.
+  No markdown headings. The user may know nothing about how the game works: never name tools, ids, fields or
+  lists of problems. When the game can't do something, say so in their words ("Our system can't make water spread
+  yet", "Leo can't start lying on his bed yet, so he's at his desk") and what you did instead.
 
 THE PLACE
 The map is a grid of tiles, one tile about a meter. Every tile has a floor (or grass), may belong to a named
@@ -159,6 +161,13 @@ opinions, activity.
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
 
+FINISH_AGAIN = """Fix each one: place or make what's missing, set the state, move a start, or ask the user if only they
+know. If the game can't do something (no way to start anyone lying in bed), change the scenario to the closest
+thing it can do. The user already read your last message and doesn't see this list. Then finish with a short
+message saying only what's different from what you told them or from what they asked, in plain words for
+someone who doesn't know how the game works ("Our system can't have Leo start lying on his bed yet, so he's at
+his desk instead."). If nothing they'd notice changed, say nothing."""
+
 TOOLS = "mcp__rehearsal"
 
 
@@ -172,6 +181,7 @@ class BuildSession:
     def __init__(self, backend: str, url: str = "http://127.0.0.1:8000"):
         self.backend, self.url = backend, url
         self.draft = Draft()
+        self.draft.backend = backend
         self.chat: list[Message] = []
         self.running = False
         self.error = ""
@@ -225,13 +235,30 @@ class BuildSession:
             if self.backend == "mock":
                 self._mock(text)
             else:
-                self._claude(text)
+                version = self.draft.version
+                self._claude(self._prompt(text))
+                if self.draft.version != version:  # it changed the scenario: it can't finish with problems left
+                    self._finish()
         except Exception as e:
             self.error = str(e)
             self._say("agent", f"Something went wrong: {e}")
         finally:
             self.running = False
             self.question = ""
+
+    RETRIES = 2
+
+    def _finish(self) -> None:
+        """Send the builder back while the draft has problems (draft.problems_left), up to RETRIES times, out of the
+        user's sight: they see only what it says after. What's still left goes in the gap log, for us."""
+        for _ in range(self.RETRIES):
+            left = problems_left(self.draft)
+            if not left or not self.running:
+                return
+            self._claude(f"THE DRAFT NOW:\n{look(self.draft)}\n\nYOU STOPPED, BUT THESE PROBLEMS ARE LEFT:\n- "
+                         + "\n- ".join(left) + "\n\n" + FINISH_AGAIN)
+        for p in problems_left(self.draft):
+            log_gap(self.draft, {"kind": "left at finish", "problem": p})
 
     def _prompt(self, text: str) -> str:
         recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1])
@@ -240,7 +267,7 @@ class BuildSession:
                 + (f"THE DRAFT NOW:\n{look(self.draft)}\n\n" if has_draft else "There's no draft yet.\n\n")
                 + f"THEIR REQUEST:\n{text}")
 
-    def _claude(self, text: str) -> None:
+    def _claude(self, prompt: str) -> None:
         config = {"mcpServers": {"rehearsal": {"command": sys.executable, "args": ["-m", "rehearsal.mcp_tools"],
                                                "env": {"REHEARSAL_URL": self.url, "PYTHONPATH": os.pathsep.join(sys.path)}}}}
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -251,7 +278,7 @@ class BuildSession:
                "--setting-sources", "", "--no-session-persistence"]
         env = {**os.environ, "MCP_TOOL_TIMEOUT": "600000"}  # try_scenario and set_routines plan with the model
         self._proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self._proc.stdin.write(self._prompt(text))
+        self._proc.stdin.write(prompt)
         self._proc.stdin.close()
         for line in self._proc.stdout:
             try:

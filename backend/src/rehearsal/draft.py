@@ -219,7 +219,6 @@ def look(d: Draft) -> str:
                 f"{f.name} (level {f.level}) is the block [{f.x}, {f.y}] to [{f.x + f.w - 1}, {f.y + f.h - 1}]; its tile "
                 f"[{f.x}, {f.y}] is over ground tile [{f.over[0]}, {f.over[1]}]" for f in w.room.floors)
                 + ". STAIRS: " + (", ".join(f"{f.id} at [{f.x}, {f.y}] goes to {f.link}" for f in stairs) or "none"))
-    missing_upset = []
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -232,8 +231,6 @@ def look(d: Draft) -> str:
         upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
         if not c.get("is_player"):
             out.append(f"  when upset: {upset or '(unknown)'}")
-            if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
-                missing_upset.append(c["name"])
         for n in c.get("needs", []):
             need = Need(**n)
             fed = [r["what"] for r in c.get("routines", []) if r.get("need") == need.name]
@@ -254,17 +251,33 @@ def look(d: Draft) -> str:
     lib = library.all_profiles()
     out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
         f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
-    if missing_upset:
-        problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
+    problems = problems_left(d)
+    out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
+    return "\n".join(out)
+
+
+def problems_left(d: Draft) -> list[str]:
+    """Everything still wrong with the draft, as look lists it: the map's and the world's problems, people with no
+    'when upset', and what the last try_scenario found (or that it hasn't been tried since the last change, when
+    there's a model to try it with). The builder can't finish while any is left (agent.BuildSession)."""
+    w, problems = d.world()
+    s = d.data
+    missing = []
+    for c in s.get("characters", []):
+        prof = library.get(c["profile"]) if c.get("profile") else None
+        upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
+        if not c.get("is_player") and not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
+            missing.append(c["name"])
+    if missing:
+        problems = [*problems, "nobody knows what " + ", ".join(missing) + " do(es) when upset: ask the user, or "
                     "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
-    if w is not None and s.get("characters"):
+    if w is not None and s.get("characters") and d.backend != "mock":
         if d.tried is None or d.tried[0] != d.version:
             problems = [*problems, "not tried since the last change: call try_scenario (with things a player would "
                         "try here) and fix what it finds"]
         else:
             problems = [*problems, *d.tried[1]]
-    out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
-    return "\n".join(out)
+    return problems
 
 
 class ViewFrom(BaseModel):

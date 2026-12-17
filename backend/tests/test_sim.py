@@ -2690,3 +2690,42 @@ def test_a_map_with_no_landmarks_can_be_planned_on():
     w.room.spots = {}
     assert "near nothing in particular" in place_description(w)
     assert "standing." in perceive(w, w.char("jordan")) or "sitting on" in perceive(w, w.char("jordan"))
+
+
+def test_the_builder_cant_finish_with_problems_left(monkeypatch):
+    """A builder run that changed the draft and stopped with problems left is sent back with them, out of the
+    user's sight, up to twice; what's still left goes in the gap log, not the chat."""
+    from rehearsal import agent, draft
+    s = agent.BuildSession("cli")
+    s.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    prompts = []
+
+    def fake_claude(prompt):
+        prompts.append(prompt)
+        if len(prompts) == 1:  # the request: it edits, and stops without trying
+            s.draft.run("change_furniture", {"id": "pasta_pot", "label": "the big pot"})
+            s._say("agent", "Done: Sam's pasta pot is the big pot now.")
+        elif len(prompts) == 2:  # sent back: it tries, and the try finds something
+            s.draft.tried = (s.draft.version, ["Sam is \"cooking pasta\" but stove is off"])
+        else:  # sent back again: it fixes that and tries again
+            s.draft.run("change_furniture", {"id": "stove", "state": "on"})
+            s.draft.tried = (s.draft.version, [])
+            s._say("agent", "I also turned the stove on, since Sam's cooking.")
+    monkeypatch.setattr(s, "_claude", fake_claude)
+    s.running = True
+    s._run("make the pasta pot bigger")
+    assert len(prompts) == 3
+    assert "not tried since the last change" in prompts[1] and "stove is off" in prompts[2]
+    assert "YOU STOPPED, BUT THESE PROBLEMS ARE LEFT" in prompts[1]
+    chat = [m.text for m in s.chat]
+    assert chat == ["Done: Sam's pasta pot is the big pot now.", "I also turned the stove on, since Sam's cooking."]
+    # never fixed: twice back, then the gap log has it and the chat doesn't
+    s2 = agent.BuildSession("cli")
+    s2.draft.data = s.draft.data
+    calls = []
+    monkeypatch.setattr(s2, "_claude", lambda p: calls.append(p) or s2.draft.run("change_furniture", {"id": "stove", "state": "off"}))
+    s2.running = True
+    s2._run("turn the stove off")
+    assert len(calls) == 3
+    log = (draft.GAPS_DIR / "gaps.jsonl").read_text()
+    assert '"kind": "left at finish"' in log and "not tried since the last change" in log
