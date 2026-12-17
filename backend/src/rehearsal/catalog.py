@@ -210,11 +210,14 @@ class Effect(BaseModel):
     becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
     make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
     take_out: str | None = None  # one object of this kind from inside the object, into the person's hands
+    # not a block: the block acts on the thing in hand the use needs (if_holding), not the object the use is on.
+    # "Pour {held} on {the}" on a TV: the TV gets `state: wet`, the drink in hand `finish: ""` with on_held
+    on_held: bool | None = None
 
     @model_validator(mode="after")
     def _one(self):
-        if len(self.model_dump(exclude_none=True)) != 1:
-            raise ValueError("an effect is exactly one of: " + ", ".join(Effect.model_fields))
+        if len(self.model_dump(exclude_none=True, exclude={"on_held"})) != 1:
+            raise ValueError("an effect is exactly one of: " + ", ".join(f for f in Effect.model_fields if f != "on_held"))
         return self
 
 
@@ -241,6 +244,8 @@ class Use(BaseModel):
             raise ValueError(f"use {self.label!r}: `say` has {len(self.say)} parts but the use has {walks} walks")
         if any(e.drop == "*" for e in self.effects) and not self.if_holding:
             raise ValueError(f"use {self.label!r}: drop * needs if_holding")
+        if any(e.on_held for e in self.effects) and not self.if_holding:
+            raise ValueError(f"use {self.label!r}: on_held needs if_holding (what's in hand)")
         return self
 
 
@@ -294,7 +299,7 @@ class Kind(BaseModel):
         if self.on_top and self.solid:
             raise ValueError("something that stands on a table (on_top) can't be solid; the table under it is")
         named = set(self.state_rules) | (set(self.look) if isinstance(self.look, dict) else set())
-        named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state}
+        named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state and not e.on_held}
         named |= {r.after.to for r in self.state_rules.values() if r.after}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")

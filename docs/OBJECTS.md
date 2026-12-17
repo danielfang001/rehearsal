@@ -126,8 +126,11 @@ Two kinds of source:
   notice the last beer is gone.
 - **Makers** (the coffee machine, a tap): `make` a new object each time.
 
-A use can need something in hand by kind: `if_holding: "lighter"` (any object of the lighter kind in their hands),
-replacing today's text match.
+A use can need something in hand by kind, name or category: `if_holding: "lighter"` (any lighter in their hands),
+`"consumable/drink"` (any drink). It's matched on the object held, not its name in words (`uses.held_thing`).
+
+A block acts on the object the use is on, or with `on_held: true` on that thing in hand. "Pour {held} on {the}" on
+the TV: `state: wet` (the TV), then `finish: ""` with `on_held` (the drink is used up).
 
 ## The model's side
 

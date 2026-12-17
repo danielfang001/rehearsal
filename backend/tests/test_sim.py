@@ -2637,6 +2637,25 @@ def test_a_use_can_need_any_thing_of_a_category_in_hand():
     assert uses.held(u.model_copy(update={"if_holding": "consumable/food"}), me, w) == ""
 
 
+def test_a_block_can_act_on_the_thing_in_hand():
+    """A use lives on one object, and `on_held` points a block at the thing in hand instead: pouring a drink on
+    the TV wets the TV and empties the drink."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.catalog import Effect, Use
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    water = next(t for t in w.things if t.kind == "water")
+    things.take(w, me, water)
+    u = Use(label="Pour {held} on {the}", if_holding="consumable/drink",
+            effects=[Effect(state="wet"), Effect(finish="", on_held=True)])
+    uses.apply(w, me, (tv, u, ""))
+    assert tv.state == "wet" and water not in w.things and not things.held(w, me)
+    with pytest.raises(ValueError, match="on_held needs if_holding"):
+        Use(label="Pour", effects=[Effect(finish="", on_held=True)])
+    assert catalog.Kind(states=["on", "off"], uses=[u.model_copy(update={"effects": [Effect(state="empty", on_held=True)]})])
+
+
 def test_another_persons_planned_step_says_how_others_see_it():
     """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
     the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""

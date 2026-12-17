@@ -364,6 +364,7 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
     f, u, pid = found
     ps = parts(u)
     effects = ps[min(part_of(r) or 1, len(ps)) - 1]
+    thing = held_thing(u, who, w)
     item = held(u, who, w)
     if u.if_holding and not item:
         log_.warning("%s can't %r: not holding %s", who.id, r, u.if_holding)
@@ -377,6 +378,9 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
                 w.clock += secs
             if n:
                 done.append(f"{who.name} went over {n} tiles")
+        elif e.on_held:
+            if thing in w.things:  # still in hand (an earlier block may have used it up)
+                _effect(w, who, thing, e, item, other, done)
         else:
             _effect(w, who, f, e, item, other, done)
     from rehearsal.engine import fill_needs

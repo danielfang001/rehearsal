@@ -422,7 +422,8 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
 - Uses can also change an object's state (the TV goes on), put things in hands (`make`, `take`, `take_out`) or
   take them out (`put`, `put_in`, `hand_to`, `gone`), and add or remove objects. What people hold is real
   objects (section 16); everyone who sees them is told what they hold. `uses.apply` does these after the walk
-  and any door.
+  and any door. A block with `on_held` acts on the thing in hand the use needs (`if_holding`) instead of the
+  object: pouring a drink on the TV wets the TV and empties the drink.
 - Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
   changes the floor under the person, for example grass to cut grass.
 - `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person
