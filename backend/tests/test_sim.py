@@ -1842,8 +1842,11 @@ def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
     old = catalog.KINDS["beer"]
     seen = []
     monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
+    from rehearsal import pick
+    monkeypatch.setattr(pick, "pick", lambda q, words, options, backend=None: "beer" if "beer" in options and words == "a cold beer" else "")
     w = server.load_scenario("thanksgiving")
-    assert things.kind_for("a cold beer") == ("beer", "cold beer")  # ends with a kind: no drawing at all
+    assert things.kind_for("a cold beer") == ("beer", "cold beer")  # the small model says it's a beer: no drawing
+    assert things.kind_for("beer") == ("beer", "")  # a kind's own name needs no model
     things.make(w, w.char("leo"), "a brewski")
     try:
         assert drawer.unknown(w) == ["brewski"] and drawer.draw("cli", "brewski")

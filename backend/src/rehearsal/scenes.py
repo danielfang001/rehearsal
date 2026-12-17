@@ -417,10 +417,12 @@ class LLMDirector:
         the Do planner (llm.warm_up)."""
         if self.backend != "cli":
             return
+        from rehearsal import pick
         from rehearsal.actions import PLAN_SYSTEM, Plans
         llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneDraft, "low"),
                      (SYSTEM.format(beats_rule=BEATS_COARSE), SceneDraft, "low"),
-                     (PLAN_SYSTEM, Plans, "low")])
+                     (PLAN_SYSTEM, Plans, "low"),
+                     (pick.SYSTEM, pick.Picked, "low", "haiku")])
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)

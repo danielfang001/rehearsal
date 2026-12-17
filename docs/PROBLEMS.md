@@ -27,6 +27,16 @@ different people. Entries: Leo's own snack run read as the player's.
 - General fix: never a bare "You" in shared text; the player is "the player", a person's own lines are
   "Leo (you)".
 
+**name matching: code decides by reading words.** Code turns a name or a piece of text into a choice (a kind,
+a use, a person) by comparing words: equal, ends with, contains. It works for the names its author thought of and
+breaks on the rest ("a pint" isn't a beer, "an apple pie" would be an apple). Entries: guessing a thing's kind from
+its name. Found by reading code, still open: label conditions in the catalog (`When.label`), finding held things
+by substring (`things.find_held`, `uses.held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a use's
+label, the area-name floor colours in the browser.
+- General fix (started): `pick.pick` asks a small model (Haiku) to choose one of a list by meaning, checks the
+  answer is on the list, and sends it back if not. Where a model wrote the words in the first place, it should
+  choose from the list itself instead.
+
 **floors meet older code.** Floors are drawn side by side on one grid, so any code that measures raw tile
 distance or assumes one floor can be wrong upstairs. Entries: mood from a nearby object across floors, the
 camera panning onto a covered floor.
@@ -56,6 +66,16 @@ action, so the planner picks a use that's close and the world ends up wrong. Ent
 This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
+
+### A thing's kind was guessed from the last word of its name
+- **Seen:** 2026-12-17, reading code (`things.kind_for`): "a pint", "a lager", "a zippo" became plain things with
+  no uses; only names ending in a kind's name worked ("a cold beer").
+- **Tags:** name matching
+- **Cause:** `kind_for` matched a kind's name or alias exactly, then the kind the name ended with.
+- **Fix:** exact names stay; anything else goes to `pick.pick`, which asks Haiku which carried kind it is or
+  "none". Checked by meaning, not words. With no model (mock), it stays a plain thing for the drawer to make.
+- **Status:** fixed. Test of 21 names: old rule 14 right, Haiku 20 (the miss: `glass` isn't a carried kind, so it
+  wasn't offered). About 2 s per new name with a warm Haiku; answers are kept, so a name costs one call.
 
 ### The game repaired the planner's plans, and repairs went wrong
 - **Seen:** 2026-12-16, freedom tests: "hand Grandpa his phone" (the plan check wrote "handed to Grandpa" on the

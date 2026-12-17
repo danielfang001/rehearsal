@@ -71,11 +71,13 @@ def _timed(schema: str, chars: int, wall: float, model: float | None) -> None:
     log_.warning("model call %s %.1fs%s, %d chars in", schema, wall, extra, chars)
 
 
-def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], effort: str = "low") -> T:
+def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], effort: str = "low",
+                           model: str = "opus") -> T:
+    """`model` is "opus" (the default) or "haiku" for small, quick choices (pick.py)."""
     if backend == "cli":
-        return _cli(system, prompt, schema, effort)
+        return _cli(system, prompt, schema, effort, model)
     if backend == "api":
-        return _api(system, prompt, schema, effort)
+        return _api(system, prompt, schema, effort, model)
     raise ValueError("mock backend has no model; use the caller's offline rules")
 
 
@@ -169,10 +171,10 @@ def close_all() -> None:
 atexit.register(close_all)
 
 
-def _command(system: str, schema: type[BaseModel], effort: str) -> list[str]:
+def _command(system: str, schema: type[BaseModel], effort: str, model: str = "opus") -> list[str]:
     # Tools, MCP servers, skills and settings files are all off: it only writes JSON.
     return [
-        CLAUDE, "-p", "--model", "opus", "--effort", effort,
+        CLAUDE, "-p", "--model", model, "--effort", effort,
         "--system-prompt", system,
         "--json-schema", json.dumps(strict_schema(schema)),
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
@@ -181,24 +183,24 @@ def _command(system: str, schema: type[BaseModel], effort: str) -> list[str]:
     ]
 
 
-def warm_up(calls: list[tuple[str, type[BaseModel], str]]) -> None:
-    """Start a claude for each (system prompt, answer format, effort) now, so the first turn doesn't wait for
-    start-up (9 s on a small Fly machine). Only the cli backend; the server calls it when it starts."""
-    for system, schema, effort in calls:
-        cmd = _command(system, schema, effort)
+def warm_up(calls: list[tuple]) -> None:
+    """Start a claude for each (system prompt, answer format, effort[, model]) now, so the first turn doesn't wait
+    for start-up (9 s on a small Fly machine). Only the cli backend; the server calls it when it starts."""
+    for system, schema, effort, *model in calls:
+        cmd = _command(system, schema, effort, *model)
         _prestart(tuple(cmd), cmd)
 
 
 def ask_checked[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], check, effort: str = "low",
-                              tries: int = 3) -> tuple[T, list[str]]:
+                              tries: int = 3, model: str = "opus") -> tuple[T, list[str]]:
     """Ask, then check the answer with `check(answer) -> [problems]`. If there are problems, they go back to the
     model in the same conversation ("step 2 names no use...") and it answers again, up to `tries` answers in all.
     We never repair an answer ourselves (CLAUDE.md, "Reject, don't patch"). Returns the last answer and the
     problems it still has ([] if it passed), for the caller to refuse or warn about."""
     if backend == "cli":
-        return _cli_checked(system, prompt, schema, effort, check, tries)
+        return _cli_checked(system, prompt, schema, effort, check, tries, model)
     if backend == "api":
-        return _api_checked(system, prompt, schema, effort, check, tries)
+        return _api_checked(system, prompt, schema, effort, check, tries, model)
     raise ValueError("mock backend has no model; use the caller's offline rules")
 
 
@@ -220,9 +222,10 @@ def again(problems: list[str]) -> str:
             + "\nAnswer again in full, fixed.")
 
 
-def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int) -> tuple[T, list[str]]:
+def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int,
+                               model: str = "opus") -> tuple[T, list[str]]:
     """One claude, several messages: it keeps the conversation, so a fix costs one more answer, not a new start."""
-    cmd = _command(system, schema, effort)
+    cmd = _command(system, schema, effort, model)
     key = tuple(cmd)
     start = time.monotonic()
     proc = _take(key) or _start(cmd)
@@ -254,8 +257,8 @@ def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort
     return answer, problems
 
 
-def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -> T:
-    cmd = _command(system, schema, effort)
+def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, model: str = "opus") -> T:
+    cmd = _command(system, schema, effort, model)
     key = tuple(cmd)
     start = time.monotonic()
     proc = _take(key) or _start(cmd)
@@ -279,15 +282,16 @@ def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -
 
 
 _client = None
+API_MODELS = {"opus": "claude-opus-5-5", "haiku": "claude-haiku-5-5"}
 
 
-def _api[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -> T:
+def _api[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, model: str = "opus") -> T:
     global _client
     import anthropic
 
     _client = _client or anthropic.Anthropic()
     resp = _client.beta.messages.create(
-        model="claude-opus-5-5",
+        model=API_MODELS[model],
         max_tokens=4000,
         system=system,
         messages=[{"role": "user", "content": prompt}],
@@ -303,7 +307,8 @@ def _api[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str) -
     return schema.model_validate(json.loads(raw))
 
 
-def _api_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int) -> tuple[T, list[str]]:
+def _api_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int,
+                               model: str = "opus") -> tuple[T, list[str]]:
     global _client
     import anthropic
 
@@ -313,7 +318,7 @@ def _api_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort
     def send(text: str) -> T:
         messages.append({"role": "user", "content": text})
         resp = _client.beta.messages.create(
-            model="claude-opus-5-5",
+            model=API_MODELS[model],
             max_tokens=4000,
             system=system,
             messages=messages,
