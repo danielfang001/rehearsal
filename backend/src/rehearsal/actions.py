@@ -91,6 +91,11 @@ Answer `plans`, one per item, `item` exactly as given, with:
   `use`: every step does exactly one use, and only what a use does happens. One of the OBJECT USES,
   "<object id>:<use label>" exactly as listed (opening or closing a door is the door's own use); a HELD USE (below);
   or """ + uses.OWN_RULE + """. A step that does two things is two steps.
+  When the object is here but none of its uses does what the step needs, don't stand in a use that does
+  something else ("Throw {the} away" isn't watering a plant; "Drink {the}", which finishes it, isn't drinking
+  half) and don't stand in "act" or "wait": write "new:<object id, or the kind of the thing in hand>:<what the step
+  does to it, in a few words>": "new:plant23:water it with the water in hand", "new:beer:drink half of it". The
+  game may add such a use; until it does, that step won't happen.
   Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
   {name}@marcus" hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The
@@ -111,9 +116,9 @@ Answer `plans`, one per item, `item` exactly as given, with:
   words the player put in quotes are copied exactly; the player can edit them before it happens. Otherwise "".
 - Use what the person already holds. Holding an apple, "offer Grandma some fruit" is one step that gives that
   apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it.
-- `feasible`: false if no listed use does what the words say, or it's impossible here (no such object,
-  physically absurd). Then `steps` is [] and `why_not` says why in one short sentence. Never stand in "act" or
-  "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
+- `feasible`: false if it's impossible here (no such object, physically absurd). Then `steps` is [] and `why_not`
+  says why in one short sentence. Something a listed use doesn't do but the objects here could is feasible, with
+  a "new:" step for it. Never stand in "act" or "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
   happens."""
 
 
@@ -159,6 +164,10 @@ def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
             got[item] = ActionPlan(summary=next(a.words for a in asks if a.item == item), steps=[], feasible=False, why_not=x)
         else:
             p.steps[i].problem = x
+    for p in got.values():  # a use nobody has written yet: the step is honest about it, and doesn't run
+        for st in p.steps:
+            if st.use.startswith(uses.NEW) and not st.problem:
+                st.problem = "no use does this yet: " + st.use[len(uses.NEW):].partition(":")[2].strip()
     return {a.item: ActionPlan(**got[a.item].model_dump(exclude={"item"})) for a in asks}
 
 

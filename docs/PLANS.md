@@ -55,6 +55,10 @@ Every step names exactly one use in `use`, and only what a use does happens:
 - one of your own: "go" (walk to `move_to`), "say" (only talk, the words in `say`), "wait" (let `minutes` pass),
   "act" (something with your own body that changes no object: stretch, nod). The other characters' beats follow
   the same rule (docs/MECHANISMS.md).
+- a use nobody has written yet: "new:plant16:water it with the water in hand". When the object is here but none
+  of its uses does it, the planner asks for one instead of stretching a close use ("Throw the water away" for
+  watering the plant) or standing in "act". The step is marked "no use does this yet" and doesn't run; the
+  steps before it do. Writing that use during play is next (docs/FREEDOM.md, layer 2).
 
 A step that does two things is two steps. Words can go with any step (`say`).
 

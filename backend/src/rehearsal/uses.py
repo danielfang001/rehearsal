@@ -152,6 +152,7 @@ def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = 
                 move_to=ps[-1].move_to, door=next((p.door for p in ps if p.door), ""), minutes=sum(p.minutes for p in ps))
 
 
+NEW = "new:"  # a step no use does yet: "new:plant23:water it with the water in hand" (docs/FREEDOM.md, layer 2)
 HELD = "held:"  # a reference to something in hand by kind or category: "held:beer:Give {the} to {name}@marcus"
 
 
@@ -297,6 +298,12 @@ def problems(w: World, who: Character, name: str, use: str, move_to: str = "", s
         out.append(f'{name} is "go" but has no move_to.')
     elif u == "say" and not says.strip():
         out.append(f'{name} is "say" but says nothing: write the words.')
+    elif u.startswith(NEW):
+        target, _, does = u[len(NEW):].partition(":")
+        if not does.strip():
+            out.append(f'{name}: {u!r} should be "new:<object id or kind>:<what the step does to it>".')
+        elif not any(f.id == target for f in [*w.room.furniture, *w.things]) and target not in KINDS:
+            out.append(f"{name}: {u!r}: {target!r} isn't an object id or a kind.")
     elif u.startswith(HELD) and not valid_held(w, u, who):
         out.append(f"{name}: {u!r} isn't one of the HELD USES.")
     elif u not in OWN and not u.startswith(HELD) and not known(w, u):

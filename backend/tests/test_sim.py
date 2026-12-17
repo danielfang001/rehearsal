@@ -2656,6 +2656,27 @@ def test_a_block_can_act_on_the_thing_in_hand():
     assert catalog.Kind(states=["on", "off"], uses=[u.model_copy(update={"effects": [Effect(state="empty", on_held=True)]})])
 
 
+def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
+    """The planner doesn't stretch a close use ("Throw away" for watering): it writes "new:<object>:<what>". The
+    check takes it if the object is real; the step is marked and doesn't run until a use for it exists."""
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all, plan_problems
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    plant = next(f for f in w.room.furniture if f.kind == "plant")
+    bad = PlanStep(text="water the plant", move_to="", door="", minutes=0.5, use="new:plant99:water it")
+    good = bad.model_copy(update={"use": f"new:{plant.id}:water it with the water in hand"})
+    asks = [Ask(item="do", who=me.id, words="water the plant")]
+    plans = Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[bad])])
+    assert [x for *_, x in plan_problems(w, asks, plans)] == [
+        'item "do" step 1 ("water the plant"): \'new:plant99:water it\': \'plant99\' isn\'t an object id or a kind.']
+    plans.plans[0].steps = [good]
+    assert plan_problems(w, asks, plans) == []
+    from rehearsal import llm
+    monkeypatch.setattr(llm, "ask_checked", lambda *a, **k: (plans, []))
+    p = plan_all("cli", w, asks)["do"]
+    assert p.steps[0].problem == "no use does this yet: water it with the water in hand"
+
+
 def test_another_persons_planned_step_says_how_others_see_it():
     """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
     the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""
