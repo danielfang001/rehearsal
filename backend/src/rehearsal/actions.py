@@ -312,7 +312,7 @@ def _use_items(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
     items: list[MenuItem] = []
     me = w.player()
     for u in uses.uses_of(thing, me, w):
-        item = uses.held(u, me)
+        item = uses.held(u, me, w)
         if u.prefill:
             items.append(MenuItem(label=uses.fill(u.label, thing, item=item), prefill=uses.fill(u.prefill, thing, item=item), mode="do"))
             continue

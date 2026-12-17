@@ -2623,6 +2623,20 @@ def test_the_planner_sees_uses_of_other_states_so_a_plan_can_open_then_close():
     assert "Open {the}" in mine and "Close {the} (when open)" in mine and "Open {the} (when" not in mine
 
 
+def test_a_use_can_need_any_thing_of_a_category_in_hand():
+    """`if_holding` names a kind or a category: "consumable/drink" is any drink. Matched on the thing held, not
+    on its name in words."""
+    from rehearsal import things, uses
+    from rehearsal.catalog import Effect, Use
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    u = Use(label="Pour {held} out", if_holding="consumable/drink", effects=[Effect(wait=0.1)])
+    assert uses.held(u, me, w) == ""
+    things.take(w, me, next(t for t in w.things if t.kind == "water"))
+    assert uses.held(u, me, w) == "a water"
+    assert uses.held(u.model_copy(update={"if_holding": "consumable/food"}), me, w) == ""
+
+
 def test_another_persons_planned_step_says_how_others_see_it():
     """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
     the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""

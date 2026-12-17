@@ -39,16 +39,21 @@ def _applies(w: When | None, f: Furniture) -> bool:
     return True
 
 
-def held(u: Use, who: Character | None) -> str:
-    """What the person holds that this use needs, in words ("" if it needs nothing, or they don't hold it).
-    `if_holding` is "*" (anything) or a thing's kind or name ("lighter" matches "a lighter", "Sam's lighter")."""
-    if not u.if_holding or not who:
-        return ""
-    if u.if_holding == "*":
-        return who.holding[0] if who.holding else ""
-    from rehearsal.things import bare
-    want = bare(u.if_holding)
-    return next((h for h in who.holding if want == bare(h) or want in bare(h)), "")
+def held_thing(u: Use, who: Character | None, w: World | None) -> Furniture | None:
+    """The thing in their hands this use needs: `if_holding` is "*" (anything), a kind, a name, or a category
+    ("consumable/drink" for any drink). None if it needs nothing or they don't hold it."""
+    if not u.if_holding or not who or not w:
+        return None
+    from rehearsal import things
+    hs = things.held(w, who)
+    return next((t for t in hs if u.if_holding == "*" or matches(t, u.if_holding)), None)
+
+
+def held(u: Use, who: Character | None, w: World | None) -> str:
+    """What the person holds that this use needs, in words ("" if it needs nothing, or they don't hold it)."""
+    from rehearsal.things import describe
+    t = held_thing(u, who, w)
+    return describe(t) if t else ""
 
 
 def uses_of(f: Furniture, who: Character | None = None, w: World | None = None, every_state: bool = False) -> list[Use]:
@@ -61,7 +66,7 @@ def uses_of(f: Furniture, who: Character | None = None, w: World | None = None, 
         return []
     st = state_of(f)
     return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (every_state or not u.if_state or u.if_state == st)
-            and (who is None or not u.if_holding or held(u, who))
+            and (who is None or not u.if_holding or held(u, who, w))
             and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
 
 
@@ -328,7 +333,7 @@ def plan_of(w: World, r: str, who: Character | None = None) -> Plan | None:
         return None
     f, u, pid = found
     p = next((c for c in w.characters if c.id == pid), None)
-    ps = plans(f, u, person=(p.id, p.name) if p else None, item=held(u, who))
+    ps = plans(f, u, person=(p.id, p.name) if p else None, item=held(u, who, w))
     return ps[min(part_of(r) or 1, len(ps)) - 1]
 
 
@@ -359,7 +364,7 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
     f, u, pid = found
     ps = parts(u)
     effects = ps[min(part_of(r) or 1, len(ps)) - 1]
-    item = held(u, who)
+    item = held(u, who, w)
     if u.if_holding and not item:
         log_.warning("%s can't %r: not holding %s", who.id, r, u.if_holding)
         return ""
