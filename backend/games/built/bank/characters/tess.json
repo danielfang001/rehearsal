@@ -1,0 +1,33 @@
+{
+ "id": "tess",
+ "name": "Tess Alvarez",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "femme",
+  "skin": "",
+  "hair": "ponytail",
+  "hair_color": "black",
+  "age": "adult",
+  "marking_hex": ""
+ },
+ "color": "#58b368",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "observant",
+  "calm",
+  "notices people who are where they shouldn't be",
+  "patient"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

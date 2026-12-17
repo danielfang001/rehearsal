@@ -1,0 +1,33 @@
+{
+ "id": "eleanor",
+ "name": "Eleanor Ashgrove",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "femme",
+  "skin": "",
+  "hair": "bob",
+  "hair_color": "white",
+  "age": "older",
+  "marking_hex": ""
+ },
+ "color": "#e0884f",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "sharp",
+  "sentimental",
+  "proud",
+  "keeps up appearances"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

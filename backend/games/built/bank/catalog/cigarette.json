@@ -1,0 +1,47 @@
+{
+  "objects": {
+    "cigarette": {
+      "category": "consumable/smoking",
+      "aliases": [
+        "smoke",
+        "cigarettes"
+      ],
+      "color": "#eeeeee",
+      "look": [
+        {
+          "rect": [
+            14.0,
+            22.0,
+            20.0,
+            4.0
+          ],
+          "fill": "#eeeeee"
+        },
+        {
+          "rect": [
+            14.0,
+            22.0,
+            6.0,
+            4.0
+          ],
+          "fill": "#d9a05b"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Smoke {the}",
+          "say": "light up and smoke",
+          "if_holding": "lighter",
+          "effects": [
+            {
+              "wait": 10.0
+            },
+            {
+              "finish": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

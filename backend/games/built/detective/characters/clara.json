@@ -1,0 +1,34 @@
+{
+ "id": "clara",
+ "name": "Clara Whitfield",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "",
+  "skin": "",
+  "hair": "bun",
+  "hair_color": "grey",
+  "glasses": true,
+  "age": "older",
+  "marking_hex": ""
+ },
+ "color": "#c0504d",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "warm and chatty",
+  "observant",
+  "cool under pressure",
+  "steers talk toward others"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

@@ -1,0 +1,34 @@
+{
+ "id": "dolores",
+ "name": "Dolores Reyes",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "femme",
+  "skin": "",
+  "hair": "bob",
+  "hair_color": "dark brown",
+  "glasses": true,
+  "age": "older",
+  "marking_hex": ""
+ },
+ "color": "#e0884f",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "proud of her branch",
+  "hates surprises from head office",
+  "brisk and in control",
+  "sticks to procedure"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

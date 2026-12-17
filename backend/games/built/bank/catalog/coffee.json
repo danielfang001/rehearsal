@@ -1,0 +1,44 @@
+{
+  "objects": {
+    "coffee": {
+      "category": "consumable/drink/hot",
+      "aliases": [
+        "cup of coffee"
+      ],
+      "color": "#6f4e37",
+      "look": [
+        {
+          "circle": [
+            "T/2",
+            "T/2",
+            8.0
+          ],
+          "fill": "#ffffff",
+          "stroke": "#999999"
+        },
+        {
+          "circle": [
+            "T/2",
+            "T/2",
+            5.0
+          ],
+          "fill": "#6f4e37"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Drink {the}",
+          "effects": [
+            {
+              "wait": 3.0
+            },
+            {
+              "finish": ""
+            }
+          ]
+        }
+      ],
+      "made_in_play": true
+    }
+  }
+}

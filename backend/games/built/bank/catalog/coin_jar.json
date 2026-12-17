@@ -1,0 +1,46 @@
+{
+  "objects": {
+    "coin jar": {
+      "category": "containers",
+      "aliases": [
+        "jar of coins"
+      ],
+      "color": "#c8dde6",
+      "on_top": true,
+      "portable": true,
+      "look": [
+        {
+          "rrect": [
+            14.0,
+            10.0,
+            20.0,
+            28.0
+          ],
+          "r": 5.0,
+          "fill": "#c8dde6",
+          "stroke": "#7a9aa8"
+        },
+        {
+          "rect": [
+            16.0,
+            20.0,
+            16.0,
+            16.0
+          ],
+          "fill": "#c9a227"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Count the coins in {the}",
+          "say": "count out the coins",
+          "effects": [
+            {
+              "wait": 4.0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

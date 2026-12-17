@@ -1,0 +1,3 @@
+built/*.log
+built/*/sessions/
+built/*/mine/

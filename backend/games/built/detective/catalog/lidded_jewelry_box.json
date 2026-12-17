@@ -1,0 +1,106 @@
+{
+  "objects": {
+    "lidded jewelry box": {
+      "category": "containers",
+      "aliases": [
+        "jewelry box with a lid"
+      ],
+      "color": "#7a3b3b",
+      "default_state": "closed",
+      "states": [
+        "closed",
+        "open"
+      ],
+      "on_top": true,
+      "look": {
+        "closed": [
+          {
+            "rrect": [
+              14.0,
+              18.0,
+              20.0,
+              13.0
+            ],
+            "r": 2.0,
+            "fill": "#7a3b3b",
+            "stroke": "#4a2020"
+          },
+          {
+            "rect": [
+              14.0,
+              22.0,
+              20.0,
+              2.0
+            ],
+            "fill": "#d4af37"
+          }
+        ],
+        "open": [
+          {
+            "rrect": [
+              14.0,
+              12.0,
+              20.0,
+              6.0
+            ],
+            "r": 2.0,
+            "fill": "#5a2a2a",
+            "stroke": "#4a2020"
+          },
+          {
+            "rrect": [
+              14.0,
+              18.0,
+              20.0,
+              13.0
+            ],
+            "r": 2.0,
+            "fill": "#7a3b3b",
+            "stroke": "#4a2020"
+          },
+          {
+            "rect": [
+              16.0,
+              20.0,
+              16.0,
+              9.0
+            ],
+            "fill": "#2a3a6a"
+          }
+        ]
+      },
+      "uses": [
+        {
+          "label": "Open {the}",
+          "if_state": "closed",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.2
+            },
+            {
+              "state": "open"
+            }
+          ]
+        },
+        {
+          "label": "Close {the}",
+          "if_state": "open",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.2
+            },
+            {
+              "state": "closed"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
