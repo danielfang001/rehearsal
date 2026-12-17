@@ -60,7 +60,7 @@ and the builder's own `try_scenario`, which it called in all 10 builds, 1-4 time
 | People's activities and routine steps planned | 91/93 | 108/109 |
 | Player tries | 39/61 | 40/61 |
 
-The first three are what try_scenario checks itself (the same text check), so they rising is expected. Player
+The first three are what try_scenario checks itself (the same text check), so their rise is expected. Player
 tries are the held-out score: the builder writes its own tries and never sees these. 8 tries were fixed (oven,
 sinks, menu, pasta, a bathroom, the hospital chair, a ball) and 7 newly failed. Two of those passed loosely the
 first time (cereal and juice "from the counter", a catch-all use, before kitchens had a real fridge). Two need a
