@@ -17,7 +17,8 @@ class PlanStep(BaseModel):
     move_to: str = Field(description='Where to go first: a landmark, an area, "at:<object id>", "near:<id>", '
                          '"tile:x,y", or "" to stay.')
     door: str = Field(description='"<door id>:open" or "<door id>:closed", or "".')
-    through: bool = Field(False, description="True to go through the door in this step, closing it behind you.")
+    through: bool = Field(False, description="True if the person ends up on the far side of `door` in this step. It "
+                          'doesn\'t open or close the door: `door` does ("<door id>:closed" to close it behind you).')
     minutes: float = Field(description="Time for the step itself, not counting the walk.")
     use: str = Field("", description='The one use the step does: "<object id>:<use label>", "held:<kind>:<use>", or '
                      '"go" / "say" / "wait".')
