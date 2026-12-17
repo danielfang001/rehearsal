@@ -18,3 +18,9 @@ Replica and replay compare against recordings of real life (a floor plan, a phot
 turn a recording into something the game can test, but never invents the reference, and never writes it by
 looking at our own map, because then the test only asks for what the map already has. Freedom and replica's
 part 1 are the exception: their tests are things we think of and write by hand.
+
+## Running them after a change
+
+`/run-eval` (the skill in .claude/skills/run-eval) looks at what changed since each suite last ran, suggests which
+to run, runs the ones you pick, and compares with the last run. `python3 eval/suggest.py` gives the same
+suggestion without running anything. Every run is a row in [RUNS.md](RUNS.md).
