@@ -88,6 +88,11 @@ def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[
 # mode waits as long as it's needed; plain -p gives up after 3 s). The next call with that key only sends the
 # prompt. Only the cli backend does this.
 #
+# How many wait for one key follows use: as many as that key recently had calls running at once (three things
+# picked at the same time keep three pickers waiting), at most PER_KEY. One waiting unused for WARM_MINUTES lowers
+# it again. Past the first, one only starts while the machine keeps MEM_RESERVE_MB free: a waiting claude takes
+# about 136 MB, and the server has 1 GB.
+#
 # No claude is left behind: a waiting one is closed after WARM_MINUTES idle, all are closed when the server
 # exits, and each reads its prompt from a pipe held by the server, so if the server dies its pipe closes and
 # claude exits by itself.
@@ -95,8 +100,42 @@ def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[
 CLAUDE = "claude"  # tests swap in a stand-in
 WARM_MINUTES = 10
 WARM_MAX = 6  # waiting claudes at most; the oldest is closed for a new one
+PER_KEY = 4  # waiting claudes for one key at most
+MEM_RESERVE_MB = 300  # free memory to keep when starting a second or later claude for one key
 _warm: dict[tuple, list[tuple[float, subprocess.Popen]]] = {}
 _warm_lock = threading.Lock()
+_busy: dict[tuple, int] = {}  # calls running now, by key
+_want: dict[tuple, int] = {}  # how many to keep waiting, by key: the most calls seen running at once
+_setups: dict[tuple, tuple] = {}  # every (system, schema, effort, model) registered: what warm_up starts
+
+
+def register(system: str, schema: type[BaseModel], effort: str = "low", model: str = "opus") -> None:
+    """A model call the game makes, so the server starts a claude for it when it starts (warm_up). Each module
+    registers its own calls next to their prompts; nothing else lists them."""
+    _setups[(system, schema.__name__, effort, model)] = (system, schema, effort, model)
+
+
+def _free_mb() -> float | None:
+    """Memory available now, in MB (Linux; None elsewhere, where we don't limit by it)."""
+    try:
+        with open("/proc/meminfo") as f:
+            for line in f:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) / 1024
+    except OSError:
+        pass
+    return None
+
+
+def _begin(key: tuple) -> None:
+    with _warm_lock:
+        _busy[key] = _busy.get(key, 0) + 1
+        _want[key] = min(PER_KEY, max(_want.get(key, 1), _busy[key]))
+
+
+def _end(key: tuple) -> None:
+    with _warm_lock:
+        _busy[key] = max(0, _busy.get(key, 0) - 1)
 
 
 def _start(cmd: list[str]) -> subprocess.Popen:
@@ -126,10 +165,22 @@ def _take(key: tuple) -> subprocess.Popen | None:
 
 
 def _prestart(key: tuple, cmd: list[str]) -> None:
-    """Start the next claude for this key, unless one is already waiting."""
-    with _warm_lock:
-        if _warm.get(key):
+    """Start claudes for this key until as many wait as it wants (see above)."""
+    for _ in range(PER_KEY):
+        if not _prestart_one(key, cmd):
             return
+
+
+def _prestart_one(key: tuple, cmd: list[str]) -> bool:
+    """Start one more waiting claude for this key. False if enough wait already, or there's no room for it.
+    Counted and started under one lock, so calls ending together don't each start the same missing one."""
+    with _warm_lock:
+        if len(_warm.get(key, [])) >= _want.get(key, 1):
+            return False
+        if _warm.get(key):  # a second or later one: only with memory to spare
+            free = _free_mb()
+            if free is not None and free < MEM_RESERVE_MB + 136:
+                return False
         waiting = sorted((started, k) for k, procs in _warm.items() for started, _ in procs)
         old = []
         while len(waiting) >= WARM_MAX:
@@ -140,13 +191,14 @@ def _prestart(key: tuple, cmd: list[str]) -> None:
         try:
             p = _start(cmd)
         except OSError:
-            return
+            return False
         _warm.setdefault(key, []).append((time.monotonic(), p))
     for x in old:
         _close(x)
     t = threading.Timer(WARM_MINUTES * 60, _expire, args=(key, p))
     t.daemon = True
     t.start()
+    return True
 
 
 def _expire(key: tuple, p: subprocess.Popen) -> None:
@@ -155,6 +207,8 @@ def _expire(key: tuple, p: subprocess.Popen) -> None:
         mine = [x for x in procs if x[1] is p]
         for x in mine:
             procs.remove(x)
+        if mine:  # waited its time unused: one fewer is enough for this key
+            _want[key] = max(1, _want.get(key, 1) - 1)
     if mine:
         _close(p)
 
@@ -183,11 +237,14 @@ def _command(system: str, schema: type[BaseModel], effort: str, model: str = "op
     ]
 
 
-def warm_up(calls: list[tuple]) -> None:
-    """Start a claude for each (system prompt, answer format, effort[, model]) now, so the first turn doesn't wait
-    for start-up (9 s on a small Fly machine). Only the cli backend; the server calls it when it starts."""
-    for system, schema, effort, *model in calls:
-        cmd = _command(system, schema, effort, *model)
+def warm_up(calls: list[tuple] | None = None) -> None:
+    """Start a claude for every registered call (and any (system, schema, effort[, model]) in `calls`) now, so the
+    first turn doesn't wait for start-up (9 s on a small Fly machine). Only the cli backend; the server calls it
+    when it starts."""
+    for system, schema, effort, *model in calls or []:
+        register(system, schema, effort, *model)
+    for system, schema, effort, model in list(_setups.values()):
+        cmd = _command(system, schema, effort, model)
         _prestart(tuple(cmd), cmd)
 
 
@@ -228,6 +285,15 @@ def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort
     cmd = _command(system, schema, effort, model)
     key = tuple(cmd)
     start = time.monotonic()
+    _begin(key)
+    try:
+        return _cli_checked_run(cmd, key, start, system, prompt, schema, check, tries)
+    finally:
+        _end(key)
+
+
+def _cli_checked_run[T: BaseModel](cmd: list[str], key: tuple, start: float, system: str, prompt: str, schema: type[T],
+                                   check, tries: int) -> tuple[T, list[str]]:
     proc = _take(key) or _start(cmd)
     _prestart(key, cmd)
     timer = threading.Timer(180 * tries, proc.kill)
@@ -261,6 +327,14 @@ def _cli[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, m
     cmd = _command(system, schema, effort, model)
     key = tuple(cmd)
     start = time.monotonic()
+    _begin(key)
+    try:
+        return _cli_run(cmd, key, start, system, prompt, schema)
+    finally:
+        _end(key)
+
+
+def _cli_run[T: BaseModel](cmd: list[str], key: tuple, start: float, system: str, prompt: str, schema: type[T]) -> T:
     proc = _take(key) or _start(cmd)
     _prestart(key, cmd)  # the next call with this key won't wait for start-up
     message = {"type": "user", "message": {"role": "user", "content": prompt}}

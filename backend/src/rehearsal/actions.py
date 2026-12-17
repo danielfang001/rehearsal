@@ -127,6 +127,9 @@ class Plans(BaseModel):
     plans: list[ItemPlan]
 
 
+llm.register(PLAN_SYSTEM, Plans)  # the server starts it ahead of time
+
+
 def plan(backend: str, w: World, text: str) -> ActionPlan:
     """The player's Do: a list of one for the planner (plan_all)."""
     if backend == "mock":

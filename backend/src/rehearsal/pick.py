@@ -29,6 +29,7 @@ SYSTEM = ("You choose one option from a list for a game. Read the question, the 
           "made from it, holding it, or used with it is not it. "
           f'If none of them is the same thing, answer "{NONE}": that is fine and often right.')
 
+llm.register(SYSTEM, Picked, model="haiku")  # the server starts it ahead of time
 _cache: dict[tuple, str] = {}
 
 
