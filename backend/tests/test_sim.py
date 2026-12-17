@@ -2694,10 +2694,13 @@ def test_a_map_with_no_landmarks_can_be_planned_on():
 
 def test_the_builder_cant_finish_with_problems_left(monkeypatch):
     """A builder run that changed the draft and stopped with problems left is sent back with them, out of the
-    user's sight, up to twice; what's still left goes in the gap log, not the chat."""
+    user's sight, up to 3 times, the last time to tell the user what won't work; what's still left goes in the gap
+    log. Save and play still works: only a scenario that can't be built at all is refused."""
     from rehearsal import agent, draft
     s = agent.BuildSession("cli")
     s.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in s.draft.data["characters"]:
+        c["when_upset"] = "goes quiet"
     prompts = []
 
     def fake_claude(prompt):
@@ -2726,6 +2729,7 @@ def test_the_builder_cant_finish_with_problems_left(monkeypatch):
     monkeypatch.setattr(s2, "_claude", lambda p: calls.append(p) or s2.draft.run("change_furniture", {"id": "stove", "state": "off"}))
     s2.running = True
     s2._run("turn the stove off")
-    assert len(calls) == 3
+    assert len(calls) == 4 and "This is your last try" in calls[3] and "last try" not in calls[2]
     log = (draft.GAPS_DIR / "gaps.jsonl").read_text()
     assert '"kind": "left at finish"' in log and "not tried since the last change" in log
+    assert draft.problems_left(s2.draft) and s2.draft.world()[0] is not None  # problems, but it can be played

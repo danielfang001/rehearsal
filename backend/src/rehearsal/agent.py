@@ -168,6 +168,10 @@ message saying only what's different from what you told them or from what they a
 someone who doesn't know how the game works ("Our system can't have Leo start lying on his bed yet, so he's at
 his desk instead."). If nothing they'd notice changed, say nothing."""
 
+LAST_TRY = """This is your last try. Whatever you still can't fix, tell the user in a sentence or two, in plain words,
+what won't work when they play and why ("Our system can't start Leo lying on his bed yet, so he'll be standing
+by it."), and that they can play anyway."""
+
 TOOLS = "mcp__rehearsal"
 
 
@@ -246,17 +250,19 @@ class BuildSession:
             self.running = False
             self.question = ""
 
-    RETRIES = 2
+    RETRIES = 3
 
     def _finish(self) -> None:
         """Send the builder back while the draft has problems (draft.problems_left), up to RETRIES times, out of the
-        user's sight: they see only what it says after. What's still left goes in the gap log, for us."""
-        for _ in range(self.RETRIES):
+        user's sight: they see only what it says after. The last time, it tells the user in plain words what still
+        won't work; they can play anyway (Save and play refuses only a scenario that can't be built at all). What's
+        still left goes in the gap log, for us."""
+        for n in range(1, self.RETRIES + 1):
             left = problems_left(self.draft)
             if not left or not self.running:
                 return
             self._claude(f"THE DRAFT NOW:\n{look(self.draft)}\n\nYOU STOPPED, BUT THESE PROBLEMS ARE LEFT:\n- "
-                         + "\n- ".join(left) + "\n\n" + FINISH_AGAIN)
+                         + "\n- ".join(left) + "\n\n" + FINISH_AGAIN + ("\n\n" + LAST_TRY if n == self.RETRIES else ""))
         for p in problems_left(self.draft):
             log_gap(self.draft, {"kind": "left at finish", "problem": p})
 

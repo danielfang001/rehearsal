@@ -33,8 +33,10 @@ doesn't have, or has in another state. Entries: text not checked against the map
   PROBLEMS were only advice.
 - **Fix:** `draft.problems_left` (what look lists, including "not tried since the last change"). When a run that
   changed the draft ends with problems left, the builder is sent back with them, out of the user's sight, up to
-  twice; it then says only what's different from what it told them, in plain words ("Our system can't have Leo
-  start lying on his bed yet, so he's at his desk"). What's still left goes to the gap log. AGENT_SYSTEM: never
+  3 times; it then says only what's different from what it told them, in plain words ("Our system can't have Leo
+  start lying on his bed yet, so he's at his desk"). On the last try it tells the user what still won't work,
+  and they can play anyway: Save and play refuses only a scenario that can't be built at all. What's still left
+  goes to the gap log. AGENT_SYSTEM: never
   name tools, ids or problem lists to the user; saying the game can't do something yet is fine.
 - **Status:** fixed (2026-12-17)
 
