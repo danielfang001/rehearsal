@@ -2710,6 +2710,19 @@ def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeyp
     assert len(asked) == 1  # asked once, remembered for the planner's next try
 
 
+def test_a_person_knows_the_state_of_what_they_hold():
+    """Dad holds a half-drunk beer: he knows it's half full, and so does anyone who sees him (PROBLEMS.md)."""
+    from rehearsal import perception, things
+    w = server.load_scenario("thanksgiving")
+    dad = w.char("dad")
+    beer = next(t for t in w.things if t.kind == "beer" and not t.held_by)
+    things.take(w, dad, beer)
+    beer.state = "half full"
+    things.refresh(w)
+    assert dad.holding == ["a beer (half full)"]
+    assert "In your hands: a beer (half full)" in perception.perceive(w, dad)
+
+
 def test_another_persons_planned_step_says_how_others_see_it():
     """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
     the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""
