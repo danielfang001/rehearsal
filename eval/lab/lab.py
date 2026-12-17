@@ -303,7 +303,7 @@ def check_rules(r: Rules) -> list[str]:
 
 def install(r: Rules) -> None:
     for k in r.kinds:
-        KINDS[k.name] = Kind(category=k.category, portable=k.portable, on_top=k.portable, made_in_play=True)
+        KINDS[k.name] = catalog.resolve(Kind(category=k.category, portable=k.portable, on_top=k.portable, made_in_play=True))
         LEARNED.append(f"kind {k.name} ({k.category})")
     for d in r.uses:
         u, _ = _use(d)
