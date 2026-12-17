@@ -53,6 +53,52 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### Only the first person keeps what they carry when a map loads
+- **Seen:** 2026-12-17, bank heist (built by the builder): Hank's cigarette and lighter and Tess's cheque and phone
+  were gone at the start; only Dolores (listed first) held her keycard and phone. Hank's 3:55 smoke then failed
+  ("no cigarette"), so the heist's main time window never opened.
+- **Tags:** game can't
+- **Cause:** `things.migrate` (things.py:245) loops over people and calls `make` for each item; `make` calls
+  `refresh` (things.py:39), which rewrites every person's `holding` from the objects that exist. After Dolores's
+  first item, everyone else's `holding` text is wiped before the loop reaches them.
+- **Proposed fix:** in `migrate`, read every person's `holding` text first, then make the objects.
+- **Check:** to write: a test in backend/tests that loads a scenario where two people hold things and both still
+  hold them.
+- **Status:** open
+
+### Walking "at" a closed door puts you in the doorway, inside the building
+- **Seen:** 2026-12-17, bank heist: from the alley, "knock on the steel back door" planned `go at:back_door` and
+  put the player on the door's own tile. Hank, inside, "saw" the knock and the words through a closed steel door
+  and told the player "staff only back here".
+- **Tags:** world
+- **Cause:** `at:<id>` for an object in a wall resolves to the door's tile; standing there counts as inside both
+  rooms for sight and sound.
+- **Proposed fix:** `at:` an in-wall object means the free tile beside it on the mover's side.
+- **Check:** to write: a test in backend/tests that `at:` a closed door, from outside, lands outside, and that
+  someone inside the closed room doesn't see the mover.
+- **Status:** open
+
+### A folded scene says someone did something they didn't do
+- **Seen:** 2026-12-17, bank heist: the scene summary said "Dolores... hangs the keycard back round her neck", but
+  the keycard stayed on the break room table and her hands held only her phone.
+- **Tags:** invented world
+- **Cause:** a folded scene (not played line by line) is prose plus effects; nothing checks that what the prose
+  says happened has a matching change in the world. To confirm where the check should go.
+- **Proposed fix:** a summary may only state physical actions that its effects or errands carry out; check it at
+  the door and send it back otherwise.
+- **Check:** to write: a replay or freedom test of the bank's 3:50 phone call, 3 runs, where the summary and the
+  keycard's place agree.
+- **Status:** open
+
+### A story event fires late during a long wait
+- **Seen:** 2026-12-17, bank heist: a 14-minute wait from 3:37; Ida's coins spill (set for 3:41) appears in the
+  log after Dolores's 3:50 phone call.
+- **Tags:** time
+- **Cause:** not checked yet; likely events are fired after the wait's routines rather than at their minute.
+- **Proposed fix:** to decide once the cause is checked.
+- **Check:** to write: a test in backend/tests that an event inside a wait is logged at its own minute, in order.
+- **Status:** predicted
+
 ### "Write on the whiteboard" refused, though the whiteboard has that use
 - **Seen:** 2026-12-17, replica part 1 (office, built by the builder): the player's "write on the whiteboard" was
   refused: "The whiteboard has no use for writing on it here."
