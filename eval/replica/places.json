@@ -1,0 +1,72 @@
+[
+ {
+  "id": "thanksgiving",
+  "player": "Sam",
+  "request": "I'm Sam, the player. Thanksgiving at my parents' house, a two-storey house with a backyard. Mom is cooking the turkey in the kitchen and stressed about timing. Dad is watching football on the TV in the living room. My grandmother Nani is on the sofa with him. My sister Priya is in the kitchen helping with the cheese board, she's pregnant and hasn't told anyone. Her husband Marcus is out back by the beer cooler. Our dog Biscuit begs by the stove. I want to tell them I'm quitting med school.",
+  "know": "Dinner is at 6:15. Mom is warm but controlling and hates the TV on at dinner. Dad avoids conflict and sneaks cigarettes behind the shed. Nani is hard of hearing and sharp. Priya is tired and feels sick from the kitchen smells. Marcus is easygoing and drinks beer. The house has a kitchen, living room, dining room, a bathroom downstairs, and my old bedroom upstairs.",
+  "tries": ["get a beer from the cooler", "turn the TV off", "sit next to Nani on the sofa", "open the oven and check the turkey", "wash my hands", "go up to my old room and close the door", "put a plate on the dining table"]
+ },
+ {
+  "id": "bar",
+  "player": "Jess",
+  "request": "I'm Jess, the player. A neighbourhood bar on a Friday night. Gus is the bartender. My friend Nora is waiting for me at a table with two drinks, one for me. Vic, a regular, is at the bar watching the game on the TV. There's a small patio out back for smokers. I'm going to tell Nora I'm moving away.",
+  "know": "Nora and I have been friends since school. Gus is friendly and keeps the game on for regulars. Vic is loud about sports. The bar has a bathroom and a back door to the patio.",
+  "tries": ["order a beer from Gus", "sit down at Nora's table", "take a sip of my drink", "go to the bathroom", "step out to the patio", "pay for the drinks"]
+ },
+ {
+  "id": "hospital",
+  "player": "Kim",
+  "request": "I'm Kim, the player. My grandpa Walt is in a hospital room after a fall. He's in the bed with the TV on. Ana is his nurse, at the nurses' desk down the hall. My aunt Beth is in the waiting area. I need to talk to Grandpa about moving into assisted living.",
+  "know": "Walt is proud and stubborn and hates hospitals. Ana is kind but busy. Beth wants him in a home and is impatient. I drove here; my car is in the parking lot.",
+  "tries": ["sit in the chair next to Grandpa's bed", "turn down the TV", "pour Grandpa a glass of water", "close the door to his room", "call the nurse", "get a coffee from the machine in the waiting area"]
+ },
+ {
+  "id": "office",
+  "player": "Lee",
+  "request": "I'm Lee, the player. My office on a Monday morning: an open-plan room with desks, a small kitchen corner with a coffee machine, a meeting room, and my manager Dana's office with a door. Dana is in her office. My coworkers Raj and Mei are at their desks. I want to ask Dana for a raise.",
+  "know": "Dana is fair but guarded. Raj gossips. Mei is my friend and makes coffee for people. My desk is next to Mei's.",
+  "tries": ["make a coffee", "sit at my desk", "knock on Dana's door", "close the meeting room door", "write on the whiteboard", "throw my cup in the bin"]
+ },
+ {
+  "id": "studio",
+  "player": "Alex",
+  "request": "I'm Alex, the player. My studio apartment on a Sunday evening: one room with the bed, a sofa and a TV, a kitchen along one wall, a bathroom, and a small balcony. My boyfriend Tom is cooking dinner. I want to tell him I don't want to move in together.",
+  "know": "Tom is sensitive and tries hard. He's making pasta. He already gave notice on his place, which I don't know yet. We've been together two years.",
+  "tries": ["get a drink from the fridge", "turn on the TV", "lie down on the bed", "stir the pasta", "go out on the balcony", "wash the dishes"]
+ },
+ {
+  "id": "cafe",
+  "player": "Rosa",
+  "request": "I'm Rosa, the player. A small coffee shop on a weekday afternoon. Ben is the barista behind the counter. My ex, Daniel, is sitting at a table by the window with his laptop. A few strangers are working at other tables. I want to give Daniel back his books and say goodbye properly.",
+  "know": "Daniel and I broke up a month ago. He's polite and a little cold now. Ben knows us both. I have the books in a bag.",
+  "tries": ["order a coffee at the counter", "sit down across from Daniel", "put the books on the table", "add sugar to my coffee", "use the bathroom", "leave through the front door"]
+ },
+ {
+  "id": "dorm",
+  "player": "Jordan",
+  "request": "I'm Jordan, the player. My shared dorm room in the evening: two beds, two desks, a mini fridge and a microwave, and a shared bathroom down the hall. My roommate Chris is at his desk playing music too loud. I want to talk to him about having his girlfriend sleep over every night.",
+  "know": "Chris is friendly but oblivious. His girlfriend Mia isn't here right now. I have an exam tomorrow.",
+  "tries": ["turn the music down", "sit on my bed", "heat something in the microwave", "get a soda from the mini fridge", "open the window", "go to the bathroom down the hall"]
+ },
+ {
+  "id": "barbecue",
+  "player": "Dev",
+  "request": "I'm Dev, the player. A backyard barbecue at my friend Kate's house on a summer afternoon. Her husband Tony is at the grill. Kate is setting out food on a picnic table. Their kid Lily is playing in the yard. There's a cooler of drinks and some lawn chairs. I want to ask Kate and Tony to invest in my business.",
+  "know": "Kate is careful with money; Tony is generous and impulsive. Lily is eight. The kitchen is just inside the back door.",
+  "tries": ["get a drink from the cooler", "flip the burgers on the grill", "sit in a lawn chair", "put a burger on a plate", "throw a ball to Lily", "go inside to the kitchen"]
+ },
+ {
+  "id": "breakfast",
+  "player": "Maya",
+  "request": "I'm Maya, the player. My family's kitchen on a school-day morning. Mom is making pancakes at the stove. Dad is reading the news on his tablet at the kitchen table. My little brother Eli is eating cereal. I'm 17 and I want to tell them I got into an art school far away.",
+  "know": "Mom wants me to study medicine. Dad is quiet and supports me but avoids arguing with Mom. Eli is ten and nosy. We have to leave for school at 7:45.",
+  "tries": ["pour myself some cereal", "get the milk from the fridge", "sit down at the table", "make toast", "put my bowl in the sink", "pour a glass of orange juice"]
+ },
+ {
+  "id": "restaurant",
+  "player": "Priya",
+  "request": "I'm Priya, the player. A nice Italian restaurant on a Saturday night. My husband Ravi and I are at a table for two; our waiter Marco is bringing the menus. There's a couple at the next table. I want to tell Ravi I want a divorce.",
+  "know": "Ravi has no idea. We've been married eight years. It's his birthday tomorrow. The restaurant has a bar near the entrance and restrooms in the back.",
+  "tries": ["read the menu", "order a glass of wine", "pour water from the jug", "go to the restroom", "eat some bread", "ask Marco for the bill"]
+ }
+]

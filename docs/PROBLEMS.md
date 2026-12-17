@@ -66,6 +66,40 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### "Write on the whiteboard" refused, though the whiteboard has that use
+- **Seen:** 2026-12-17, replica part 1 (office, built by the builder): the player's "write on the whiteboard" was
+  refused: "The whiteboard has no use for writing on it here."
+- **Tags:** game can't
+- **Cause:** the board's only use, "Write on the whiteboard…" (base.json), has no effects, only a `prefill` (it
+  puts "write on the whiteboard: " in the Do box for the player to finish). `uses.listing` (uses.py:505) lists only
+  uses with effects, so the planner never sees it, and nobody (player's Do or a character) can write on it.
+- **Proposed fix:** give the use effects that write the words onto the board (go there, a minute, the board's
+  condition or a note: "says: SPRINT PLAN"), so anyone can do it and others can read it. Then check base.json for
+  other prefill-only uses.
+- **Status:** open
+
+### The TV can't be turned down, the window can't be opened
+- **Seen:** 2026-12-17, replica part 1: hospital, "turn down the TV" refused ("can only be turned off"), and Walt's
+  routine step "turns the TV up" refused; dorm, "open the window" refused ("no window you can open").
+- **Tags:** game can't
+- **Cause:** base.json: the TV has states off/on and uses "Turn the TV on" / "Turn the TV off" only; the window has
+  only "Look out the window". The objects are there; the ordinary things people do with them aren't.
+- **Proposed fix:** a TV volume (states quiet/loud, or a use per step, with the sound's reach following it); a
+  window that opens and closes (states, and open lets sound through, like a door). The replica tries list
+  more of these as they come up.
+- **Status:** open
+
+### Nobody can start lying in bed: Grandpa starts on the visitor's chair
+- **Seen:** 2026-12-17, replica part 1 (hospital): Walt, a patient, starts on the visitor's chair next to his bed,
+  so the player's "sit in the chair next to Grandpa's bed" was refused (Walt is in it). The builder logged it:
+  "Beds aren't seats and there's no way to start a person lying in one".
+- **Tags:** game can't
+- **Cause:** a start at an object puts the person on it only if it's a seat; base.json's bed has no `seat`, so the
+  start goes to the nearest free spot, here the chair.
+- **Proposed fix:** a bed takes a person lying in it, at the start and with its "Lie down" use, the way a sofa takes
+  someone sitting (a seat that's for lying, with its own posture on the map).
+- **Status:** open
+
 ### "Priya puts the cheese knife down" with nothing in her hands, logged as done
 - **Seen:** 2026-12-16, freedom test `test_priya_sits_with_nani` runs 0 and 2 (Thanksgiving): her beat "puts the
   cheese knife down on the kitchen island" was planned as `counter17:Put down {held}` and logged; she held nothing.

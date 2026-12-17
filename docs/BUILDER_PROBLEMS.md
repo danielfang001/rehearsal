@@ -24,21 +24,66 @@ doesn't have, or has in another state. Entries: text not checked against the map
 
 ## Entries
 
+### The builder leaves out a room's fixtures it has no kind for, instead of making them
+- **Seen:** 2026-12-17, replica part 1 (10 places built): the breakfast kitchen has no fridge or sink, the studio's
+  bathroom has no toilet, sink or shower, the cafe has no bathroom, Thanksgiving has no oven. Player tries failed
+  on each ("get the milk from the fridge": "There's no fridge here"; "wash my hands", "wash the dishes"). The
+  builder's gap log says why (breakfast): "The layout catalog has no stove or fridge kind ('stove' became a plain
+  counter)... left out the fridge". In the dorm it did make a mini fridge and a microwave, so it can.
+- **Tags:** missing freedom
+- **Cause:** the catalog has 32 kinds and no fridge, stove, oven, sink or toilet (the names are aliases of counter,
+  PROBLEMS.md "A fridge placed on a map became a counter"). AGENT_SYSTEM (agent.py) says to make a new kind with
+  make_object "if the user wants an object the catalog doesn't have", and elsewhere "If the tools can't make
+  something they asked for... Leave it out". A fridge nobody named isn't "wanted", so it's left out.
+- **Proposed fix:** the instructions say: the ordinary basics of the place (the room list in "No list of what each
+  kind of room has") and what people's activities need are made with make_object when the catalog lacks them,
+  the same as what the user asks for. Longer term: those kinds in base.json, so every map gets the same fridge.
+- **Status:** open
+
+### Small things are never placed: phones, laptops, plates, food, menus
+- **Seen:** 2026-12-17, replica part 1: most of the "text on map" misses are small things people hold or use: Nora "checking her phone", Daniel "working on his laptop", Mom "flipping pancakes",
+  Tony "flips the burgers", Marco "picking up menus", Tom "stirring a pan", plates in 4 places. Player tries
+  failed on them: "read the menu", "eat some bread", "put a burger on a plate", "stir the pasta".
+- **Tags:** missing freedom, text and map disagree
+- **Cause:** none of these is a kind in the catalog (base.json: apple, banana, beer, glass, lighter... and no
+  phone, laptop, plate, food or menu), and the builder made only 8 kinds across 10 places, all furniture (grill,
+  espresso machine, mini fridge...). Its instructions talk about objects and furniture; nothing says what a
+  person holds or works with in their activity belongs on the map.
+- **Proposed fix:** with "Activities name objects the builder doesn't place": what someone holds or works with in
+  their activity is placed (in their hands with change_person `holding`, or on the table or counter they're at),
+  made with make_object when missing. A few common kinds in base.json (phone, laptop, plate, pan, menu).
+- **Status:** open
+
+### set_routines offers "area:<name>" as a place, and the game rejects it
+- **Seen:** 2026-12-17, replica part 1, in 3 of 10 builds (hospital, studio, Thanksgiving): the builder's gap log
+  says `move_to "area:balcony" was rejected with "can't find the place"`; it worked around with a landmark.
+- **Tags:** builder tools
+- **Cause:** set_routines's description (draft.py:875) lists `"area:<area>"` as a move_to, but
+  `world_map.resolve` reads only `tile:`, `at:`, `near:` and a plain area name. No `area:` case.
+- **Proposed fix:** make the two agree: either `resolve` reads `area:<name>`, or the description says a plain area
+  name. One list of place forms that both the tool description and `resolve` use.
+- **Status:** open
+
 ### No check that the builder's map works for what people do in it
 - **Seen:** 2026-12-16, freedom tests: every gap above showed up only when a scene ran. Nothing the builder does
   before saving asks "can each person do their activity, and the player the obvious things?".
+- **Seen in replica (2026-12-17):** of 61 player tries across the 10 built places, 39 worked. The builder's
+  "is it ready" message came before any of these were known. A check like replica's would have found each one.
 - **Tags:** missing freedom
 - **Cause:** the builder's last steps are `look` and `view_from` (agent.py AGENT_SYSTEM, "How to work"): the map's
   shape, problems and sight lines. No step runs the planner on the scenario.
 - **Proposed fix:** before finishing, one `actions.plan_all` call over each person's activity, their routines,
   and a few things the player would do in that kind of place ("make a coffee", "sit next to Alex", "close the
   door"). Each refused item is a problem for the builder to fix (place the object, make the kind, rewrite).
-- **Status:** predicted
+- **Status:** open
 
 ### Routines are checked for a valid use only when one is given
 - **Seen:** 2026-12-16, freedom tests on Thanksgiving (hand-made): Mom's routine "opens the oven and bastes the
   turkey" has no use and runs every 15 minutes with no oven (PROBLEMS.md, "A scenario routine's steps skip the
   planner").
+- **Seen in replica (2026-12-17):** 62 routine steps across 10 places; e.g. Tom "lays out plates and cutlery on
+  the little table" (studio) was refused by the planner: no plates, and nothing can be set on the table. The
+  builder saved it.
 - **Tags:** missing freedom
 - **Cause:** `draft.set_routines` rejects a use that doesn't exist (`uses.find`), but a step with no use passes
   (`elif s.use and not uses.find(...)`). The instructions ask for "real places and object uses from the map", but
@@ -46,12 +91,14 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** plan the routines when they're set, or in the background when the scenario is saved (the
   user's comment in PROBLEMS.md: routines are written ahead, so plan them ahead): `plan_all` on each step; a step
   it can't plan goes back to the builder as a problem.
-- **Status:** predicted
+- **Status:** open
 
 ### No list of what each kind of room has
 - **Seen:** 2026-12-16, freedom maps: a kitchen with no oven or pots (Thanksgiving), a studio kitchen with only
   a counter (my studio map before I added kinds). The player's "get a soda from the fridge" and Mom's cooking had
   nothing to use.
+- **Seen in replica (2026-12-17):** see "The builder leaves out a room's fixtures": no fridge or sink in a family
+  kitchen, no toilet in a bathroom, no coffee machine in a hospital waiting area (the player asked for one).
 - **Tags:** missing freedom
 - **Cause:** AGENT_SYSTEM says "Only build what the person described... except the ordinary basics of that kind of
   place", and doesn't say what the basics are. The catalog has no fridge, stove, oven, sink or toilet of its own
@@ -60,42 +107,51 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** a short list per kind of room in the instructions (kitchen: fridge, stove or oven, sink, a pot;
   bathroom: toilet, sink; bar: bar, fridge or cooler, glasses; office: desks, a coffee counter), and those kinds
   in the catalog with their uses.
-- **Status:** predicted
+- **Status:** open
 
 ### Text names things the map doesn't have, and nothing checks
 - **Seen:** 2026-12-15 and 16: Thanksgiving's setting said football and loud music with the TV off (PROBLEMS.md);
   Nora "waiting at a table with two drinks" with no drinks (my bar map), so her beat "holds up the two drinks"
   was refused.
+- **Seen in replica (2026-12-17):** 223 of 306 things the text names are on the map (73%); per place from 46%
+  (breakfast) to 90% (bar). The builder writes the text itself, and still names a tablet, pancakes and a coffee
+  for Dad (breakfast) without placing them.
 - **Tags:** text and map disagree
 - **Cause:** set_story, set_person and change_area take the text as given; `look` lists map problems
   (layout.check_map) but nothing compares the words with the objects.
 - **Proposed fix:** before saving, one model call lists every object the setting, area descriptions, activities and
   routines name, with any state ("TV: on"); code looks each up on the map, and each miss is a problem for the
   builder.
-- **Status:** predicted
+- **Status:** open
 
 ### Activities name objects the builder doesn't place
 - **Seen:** 2026-12-16, freedom tests on Thanksgiving (hand-made): Mom is "fussing over the turkey at the stove",
   Priya "arranging cheese on a platter"; there's no turkey, oven, pot, cheese or platter. Their beats were
   refused or stood in "act"/"wait" in every run that touched them (PROBLEMS.md "Mom opens the oven a crack").
+- **Seen in replica (2026-12-17):** in every place; see "Small things are never placed".
 - **Tags:** missing freedom, text and map disagree
 - **Cause:** AGENT_SYSTEM asks routines to use "real places and object uses from the map" but says nothing of
   the sort for a person's `activity`, which set_person takes as free words.
 - **Proposed fix:** the instructions say: what a person is doing and holding at the start must be on the map (place
   it, or make the kind); and the check above covers activities.
-- **Status:** predicted
+- **Status:** open
 
 ### Where people start doesn't follow what they're doing; a map can have no landmarks
 - **Seen:** 2026-12-15 and 16 (hand-made maps): Nani and Dad "on the big sofa" started one tile in front of it
   (fixed by hand in thanksgiving.json); my studio and hospital maps had no landmarks, and the planner crashed on
   them (PROBLEMS.md "A map with no landmarks crashes the first Do").
+- **Seen in replica (2026-12-17):** 15 of 19 seated people start on a seat. Office: Dana, Raj and Mei are "at
+  their desks" and start standing (a desk isn't a seat; the chairs are beside them). Hospital: Beth "sitting in
+  the waiting area" starts standing; Walt, meant to be in bed, starts on the visitor's chair (a bed isn't a seat,
+  the builder said in its gap log), so the player's "sit in the chair next to Grandpa's bed" was refused. Every
+  built map had landmarks.
 - **Tags:** text and map disagree
 - **Cause:** `start` takes a room, landmark or object (layout.py), and an object that's a seat puts them on it,
   but nothing compares it with the activity ("on the sofa", "at a table"). `layout.check_map` doesn't require a
   landmark.
 - **Proposed fix:** the check above also compares sitting words in an activity with a seat start; `check_map`
   reports a map with no landmarks.
-- **Status:** predicted
+- **Status:** open
 
 ### The builder's new kinds ignored their categories' defaults
 - **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't

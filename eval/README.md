@@ -6,7 +6,7 @@ that, with its own input, score and page.
 
 | Test | Question | Compared with |
 |---|---|---|
-| [replica](replica/DESIGN.md) | Can the scenario builder make a map close to a real place, from what a player would tell it? | Real floor plans (CubiCasa5K) and photos of real places |
+| [replica](replica/DESIGN.md) | Can the scenario builder make a map close to a real place, from what a player would tell it? Part 1: can people do what they'd do there, on the map it made? | Part 1: hand-written places and things to try. Later: real floor plans (CubiCasa5K) and photos of real places |
 | [freedom](freedom/DESIGN.md) | On our own scenarios, can the player do what a real person could? Pytest-style tests on the real engine and model. | The world after each action: who holds what, where, who heard |
 | [replay](replay/README.md) | Do the people react the way the real people did? | Real moments (The Rehearsal, season 1) |
 
@@ -16,5 +16,5 @@ replica.
 
 Replica and replay compare against recordings of real life (a floor plan, a photo, a transcript). Claude may
 turn a recording into something the game can test, but never invents the reference, and never writes it by
-looking at our own map, because then the test only asks for what the map already has. Freedom is the exception:
-its tests are things we think of and write by hand, on our own scenarios.
+looking at our own map, because then the test only asks for what the map already has. Freedom and replica's
+part 1 are the exception: their tests are things we think of and write by hand.

@@ -3,9 +3,56 @@
 Can the scenario builder make a map close to a real place, from what a player would tell it? Named after the
 show, where Nathan has a full-size copy of the bar built for Kor to rehearse in.
 
-Not built yet. This is the plan.
+Three parts. Part 1 is built; parts 2 and 3 are the plan.
 
-## Layout: real floor plans
+## Part 1: can people do things on the map? (built)
+
+`run.py`, from backend/: `uv run python ../eval/replica/run.py` (all places, about an hour), `--only bar,cafe`,
+or `--check runs/<time>` to check maps already built. Results: `runs/<time>/summary.md`, and per place
+`report.md`, `map.png`, `scenario.json`, `builder.json` (the builder's chat).
+
+Input: `places.json`, ten places a player might describe (Thanksgiving, a bar, a hospital room, an office, a
+studio flat, a cafe, a dorm room, a barbecue, a family breakfast, a restaurant). Each has the request as the
+player would type it, `know` (more about the people and place, used to answer the builder's questions), and
+`tries`: 6-7 things a real person would do there. Like freedom's tests, these are written by hand.
+
+The builder makes each map in a private copy of the backend: its own catalog folder, character files and gap
+log, so the user's saved kinds don't help it and nothing it makes leaks into the game. Then, with no playing:
+
+| Check | How | A miss |
+|---|---|---|
+| Text on map | Claude lists every object the setting, areas, activities and routines name or need, and which object on the map is it; code checks it's there, in the state the text says | "Mom is basting the turkey": no turkey, no oven |
+| Seated starts | Claude lists who the text has sitting or lying; code checks they start on a seat | Leo "sprawled on the bed" starts beside it |
+| Plans | the game's planner (`actions.plan_all`) on each activity, each routine step and each try | "open the oven": refused |
+| Map | the map check, and at least one landmark | a map with no landmarks crashes the planner |
+
+Plans that only act or wait are counted apart: fine for "watch the game", a stand-in for "baste the turkey". The
+text check says which object is missing.
+
+The hand-made Thanksgiving, as a baseline: text 35/54, seated starts 2/4, plans 25/28, player tries 4/7.
+
+First run, 2026-12-17 (each place built once, 1-3 minutes each; 223 of 306 named things on the map, 39 of 61
+player tries worked):
+
+| Place | Text on map | Seated starts | Plans | Player tries | Only act/wait | Map problems |
+|---|---|---|---|---|---|---|
+| bar | 28/31 | 2/2 | 15/15 | 6/6 | 3 | 0 |
+| barbecue | 24/33 | 0/0 | 15/17 | 4/6 | 2 | 0 |
+| breakfast | 11/24 | 2/2 | 9/12 | 3/6 | 6 | 0 |
+| cafe | 17/27 | 3/3 | 13/15 | 4/6 | 6 | 0 |
+| dorm | 24/30 | 1/1 | 11/12 | 5/6 | 3 | 0 |
+| hospital | 18/23 | 1/2 | 10/15 | 2/6 | 0 | 0 |
+| office | 25/31 | 0/3 | 11/13 | 4/6 | 1 | 0 |
+| restaurant | 14/20 | 4/4 | 12/15 | 3/6 | 4 | 0 |
+| studio | 12/23 | 1/1 | 7/10 | 4/6 | 2 | 0 |
+| thanksgiving | 50/64 | 1/1 | 27/30 | 4/7 | 8 | 0 |
+
+What it found is in BUILDER_PROBLEMS.md (fixtures left out, small things never placed, `area:` rejected, starts)
+and PROBLEMS.md (the whiteboard, TV volume, windows, lying in bed).
+
+Problems found go in [docs/BUILDER_PROBLEMS.md](../../docs/BUILDER_PROBLEMS.md).
+
+## Part 2: layout from real floor plans
 
 Source: [CubiCasa5K](https://zenodo.org/records/2613548), 5,000 real home floor plans (mostly Finnish), each
 with every room, wall, door, window and built-in fixture labelled (toilet, sink, stove, closet, sauna bench).
@@ -25,7 +72,7 @@ For each home:
 
 Furniture drawn on the plans (beds, sofas, tables) is not in the labels, so the layout test doesn't score it.
 
-## Objects: photos of real places
+## Part 3: objects from photos of real places
 
 Source: the chosen photos of each place in replay (eval/replay/data/<case>/places/). Claude lists what is
 visible in the photos (the reference). The builder gets the photos, as a player would give them. The script
