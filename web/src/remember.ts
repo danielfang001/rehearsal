@@ -1,6 +1,4 @@
-// "End and remember": when you end a rehearsal, Claude writes what each person would remember of it
-// (backend/src/rehearsal/memories.py). You keep, edit or drop each one; kept ones go into the person's character
-// file, and their next scenario includes them.
+// "End and remember": review what each person would remember of a rehearsal (backend/src/rehearsal/memories.py).
 
 import { faceSVG, type Looks } from "./face";
 
@@ -16,7 +14,6 @@ async function post<T>(path: string, body: unknown = {}): Promise<T> {
   return res.json();
 }
 
-/** Show the review. `done` runs when you've kept or skipped (go back to the start screen). */
 export async function openRemember(done: () => void) {
   const box = $("remember");
   const inner = box.querySelector<HTMLElement>(".rm")!;

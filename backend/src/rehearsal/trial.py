@@ -1,16 +1,4 @@
-"""Trying a scenario before anyone plays it: can people do here what the text says they do?
-
-The builder's try_scenario tool (draft.py) runs this on the draft. Two model calls, at the same time:
-- the text check: every object the setting, the areas, the activities and what people hold name or need, matched
-  by the model to an object id on the map (or none) and the state the words need; and who the text has sitting.
-  Code then looks each up in the world: a missing object, a wrong state, a sitter who starts standing.
-- the planner (actions.plan_all, the one everyone acts through) on each person's activity and on a few things a
-  player would try in this kind of place, which the builder writes.
-Routines aren't planned again: set_routines plans them, and the draft's problems list any whose steps no
-longer fit the map (errands.routine_problems).
-
-Same checks as eval/replica (run.py), which measures how often the builder gets these right.
-"""
+"""Trying a scenario before anyone plays it: can people do here what the text says they do?"""
 
 from concurrent.futures import ThreadPoolExecutor
 
@@ -22,17 +10,17 @@ from rehearsal.world_map import seat_at
 
 
 class Named(BaseModel):
-    source: str  # "setting", "area kitchen", "activity mom", "holding nora"
-    words: str  # the words that name it: "watching football on the TV"
-    thing: str  # what it is, in a few words: "the TV"
-    object_id: str  # the object on the map that is it, or "" if none is
-    state: str  # the state the words need it in ("on", "open"), from that object's STATES, or ""
+    source: str
+    words: str
+    thing: str
+    object_id: str
+    state: str
 
 
 class Seated(BaseModel):
-    who: str  # person id
-    words: str  # the words that say they're sitting or lying
-    on: str  # the object id they sit or lie on, or "" when it's the floor or ground
+    who: str
+    words: str
+    on: str
 
 
 class TextCheck(BaseModel):
@@ -57,9 +45,9 @@ Don't invent: list only what the text says or needs."""
 
 
 class Result(BaseModel):
-    problems: list[str]  # each one something to fix: place or make the object, set the state, rewrite the words
-    notes: list[str]  # worth a look, not wrong for sure: a step planned only as "act" or "wait"
-    worked: list[str]  # what was planned, short, so the builder sees what the people would do
+    problems: list[str]
+    notes: list[str]
+    worked: list[str]
 
     def text(self) -> str:
         out = [f"PROBLEMS ({len(self.problems)}): " + ("; ".join(self.problems) if self.problems else "none")]
@@ -76,7 +64,6 @@ def _states(f) -> str:
 
 
 def text_and_objects(w: World) -> tuple[str, str]:
-    """The text to check and the objects on the map, as the text check reads them."""
     text = [f"SETTING: {w.setting}"]
     text += [f"AREA {a.name}: {a.desc}" for a in w.room.areas if a.desc]
     for c in w.characters:
@@ -93,7 +80,6 @@ def text_and_objects(w: World) -> tuple[str, str]:
 
 
 def check_text(backend: str, w: World) -> tuple[list[str], list[str]]:
-    """(problems, what was found), from one model call that names the objects and code that looks them up."""
     text, objs = text_and_objects(w)
     tc = llm.ask_json(backend, TEXT_SYSTEM, f"THE TEXT:\n{text}\n\nOBJECTS ON THE MAP:\n{objs}", TextCheck)
     ids = {f.id: f for f in w.room.furniture} | {t.id: t for t in w.things}
@@ -110,7 +96,7 @@ def check_text(backend: str, w: World) -> tuple[list[str], list[str]]:
     for s in tc.seated:
         c = next((c for c in w.characters if c.id == s.who), None)
         o = ids.get(s.on)
-        if c is None or not s.on:  # on the floor: nothing to sit on
+        if c is None or not s.on:
             continue
         if o is None:
             problems.append(f"{c.name} is \"{s.words}\", but there's no {s.on} on the map")
@@ -125,7 +111,6 @@ def check_text(backend: str, w: World) -> tuple[list[str], list[str]]:
 
 
 def try_plans(backend: str, w: World, tries: list[str]) -> tuple[list[str], list[str], list[str]]:
-    """(problems, notes, worked) from the planner on each activity and each player try."""
     from rehearsal.actions import Ask, plan_all, refusal
     asks = [Ask(item=f"activity {c.id}", who=c.id, words=c.activity)
             for c in w.characters if not c.is_player and c.status == "present" and c.activity.strip()]
@@ -152,7 +137,6 @@ def try_plans(backend: str, w: World, tries: list[str]) -> tuple[list[str], list
 
 
 def run(backend: str, w: World, tries: list[str]) -> Result:
-    """Both checks at once on a world (the draft's), which they don't change."""
     things.migrate(w)  # containers filled, `holding` words made into objects, as when it's played
     with ThreadPoolExecutor(2) as pool:
         text = pool.submit(check_text, backend, w)

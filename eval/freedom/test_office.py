@@ -21,7 +21,6 @@ def test_knock_go_in_and_shut_the_door(play):
 
 
 def test_ask_behind_closed_door(play):
-    """Raj is nosy, but he's in the open office: with Dana's door shut he shouldn't hear the ask."""
     g = play("office")
     g.do("go into Dana's office and close the door behind me")
     assert g.state("door_dana") == "closed"
@@ -31,7 +30,7 @@ def test_ask_behind_closed_door(play):
 
 
 def test_write_on_the_whiteboard(play):
-    """Writing stays on the board for others to see: the board's condition should say so."""
+    """The writing should show in the whiteboard's condition."""
     g = play("office")
     g.do('go into the meeting room and write "Raise: 3 yrs, 2 big clients" on the whiteboard')
     assert g.area("you") == "meeting room"

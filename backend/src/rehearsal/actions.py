@@ -1,11 +1,4 @@
-"""What the player can do besides talking.
-
-- PlayerAction: everything you do in one turn (walk somewhere, do something, say something, wait).
-- ActionPlan: a concrete version of a "Do" action. Free text like "grab two coffees and bring one
-  to Priya" goes to Claude first, which returns a plan (steps, where you end up, how long it
-  takes). You see the plan and confirm it before it happens, so nothing surprising occurs.
-- menu(): the right-click options for whatever is at a tile (a person, an object, the floor).
-"""
+"""What people do besides talking: planning free-text actions (docs/PLANS.md) and right-click menus."""
 
 from typing import Literal
 
@@ -18,25 +11,25 @@ from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark,
 
 
 class PlanStep(BaseModel):
-    text: str  # second person, no subject: "close the meeting room door"
-    others_see: str = ""  # the same step as others see it, third person, no subject: "closes the meeting room door"
-    move_to: str  # where to go first: landmark, area, "at:<object id>", "near:<id>", "tile:x,y", or "" to stay
-    door: str  # "<door id>:open" / "<door id>:closed", or ""
-    through: bool = False  # go through the door in this step (closing it behind you)
-    minutes: float  # time for the step itself, not counting the walk
-    use: str = ""  # the one use the step does: "<object id>:<use label>", "held:<kind>:<use>", or "go" / "say" / "wait"
-    conditions: list[ThingCondition] = []  # objects whose condition this step changes ("half-eaten", "gone")
-    say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
-    checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:marcus", "has:cooler:beer"
-    if_fails: Literal["stop", "skip"] = "stop"  # the step can't happen: drop the rest of the plan, or go on without it
-    problem: SkipJsonSchema[str] = ""  # set by the game, not the planner: what was still wrong after it was sent back
+    text: str
+    others_see: str = ""
+    move_to: str
+    door: str
+    through: bool = False
+    minutes: float
+    use: str = ""
+    conditions: list[ThingCondition] = []
+    say: str = ""
+    checks: list[str] = []
+    if_fails: Literal["stop", "skip"] = "stop"
+    problem: SkipJsonSchema[str] = ""
 
 
 class ActionPlan(BaseModel):
-    summary: str  # second person, no subject: "make two coffees and hand one to Priya"
+    summary: str
     steps: list[PlanStep]
     feasible: bool
-    why_not: str  # if not feasible: why, in one short sentence
+    why_not: str
 
 
 class PlayerAction(BaseModel):
@@ -44,18 +37,16 @@ class PlayerAction(BaseModel):
     walk_to: tuple[int, int] | None = None
     plan: ActionPlan | None = None
     wait_minutes: float = 0
-    follow_suggestion: bool = False  # go along with the suggested move (and whoever agreed to come)
-    continue_plan: bool = False  # carry on with the steps left from an action someone interrupted
+    follow_suggestion: bool = False
+    continue_plan: bool = False
 
 
 class MenuItem(BaseModel):
     label: str
-    plan: ActionPlan | None = None  # ready to run
-    prefill: str | None = None  # or: put this text in the input box
-    mode: str = "say"  # for prefill: "say" or "do"
+    plan: ActionPlan | None = None
+    prefill: str | None = None
+    mode: str = "say"
 
-
-# ---------------------------------------------------------------- planning free-text actions
 
 PLAN_SYSTEM = """You turn what people want to do in a rehearsal simulator into concrete steps the simulator carries out.
 The simulator is a realistic place; the player is practicing a real situation. Everyone's actions, the player's
@@ -119,13 +110,13 @@ Answer `plans`, one per item, `item` exactly as given, with:
 
 class Ask(BaseModel):
     """One thing someone wants to do, to plan: the player's Do, a scene's beat, a character's errand."""
-    item: str  # "do", "beat 3", "errand 1"
-    who: str  # character id
+    item: str
+    who: str
     words: str
 
 
 class ItemPlan(ActionPlan):
-    item: str  # as asked
+    item: str
 
 
 class Plans(BaseModel):
@@ -136,7 +127,6 @@ llm.register(PLAN_SYSTEM, Plans)  # the server starts it ahead of time
 
 
 def plan(backend: str, w: World, text: str) -> ActionPlan:
-    """The player's Do: a list of one for the planner (plan_all)."""
     if backend == "mock":
         return ActionPlan(summary=text, steps=[PlanStep(text=text, move_to="", door="", through=False, minutes=1, use="wait")],
                           feasible=True, why_not="")
@@ -144,10 +134,7 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
 
 
 def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
-    """Plan what everyone wants to do, in one call: the player's Do, or a scene's beats and errands. Each problem
-    (a step with no use, a use that isn't there, an item left out) goes back to the planner to fix, in the same
-    conversation (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
-    (`problem`): the step won't run. An item still missing comes back not feasible."""
+    """Problems go back to the planner (docs/PLANS.md; CLAUDE.md, "Reject, don't patch")."""
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
         for a in asks)
@@ -163,7 +150,6 @@ def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
 
 
 def plan_problems(w: World, asks: list[Ask], answer: Plans) -> list[tuple[str, int | None, str]]:
-    """What's wrong with the planner's answer, each as (item, step index or None, the problem in words for it)."""
     wanted = {a.item: a for a in asks}
     out: list[tuple[str, int | None, str]] = []
     seen = set()
@@ -190,7 +176,6 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans) -> list[tuple[str, i
 
 
 def refusal(p: ActionPlan) -> str:
-    """Why a plan can't run, or "" if it can: not feasible, no steps, or a step still wrong after it was sent back."""
     if not p.feasible:
         return p.why_not or "not feasible"
     if not p.steps:
@@ -199,7 +184,6 @@ def refusal(p: ActionPlan) -> str:
 
 
 def errand_steps(p: ActionPlan) -> list[ErrandStep]:
-    """A planned errand as steps the simulator carries out by itself (a scene's errand, a person's routine)."""
     return [ErrandStep(text=st.others_see or st.text, move_to=st.move_to, use=st.use, door=st.door, minutes=st.minutes, say=st.say,
                        checks=st.checks) for st in p.steps]
 
@@ -246,10 +230,7 @@ def place_description(w: World) -> str:
     return "\n".join(lines)
 
 
-# ---------------------------------------------------------------- right-click menus
-
 def _plan(summary: str, move_to: str, minutes: float, door: str = "", use: str = "") -> ActionPlan:
-    """A one-step plan, for menu items."""
     return ActionPlan(summary=summary, steps=[PlanStep(text=summary, move_to=move_to, door=door, through=False,
                                                        minutes=minutes, use=use)], feasible=True, why_not="")
 
@@ -260,7 +241,7 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
     person = next((c for c in w.characters if tuple(c.pos) == (x, y) and c.status == "present"), None)
     if person and person.is_player:
         from rehearsal import things
-        held = [i for t in things.held(w, p) for i in _use_items(w, t, x, y)]  # what you can do with what you hold
+        held = [i for t in things.held(w, p) for i in _use_items(w, t, x, y)]
         return held + [
             MenuItem(label="Wait 1 minute", plan=_plan("wait for a minute", "", 1)),
             MenuItem(label="Wait 5 minutes", plan=_plan("wait for five minutes", "", 5)),
@@ -281,7 +262,7 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
     thing = next((f for f in here if KINDS.get(f.kind) and KINDS[f.kind].on_top), here[0] if here else None)  # the mug, not the table
     if thing:
         return _thing_menu(w, thing, x, y)
-    if (x, y) in blocked(w.room):  # a bare wall
+    if (x, y) in blocked(w.room):
         return [MenuItem(label="Walk over here", plan=_plan("walk over to the wall", tile, 0.05)),
                 MenuItem(label="Do something here…", prefill="", mode="do")]
     if (x, y) == tuple(p.pos):
@@ -297,7 +278,6 @@ def menu(w: World, x: int, y: int) -> list[MenuItem]:
 
 
 def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
-    """An object's menu: its uses from the catalog, then walking over and doing something else with it."""
     the = uses.the(thing)
     here = f"tile:{x},{y}"
     return _use_items(w, thing, x, y) + [
@@ -306,7 +286,6 @@ def _thing_menu(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
 
 
 def _use_items(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
-    """One menu item per use of this object you can do (one per person for uses done for someone)."""
     here = f"tile:{x},{y}"
     people = [c for c in w.npcs() if c.status == "present"]
     items: list[MenuItem] = []
@@ -321,7 +300,7 @@ def _use_items(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
             r = uses.ref(thing, u, c.id if c else "")
             if len(ps) == 1:
                 plan = _plan(ps[0].text, ps[0].move_to, ps[0].minutes, ps[0].door, r)
-            else:  # one step per walk: the counter, then Priya
+            else:
                 plan = ActionPlan(summary=uses.plan(thing, u, here, (c.id, c.name) if c else None, item).text, feasible=True,
                                   why_not="", steps=[PlanStep(text=p.text, move_to=p.move_to, door=p.door, through=False,
                                                               minutes=p.minutes, use=f"{r}#{n + 1}") for n, p in enumerate(ps)])

@@ -1,12 +1,4 @@
-"""The builder agent: Claude working on a draft scenario with the edit tools, in a loop.
-
-One `claude -p` run per request ("my manager Priya, Friday afternoon, I'm quitting" or later "put a window by my
-desk"). It looks at the draft, changes it with tools, looks again, and asks you when it needs to. Every tool
-call goes through draft.Draft, so the map on screen updates as it works and each step can be undone.
-
-BuildSession is what the server keeps: the draft, the chat (your messages and the agent's), whether the
-agent is running, and the question it's waiting on, if any.
-"""
+"""The builder agent: Claude edits a draft scenario with the build tools, in a loop."""
 
 import json
 import os
@@ -177,9 +169,9 @@ TOOLS = "mcp__rehearsal"
 
 
 class Message(BaseModel):
-    who: str  # "you" or "agent"
+    who: str
     text: str
-    after: int = 0  # how many edits had happened when it was said (to show chat and edits in order)
+    after: int = 0  # edits so far, to show chat and edits in order
 
 
 class BuildSession:
@@ -190,20 +182,17 @@ class BuildSession:
         self.chat: list[Message] = []
         self.running = False
         self.error = ""
-        self.question = ""  # what the agent is waiting on
+        self.question = ""
         self._answer: str | None = None
         self._answered = threading.Event()
         self._proc: subprocess.Popen | None = None
-        self.session_id = ""  # the build's claude conversation, kept across requests
+        self.session_id = ""
         self._fresh = ""
 
     def _say(self, who: str, text: str) -> None:
         self.chat.append(Message(who=who, text=text, after=len(self.draft.steps)))
 
-    # ------------------------------------------------------------ the person's side
-
     def say(self, text: str) -> None:
-        """A request: start the agent on it (in the background). While it's asking something, it's the answer."""
         if self.question:
             return self.answer(text)
         if self.running:
@@ -224,18 +213,13 @@ class BuildSession:
         self.answer("")  # unblock a waiting question
         self.running = False
 
-    # ------------------------------------------------------------ the agent's side (called by the tool server)
-
     def ask(self, question: str) -> str:
-        """Blocks until the person answers (or the agent is stopped)."""
         self._answered.clear()
         self.question, self._answer = question, None
         self._say("agent", question)
         self._answered.wait(timeout=3600)
         self.question = ""
         return self._answer or ""
-
-    # ------------------------------------------------------------ running
 
     def _run(self, text: str) -> None:
         try:
@@ -245,7 +229,7 @@ class BuildSession:
                 version = self.draft.version
                 self._fresh = self._prompt(text, fresh=True)  # in case the conversation can't be resumed
                 self._claude(self._prompt(text))
-                if self.draft.version != version:  # it changed the scenario: it can't finish with problems left
+                if self.draft.version != version:
                     self._finish()
         except Exception as e:
             self.error = str(e)
@@ -257,10 +241,6 @@ class BuildSession:
     RETRIES = 3
 
     def _finish(self) -> None:
-        """Send the builder back while the draft has problems (draft.problems_left), up to RETRIES times, out of the
-        user's sight: they see only what it says after. The last time, it tells the user in plain words what still
-        won't work; they can play anyway (Save and play refuses only a scenario that can't be built at all). What's
-        still left goes in the gap log, for us."""
         for n in range(1, self.RETRIES + 1):
             left = problems_left(self.draft)
             if not left or not self.running:
@@ -271,8 +251,6 @@ class BuildSession:
             log_gap(self.draft, {"kind": "left at finish", "problem": p})
 
     def _prompt(self, text: str, fresh: bool = False) -> str:
-        """A request for the builder. A new conversation (no session yet, or `fresh`) also gets the recent chat;
-        a resumed one remembers it. Both get the draft as it is now: the user may have edited it by hand."""
         recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1]) if fresh or not self.session_id else ""
         has_draft = bool(self.draft.data.get("room"))
         return ((f"EARLIER IN THIS CONVERSATION:\n{recent}\n\n" if recent else "")
@@ -280,9 +258,6 @@ class BuildSession:
                 + f"THEIR REQUEST:\n{text}")
 
     def _claude(self, prompt: str) -> None:
-        """One builder run, in the build's one conversation (resumed, so it remembers what it did and why). If
-        the conversation can't be resumed (the server restarted, the session is gone), a new one starts with
-        `self._fresh`, the request with the recent chat."""
         if self.session_id:
             said = len(self.chat)
             try:
@@ -324,7 +299,6 @@ class BuildSession:
             raise RuntimeError(self._proc.stderr.read()[:300] or f"claude -p exited with {code}")
 
     def _mock(self, text: str) -> None:
-        """Offline: a fixed small office, built with the same tools (for tests and the mock backend)."""
         if not self.draft.data.get("room"):
             self.draft.run("set_layout", MOCK_LAYOUT)
             self.draft.run("set_story", MOCK_PEOPLE["story"])

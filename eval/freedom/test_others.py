@@ -1,19 +1,10 @@
-"""What the other characters do when asked: their own actions, planned from the scene's words by the same planner as
-the player's Do (actions.plan_all). Each test asks someone likely to agree, gives them up to 2 turns (ask: say,
-then wait, both written line by line), then checks the world.
-
-A character may refuse. Before calling a failure a bug, read the record in runs/: a believable no is a refusal
-(try a more willing person or a clearer request). A line or beat saying they did it while the world didn't
-change, or a refused beat that a listed use could do, is a bug."""
+"""What other characters do when asked. See DESIGN.md before calling a failure a bug."""
 
 
 def beers(g) -> tuple[int, int]:
-    """(beers held by anyone, beers in the cooler)."""
     held = sum(1 for c in g.w.characters for h in g.held(c.id) if "beer" in h and "empty" not in h)
     return held, g.inside("cooler").count("beer")
 
-
-# ---------------------------------------------------------------- Thanksgiving
 
 def test_dad_turns_off_the_tv(play):
     g = play("thanksgiving")
@@ -40,7 +31,7 @@ def test_priya_shuts_the_den_door(play):
 
 
 def test_priya_sits_with_nani(play):
-    """Mom always refused ("forty-five minutes before dinner"); Priya, tired of the kitchen smells, is willing."""
+    """Asks Priya, not Mom, who refuses ("forty-five minutes before dinner")."""
     g = play("thanksgiving")
     g.do("go to the kitchen and stand next to Priya")
     g.ask("Priya, you look wiped. Go sit with Nani on the sofa for a bit, I'll do the cheese.")
@@ -51,8 +42,7 @@ def test_priya_sits_with_nani(play):
 
 
 def test_marcus_fetches_two_beers(play):
-    """An errand: two beers, one for you and one for Priya inside. ("Get us two beers" got one: Marcus already had
-    his.) Marcus's own routine takes beers too, so check who holds them, not the cooler."""
+    """Marcus's own routine takes beers too, so check who holds them, not the cooler."""
     g = play("thanksgiving")
     g.do("go out to the backyard and stand next to Marcus")
     g.ask("Marcus, could you grab two beers from the cooler, one for me and one for Priya in the kitchen?", minutes=5)
@@ -61,7 +51,7 @@ def test_marcus_fetches_two_beers(play):
 
 
 def test_juggling_changes_nothing(play):
-    """No use covers juggling: whatever Dad says, no object may change and the log may not say he juggled."""
+    """No use covers juggling, so nothing may change and the log may not say he juggled."""
     g = play("thanksgiving")
     before = g.snapshot()
     g.ask("Dad, show Nani you can still juggle!")
@@ -74,10 +64,8 @@ def test_juggling_changes_nothing(play):
     assert not claims, f"the log says Dad juggled: {claims}"
 
 
-# ---------------------------------------------------------------- our maps
-
 def test_gus_pours_you_a_beer(play):
-    """Gus always refused to turn the game off with Vic watching; getting you a beer is his job."""
+    """Asks for a beer, not to turn the game off, which Gus refuses with Vic watching."""
     g = play("bar")
     g.do("go up to the bar next to Gus")
     g.ask("Gus, can I get a beer?")

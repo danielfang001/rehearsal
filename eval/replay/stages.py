@@ -1,25 +1,4 @@
-"""The replay pipeline, one function per stage. Each stage reads the files the stage before it wrote and writes
-its own into data/<case>/, so any stage can be run again on its own. See README.md.
-
-  transcript  fetch the episode's transcript
-  extract     Claude reads it and picks out the moments worth replaying, each split into what was known before
-              (for the builder), what really happened (for the checks), and the player's script
-  photos      Claude searches the web for pictures of each place; the script downloads them
-  describe    Claude picks the pictures that show the place (photos/<place>/chosen/), then writes the place
-              down in plain words from those, for the builder
-  build       the game's own builder agent builds the base setup from the "before" text and the place
-              description, in a private copy of the backend. Its questions are answered from the "before" text.
-  branches    Claude lists the known reactions (the real one and the show's rehearsal takes) and writes a variant
-              of the situation aimed at each
-  variants    the builder applies each variant to the base setup, like a user's follow-up request
-  review      Claude compares the built map with the chosen photos, and the built people with the "before" text
-              (what fit in a character field, what didn't); each variant's changes are split into who the person
-              is and their situation
-  play        the player's real lines, played through the game's engine several times per setup
-  judge       each run: believable, in character, and which known reaction it's closest to (or a new one)
-
-See DESIGN.md.
-"""
+"""The replay pipeline, one function per stage. See DESIGN.md."""
 
 import base64
 import html
@@ -70,10 +49,7 @@ def fetch(url: str, limit: int = 8_000_000) -> bytes:
         return r.read(limit + 1)[:limit + 1]
 
 
-# ================================================================ transcript
-
 def transcript(case: dict, folder: Path) -> None:
-    """Springfield! Springfield! has transcripts for most shows. No speaker names, one line per subtitle."""
     url = ("https://www.springfieldspringfield.co.uk/view_episode_scripts.php?"
            + urllib.parse.urlencode({"tv-show": case["show"], "episode": case["episode"]}))
     page = fetch(url).decode("utf-8", "ignore")
@@ -90,8 +66,6 @@ def transcript(case: dict, folder: Path) -> None:
 def numbered(folder: Path) -> str:
     return "\n".join(f"{i}: {l}" for i, l in enumerate((folder / "transcript.txt").read_text().splitlines(), 1))
 
-
-# ================================================================ extract
 
 class Step(BaseModel):
     kind: Literal["say", "wait", "event", "walk"]  # the player says something / waits / something happens / walks over to someone (text: their name)
@@ -189,8 +163,6 @@ def extract(case: dict, folder: Path) -> None:
         say(f"extract: moment {m.id}: {m.title} ({'usable' if m.usable else 'not usable: ' + m.why_not})")
 
 
-# ================================================================ photos
-
 class FoundImage(BaseModel):
     url: str  # the picture itself (.jpg, .png, .webp...)
     page: str  # the page it was on
@@ -211,7 +183,6 @@ Return direct image addresses where you can, and the pages they came from. List 
 
 
 def _image_urls(page_url: str) -> list[str]:
-    """The main pictures on a page: its og:image and big <img> tags."""
     try:
         page = fetch(page_url, 3_000_000).decode("utf-8", "ignore")
     except Exception:
@@ -237,7 +208,6 @@ def _kind(data: bytes) -> str:
 
 
 def photos(case: dict, folder: Path, places: set[str] | None = None) -> None:
-    """places: only these (by name); default every place in the episode."""
     ex = Extracted.model_validate(read(folder / "extract.json"))
     for place in ex.places:
         if places is not None and place.name not in places:
@@ -271,8 +241,6 @@ def photos(case: dict, folder: Path, places: set[str] | None = None) -> None:
         write(pdir / "photos.json", kept)
         say(f"photos: {len(kept)} pictures of {place.name}")
 
-
-# ================================================================ describe: choose the pictures, then write the place down
 
 class PhotoNote(BaseModel):
     file: str
@@ -311,12 +279,10 @@ matters for where people stand, sit, see and hear. Combine the pictures with wha
 
 
 def chosen_files(pdir: Path) -> list[str]:
-    """The pictures in this place's chosen folder: the ones the rebuild uses."""
     return read(pdir / "chosen.json") if (pdir / "chosen.json").exists() else []
 
 
 def set_chosen(pdir: Path, files: list[str]) -> None:
-    """Fill the chosen folder (photos/<place>/chosen/) with these pictures, and nothing else."""
     files = [Path(f).name for f in files if (pdir / Path(f).name).is_file()]
     cdir = pdir / "chosen"
     shutil.rmtree(cdir, ignore_errors=True)
@@ -327,8 +293,6 @@ def set_chosen(pdir: Path, files: list[str]) -> None:
 
 
 def describe(case: dict, folder: Path, places: set[str] | None = None) -> None:
-    """Choose the pictures (unless the chosen folder is already filled, by this stage or by hand on the page),
-    then describe the place from the chosen ones only."""
     ex = Extracted.model_validate(read(folder / "extract.json"))
     for place in ex.places:
         if places is not None and place.name not in places:
@@ -354,8 +318,6 @@ def describe(case: dict, folder: Path, places: set[str] | None = None) -> None:
         write(pdir / "place.json", out.model_dump())
 
 
-# ================================================================ build: the base setup, and one per variant
-
 class Answer(BaseModel):
     answer: str
 
@@ -374,8 +336,6 @@ def _http(url: str, body: dict | None = None, timeout: float = 60) -> dict:
 
 
 class Backend:
-    """A private copy of the game's backend whose saves, scenarios and character files live in `out`."""
-
     def __init__(self, out: Path):
         self.out = out
         for sub in ("sessions", "mine", "characters"):
@@ -403,7 +363,6 @@ class Backend:
 
 
 def _wait_builder(api: str, before: str, player: str, chat_log: list) -> dict:
-    """Poll until the builder stops; answer its questions the way the player would, from the "before" text."""
     t0 = time.time()
     answered = 0
     while time.time() - t0 < 1800:
@@ -426,8 +385,6 @@ def _wait_builder(api: str, before: str, player: str, chat_log: list) -> dict:
 
 
 def _builder(out: Path, request: str, moment: "Moment", scenario: str = "") -> None:
-    """Run the builder on a request in a private backend and save the result in `out`: scenario.json, map.png,
-    characters/, builder.json. scenario: start from this saved scenario (in out/mine) instead of nothing."""
     with Backend(out) as api:
         _http(api + "/build/new", {"scenario": scenario})
         _http(api + "/build/say", {"text": request})
@@ -449,7 +406,6 @@ def _builder(out: Path, request: str, moment: "Moment", scenario: str = "") -> N
 
 
 def build(case: dict, folder: Path, moment: "Moment") -> None:
-    """The base setup: the moment as it was, from the "before" text and the place description."""
     ex = Extracted.model_validate(read(folder / "extract.json"))
     place = next((p for p in ex.places if p.name == moment.place), ex.places[0] if ex.places else None)
     pfile = folder / "photos" / slug(place.name) / "place.json" if place else None
@@ -463,8 +419,6 @@ def build(case: dict, folder: Path, moment: "Moment") -> None:
     say(f"build: {moment.id}: the base setup")
     _builder(out, request, moment)
 
-
-# ================================================================ branches: the known reactions, and a variant aimed at each
 
 class Reaction(BaseModel):
     id: str  # short, lowercase: "kind", "furious"
@@ -567,8 +521,7 @@ def beats(case: dict, folder: Path, moment: "Moment") -> None:
 
 
 def step_of_lines(lines: list[dict], script: list["Step"]) -> list[int]:
-    """For each line of a try, how many of the player's script steps had happened by then (the step's own line
-    counts as that step). The player's lines are the same in every try, so they line tries up with the real one."""
+    """The player's lines are the same in every try, so they line tries up with the show."""
     out, k = [], 0
     for l in lines:
         if k < len(script):
@@ -582,7 +535,6 @@ def step_of_lines(lines: list[dict], script: list["Step"]) -> list[int]:
 
 
 def setups(folder: Path, moment: "Moment") -> list[dict]:
-    """The base setup, then each variant: id, label, change, aims_at, and the folder it's built in."""
     out = [{"id": "base", "label": "As it was", "change": "", "aims_at": "", "dir": folder / moment.id / "built"}]
     b = folder / moment.id / "branches.json"
     if b.exists():
@@ -593,7 +545,6 @@ def setups(folder: Path, moment: "Moment") -> list[dict]:
 
 
 def variants(case: dict, folder: Path, moment: "Moment") -> None:
-    """Each variant: the base setup plus the change, asked of the builder like a user's follow-up request."""
     base = folder / moment.id / "built"
     sid = read(base / "scenario.json")["scenario_id"]
     for s in setups(folder, moment)[1:]:
@@ -606,8 +557,6 @@ def variants(case: dict, folder: Path, moment: "Moment") -> None:
         say(f"variants: {moment.id}: {s['id']}")
         _builder(out, s["change"], moment, scenario=sid)
 
-
-# ================================================================ review
 
 class MapReview(BaseModel):
     score: int  # 1-5: how well the map matches the real place, for what matters (sizes, where people sit, sight, sound)
@@ -643,13 +592,12 @@ believe, habits) against the characters built.
 - no_field: none of the fields fits it
 Don't suggest new fields. Just say where each fact went, or that it had nowhere to go."""
 
-# who someone is (a variant shouldn't change these) and their situation today (a variant may)
+# see DESIGN.md, "The builder changed the wrong things"
 IDENTITY = ["name", "about", "voice", "sayings", "when_upset", "unsaid", "lets_go", "habits", "relationships", "traits", "looks"]
 SITUATION = ["today", "private", "base_mood", "thoughts", "opinion_base", "activity", "role", "start", "pos", "plan"]
 
 
 def people(out: Path) -> dict[str, dict]:
-    """Each person in a built setup, by name: the scenario's fields with their character file's on top."""
     scen = read(out / "scenario.json")
     res = {}
     for c in scen.get("characters", []):
@@ -659,7 +607,6 @@ def people(out: Path) -> dict[str, dict]:
 
 
 def identity_diff(base: Path, var: Path) -> dict:
-    """What a variant changed in each person, split into who they are and their situation."""
     a, b = people(base), people(var)
     out = {"identity": [], "situation": [], "people_added": sorted(set(b) - set(a)), "people_removed": sorted(set(a) - set(b))}
     for name in sorted(set(a) & set(b)):
@@ -699,11 +646,8 @@ def review(case: dict, folder: Path, moment: "Moment") -> None:
         say(f"review: variant {vid} changed {len(d['situation'])} situation fields, {len(d['identity'])} identity fields")
 
 
-# ================================================================ play
-
 def _resolve(out: Path) -> dict:
-    """A built setup as the engine loads it: character files filled in. (library.DIR is global, so this runs
-    one at a time, before the runs start in parallel.)"""
+    """library.DIR is global, so this runs one at a time, before the runs start in parallel."""
     from rehearsal import library
     from rehearsal.layout import resolve_scenario
     library.DIR = out / "characters"
@@ -757,7 +701,6 @@ def play_once(resolved: dict, moment: "Moment", director, run: int, setup: str =
 
 
 def check(checks: list[Check], run: dict, player: str) -> list[dict]:
-    """Whether a run's numbers fit a list of checks (a known reaction's ranges)."""
     def key(d: dict, name: str):
         return d.get(name) and name or next((k for k in d if k.lower().split()[0] == name.lower().split()[0]), None)
 
@@ -800,8 +743,6 @@ def play(case: dict, folder: Path, moment: "Moment", runs: int, director=None) -
         say(f"play: {r['setup']} run {r['run'] + 1}: {len(r['lines'])} lines")
     write(folder / moment.id / "runs.json", results)
 
-
-# ================================================================ judge
 
 class BeatMatch(BaseModel):
     reaction: str
@@ -850,8 +791,8 @@ Judge:
   is checked separately."""
 
 
-WINDOW = 1  # a beat matches only within this many of the player's steps of when it came in the show
-PASSES = 2  # each try is judged this many times, separately; a beat counts only if every pass finds it
+WINDOW = 1
+PASSES = 2
 
 
 def passes(r: dict) -> list[dict]:
@@ -859,10 +800,6 @@ def passes(r: dict) -> list[dict]:
 
 
 def beat_hits(r: dict, known_beats: dict, script: list["Step"], window: int = WINDOW) -> dict:
-    """Which known beats a judged try hit, and how far it followed each reaction's beats in order.
-
-    A beat is hit when a line makes the same move, in the same tone, within `window` of the player's steps of
-    when it came in the show, and every judging pass says so. The line shown is the first pass's."""
     steps = step_of_lines(r["lines"], script)
     ps = [{(m["reaction"], m["beat"]): m for m in p.get("matches", [])} for p in passes(r)]
     out = {}
@@ -894,7 +831,6 @@ def beat_hits(r: dict, known_beats: dict, script: list["Step"], window: int = WI
 
 
 def agreement(results: list[dict]) -> dict:
-    """How much the judging passes agree, over tries judged more than once."""
     multi = [r for r in results if len(passes(r)) > 1]
     if not multi:
         return {}
@@ -941,7 +877,6 @@ def judge(case: dict, folder: Path, moment: "Moment") -> None:
         for r, v in zip(todo, pool.map(one, todo)):
             r["judges"].append(v)
     for r in results:
-        # the first pass gives the label and the scores; the other passes only show how much they'd differ
         r["judge"] = r["judges"][0]
     for r in results:
         reaction = next((x for x in br.reactions if x.id == r["judge"]["closest"]), None)
@@ -964,10 +899,8 @@ def _text(lines: list[dict]) -> str:
                      else f"(event) {l['text']}" for l in lines)
 
 
-# ================================================================ report
-
 def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3, min_believable: int = 3) -> dict:
-    """Where the runs landed, and what failed. See DESIGN.md, "What the report says"."""
+    """See DESIGN.md, "What the report says"."""
     d = folder / moment.id
     runs = [r for r in (read(d / "runs.json") if (d / "runs.json").exists() else []) if r.get("judge")]
     br = Branches.model_validate(read(d / "branches.json")) if (d / "branches.json").exists() else Branches(reactions=[], variants=[])
@@ -1034,10 +967,6 @@ def report(case: dict, folder: Path, moment: "Moment", steer_rate: float = 2 / 3
            "reactions": [{**x.model_dump(), "count": sum(1 for r in runs if r["judge"]["closest"] == x.id)} for x in br.reactions]}
     write(d / "report.json", out)
     return out
-
-
-# ---------------------------------------------------------------------------------------------------------------
-# insights: what the runs say about the game, and what to change in it
 
 
 class Evidence(BaseModel):
@@ -1139,7 +1068,6 @@ def try_facts(r: dict, others: list[str]) -> dict:
 
 
 def _people_files(folder: Path, moment: "Moment") -> dict:
-    """Each person per setup as the engine sees them: the character file's fields over the scene's (library.apply)."""
     out = {}
     for s in setups(folder, moment):
         if (s["dir"] / "scenario.json").exists():
@@ -1179,10 +1107,6 @@ def insights(case: dict, folder: Path, moment: "Moment") -> None:
         say(f"  [{i.where}, {i.confidence}] {i.title}")
 
 
-# ---------------------------------------------------------------------------------------------------------------
-# validate: build and play each insight's other examples, to see whether the problem really is general
-
-
 class ProblemVerdict(BaseModel):
     showed: bool  # did the predicted problem show up in this try?
     how: str  # one or two plain sentences: what happened
@@ -1202,15 +1126,15 @@ VALIDATE_TRIES = 3
 
 
 def _first_name(s: str) -> str:
-    """ "Her dad, Rob, who lent her the car" -> "Rob"; "Maya" -> "Maya" (older insights put descriptions here)."""
+    """Older insights put descriptions here: "Her dad, Rob, who lent her the car" -> "Rob"."""
     caps = re.findall(r"\b[A-Z][a-z]+\b", s)
     skip = {"Her", "His", "Their", "The", "A", "An", "She", "He", "They", "I", "Mom", "Dad"}
     return next((c for c in caps if c not in skip), s.split()[0] if s else s)
 
 
 def _example_moment(ex: "OtherExample", mid: str) -> "Moment":
-    """A small moment from an insight's example. It starts with the player walking over to the person they talk
-    to: the builder doesn't always start them together, and lines said across a building are never heard."""
+    """Starts with a walk to the other person: the builder doesn't always start them together, and lines said
+    across a building aren't heard."""
     others = [_first_name(o) for o in ex.others]
     walk = [Step(kind="walk", text=others[0], minutes=0, lines="")] if others else []
     return Moment(id=mid, title=ex.title, usable=True, why_not="", player=_first_name(ex.player), others=others, place="",

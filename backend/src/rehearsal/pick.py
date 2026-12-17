@@ -1,13 +1,4 @@
-"""Choosing one of a list by meaning, with a small model, where code would otherwise match words.
-
-Code can't tell that "a pint" is a beer or that "a coffee machine" is not a coffee; a model can. So wherever the
-game has to turn words into one of a fixed set of options (a kind, a person, a place), it asks Haiku to choose,
-shows it the options, and checks the answer at the door: an answer that isn't one of the options goes back with
-the reason (CLAUDE.md, "Reject, don't patch"). After a few tries it gives up and the caller gets "" (nothing
-chosen), never a guess of ours.
-
-With no model (the mock backend, tests), nothing is chosen: callers treat that as "none of them".
-"""
+"""Choosing one of a list by meaning, with a small model, where code would otherwise match words."""
 
 import logging
 
@@ -20,7 +11,7 @@ NONE = "none"
 
 
 class Picked(BaseModel):
-    choice: str  # one of the options exactly, or "none"
+    choice: str
 
 
 SYSTEM = ("You choose one option from a list for a game. Read the question, the words, and the options, and answer "
@@ -34,8 +25,6 @@ _cache: dict[tuple, str] = {}
 
 
 def pick(question: str, words: str, options: dict[str, str], backend: str | None = None) -> str:
-    """The option `words` mean, as one of `options` (name -> a short note on it, may be ""), or "" if none fits
-    or there's no model. Answers are kept, so the same question costs one call."""
     if not words.strip() or not options:
         return ""
     key = (question, words.strip().lower(), tuple(sorted(options.items())))

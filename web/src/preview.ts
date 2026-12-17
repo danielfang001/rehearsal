@@ -1,7 +1,6 @@
 import { inWall } from "./catalog";
 import type { Looks } from "./face";
-// A small picture of a scenario's map, for the start screen: floors, walls, furniture and where people start.
-// Plain canvas, so it works without the game running.
+// A small picture of a scenario's map for the start screen, drawn on a plain canvas.
 
 export interface MapPreview {
   width: number;
@@ -31,7 +30,6 @@ function floorOf(name: string, floor: string): string {
   return "#c0a983";
 }
 
-/** Draw the map into a canvas, centred: fitted inside it, or (cover) filling it with the edges cut off. */
 export function drawPreview(canvas: HTMLCanvasElement, map: MapPreview, cast: CastMember[] = [], cover = false) {
   const dpr = window.devicePixelRatio || 1;
   const cw = canvas.clientWidth, ch = canvas.clientHeight;
@@ -45,7 +43,6 @@ export function drawPreview(canvas: HTMLCanvasElement, map: MapPreview, cast: Ca
   g.fillRect(0, 0, cw, ch);
   g.save();
   g.translate(ox, oy);
-  // every tile: grass, floor or wall
   for (let y = 0; y < map.height; y++)
     for (let x = 0; x < map.width; x++) {
       const ch = map.tiles[y]?.[x] ?? ".";
@@ -69,7 +66,6 @@ export function drawPreview(canvas: HTMLCanvasElement, map: MapPreview, cast: Ca
       g.fillRect(f.x * s + pad, f.y * s + pad, f.w * s - 2 * pad, f.h * s - 2 * pad);
     }
   }
-  // people: a dot where each starts, with a white ring for you
   for (const c of cast) {
     if (!c.pos) continue;
     const r = Math.max(2.5, s * 0.42);

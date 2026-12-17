@@ -1,11 +1,4 @@
-"""One way to ask Claude for JSON, with three backends:
-
-  cli   `claude -p` (default when installed). Uses your Claude Code login.
-  api   the Anthropic SDK. Needs `ant auth login` or ANTHROPIC_API_KEY.
-  mock  no model; callers fall back to their own offline rules.
-
-Pick with REHEARSAL_BACKEND.
-"""
+"""Ask Claude for JSON through `claude -p` (cli), the Anthropic SDK (api) or no model (mock): REHEARSAL_BACKEND."""
 
 import atexit
 import json
@@ -27,7 +20,6 @@ def choose_backend() -> str:
 
 
 def strict_schema(model: type[BaseModel]) -> dict:
-    """Pydantic schema with every field required and no extra fields, as structured output wants."""
     schema = model.model_json_schema()
 
     def fix(node):
@@ -55,8 +47,7 @@ class Refused(Exception):
     pass
 
 
-# Every model call is timed (docs/SPEED.md). A test or script can read TIMINGS to see where a turn's time went;
-# each call also goes to the log: "model call SceneOut 9.1s (model 6.8s, start-up 2.3s), 14000 chars in".
+# every model call is timed: docs/SPEED.md
 log_ = logging.getLogger("rehearsal.llm")
 TIMINGS: list[dict] = []
 _timing_lock = threading.Lock()
@@ -73,7 +64,6 @@ def _timed(schema: str, chars: int, wall: float, model: float | None) -> None:
 
 def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], effort: str = "low",
                            model: str = "opus") -> T:
-    """`model` is "opus" (the default) or "haiku" for small, quick choices (pick.py)."""
     if backend == "cli":
         return _cli(system, prompt, schema, effort, model)
     if backend == "api":
@@ -81,42 +71,25 @@ def ask_json[T: BaseModel](backend: str, system: str, prompt: str, schema: type[
     raise ValueError("mock backend has no model; use the caller's offline rules")
 
 
-# --- claude -p, started ahead of time (docs/SPEED.md) ---
-#
-# Starting claude -p takes about a second before it reads its prompt. So after each call, the next claude for the
-# same system prompt and answer format is started right away and left waiting for its prompt (streaming input
-# mode waits as long as it's needed; plain -p gives up after 3 s). The next call with that key only sends the
-# prompt. Only the cli backend does this.
-#
-# How many wait for one key follows use: as many as that key recently had calls running at once (three things
-# picked at the same time keep three pickers waiting), at most PER_KEY. One waiting unused for WARM_MINUTES lowers
-# it again. Past the first, one only starts while the machine keeps MEM_RESERVE_MB free: a waiting claude takes
-# about 136 MB, and the server has 1 GB.
-#
-# No claude is left behind: a waiting one is closed after WARM_MINUTES idle, all are closed when the server
-# exits, and each reads its prompt from a pipe held by the server, so if the server dies its pipe closes and
-# claude exits by itself.
+# claude -p started ahead of time: docs/SPEED.md
 
 CLAUDE = "claude"  # tests swap in a stand-in
 WARM_MINUTES = 10
-WARM_MAX = 6  # waiting claudes at most; the oldest is closed for a new one
-PER_KEY = 4  # waiting claudes for one key at most
-MEM_RESERVE_MB = 300  # free memory to keep when starting a second or later claude for one key
+WARM_MAX = 6
+PER_KEY = 4
+MEM_RESERVE_MB = 300
 _warm: dict[tuple, list[tuple[float, subprocess.Popen]]] = {}
 _warm_lock = threading.Lock()
-_busy: dict[tuple, int] = {}  # calls running now, by key
-_want: dict[tuple, int] = {}  # how many to keep waiting, by key: the most calls seen running at once
-_setups: dict[tuple, tuple] = {}  # every (system, schema, effort, model) registered: what warm_up starts
+_busy: dict[tuple, int] = {}
+_want: dict[tuple, int] = {}
+_setups: dict[tuple, tuple] = {}
 
 
 def register(system: str, schema: type[BaseModel], effort: str = "low", model: str = "opus") -> None:
-    """A model call the game makes, so the server starts a claude for it when it starts (warm_up). Each module
-    registers its own calls next to their prompts; nothing else lists them."""
     _setups[(system, schema.__name__, effort, model)] = (system, schema, effort, model)
 
 
 def _free_mb() -> float | None:
-    """Memory available now, in MB (Linux; None elsewhere, where we don't limit by it)."""
     try:
         with open("/proc/meminfo") as f:
             for line in f:
@@ -143,7 +116,6 @@ def _start(cmd: list[str]) -> subprocess.Popen:
 
 
 def _close(p: subprocess.Popen) -> None:
-    """End a claude: close its input (it exits by itself), and kill it if it hasn't after 2 s."""
     try:
         if p.stdin and not p.stdin.closed:
             p.stdin.close()
@@ -165,19 +137,17 @@ def _take(key: tuple) -> subprocess.Popen | None:
 
 
 def _prestart(key: tuple, cmd: list[str]) -> None:
-    """Start claudes for this key until as many wait as it wants (see above)."""
     for _ in range(PER_KEY):
         if not _prestart_one(key, cmd):
             return
 
 
 def _prestart_one(key: tuple, cmd: list[str]) -> bool:
-    """Start one more waiting claude for this key. False if enough wait already, or there's no room for it.
-    Counted and started under one lock, so calls ending together don't each start the same missing one."""
+    # counted and started under one lock, so calls ending together don't each start the same missing one
     with _warm_lock:
         if len(_warm.get(key, [])) >= _want.get(key, 1):
             return False
-        if _warm.get(key):  # a second or later one: only with memory to spare
+        if _warm.get(key):  # a waiting claude takes about 136 MB: a second one only with memory to spare
             free = _free_mb()
             if free is not None and free < MEM_RESERVE_MB + 136:
                 return False
@@ -207,14 +177,13 @@ def _expire(key: tuple, p: subprocess.Popen) -> None:
         mine = [x for x in procs if x[1] is p]
         for x in mine:
             procs.remove(x)
-        if mine:  # waited its time unused: one fewer is enough for this key
+        if mine:
             _want[key] = max(1, _want.get(key, 1) - 1)
     if mine:
         _close(p)
 
 
 def close_all() -> None:
-    """Close every waiting claude (the server calls this when it exits)."""
     with _warm_lock:
         procs = [p for ps in _warm.values() for _, p in ps]
         _warm.clear()
@@ -238,9 +207,6 @@ def _command(system: str, schema: type[BaseModel], effort: str, model: str = "op
 
 
 def warm_up(calls: list[tuple] | None = None) -> None:
-    """Start a claude for every registered call (and any (system, schema, effort[, model]) in `calls`) now, so the
-    first turn doesn't wait for start-up (9 s on a small Fly machine). Only the cli backend; the server calls it
-    when it starts."""
     for system, schema, effort, *model in calls or []:
         register(system, schema, effort, *model)
     for system, schema, effort, model in list(_setups.values()):
@@ -250,10 +216,6 @@ def warm_up(calls: list[tuple] | None = None) -> None:
 
 def ask_checked[T: BaseModel](backend: str, system: str, prompt: str, schema: type[T], check, effort: str = "low",
                               tries: int = 3, model: str = "opus") -> tuple[T, list[str]]:
-    """Ask, then check the answer with `check(answer) -> [problems]`. If there are problems, they go back to the
-    model in the same conversation ("step 2 names no use...") and it answers again, up to `tries` answers in all.
-    We never repair an answer ourselves (CLAUDE.md, "Reject, don't patch"). Returns the last answer and the
-    problems it still has ([] if it passed), for the caller to refuse or warn about."""
     if backend == "cli":
         return _cli_checked(system, prompt, schema, effort, check, tries, model)
     if backend == "api":
@@ -262,7 +224,6 @@ def ask_checked[T: BaseModel](backend: str, system: str, prompt: str, schema: ty
 
 
 def converse(send, prompt: str, check, tries: int, name: str = "") -> tuple:
-    """Send the prompt; while the answer has problems, send them back (at most `tries` answers)."""
     answer = send(prompt)
     problems = check(answer)
     for _ in range(tries - 1):
@@ -281,7 +242,6 @@ def again(problems: list[str]) -> str:
 
 def _cli_checked[T: BaseModel](system: str, prompt: str, schema: type[T], effort: str, check, tries: int,
                                model: str = "opus") -> tuple[T, list[str]]:
-    """One claude, several messages: it keeps the conversation, so a fix costs one more answer, not a new start."""
     cmd = _command(system, schema, effort, model)
     key = tuple(cmd)
     start = time.monotonic()

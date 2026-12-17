@@ -1,12 +1,4 @@
-"""A scenario being built: edit operations, a record of every edit, and undo.
-
-The builder agent and the editor screen use the same operations, so what the agent does shows up on the
-map exactly as if you'd done it, and any step can be undone. Every operation checks its input and says
-what it did (or why it couldn't) in plain words, which is what the agent reads back.
-
-The draft is a scenario file: story fields, a "room" (the tile map, see state.Room), characters with "start"
-places, and events. An old draft or scenario with a "layout" is turned into tiles when it's loaded.
-"""
+"""A scenario being built: the edit operations the builder agent and the editor share, with undo."""
 
 import copy
 import json
@@ -34,7 +26,7 @@ class Step(BaseModel):
     """One entry in the record: who did what, and what came of it."""
 
     n: int
-    who: str  # "agent" or "you"
+    who: str
     tool: str
     args: dict
     result: str
@@ -51,13 +43,10 @@ class Draft:
         self.steps: list[Step] = []
         self.undo_stack: list[dict] = []
         self.version = 0
-        self.backend = llm.choose_backend()  # for what needs the model: planning routines, trying the scenario
-        self.tried: tuple[int, list[str]] | None = None  # the last try_scenario: (draft version, its problems)
-
-    # ------------------------------------------------------------ running operations
+        self.backend = llm.choose_backend()
+        self.tried: tuple[int, list[str]] | None = None
 
     def run(self, tool: str, args: dict, who: str = "agent") -> tuple[str, bool]:
-        """Do one operation. Changes are kept only if the operation succeeds."""
         op = TOOLS.get(tool)
         if op is None:
             return f"no tool called {tool}", False
@@ -68,7 +57,7 @@ class Draft:
         except (ValueError, KeyError, TypeError, ValidationError, LayoutError) as e:
             self.data = before
             result, ok = f"couldn't do that: {_plain(e)}", False
-            if who == "agent":  # the builder hit a wall: log it, whether or not it reports a gap itself
+            if who == "agent":
                 log_gap(self, {"kind": "tool error", "tool": tool, "args": json.dumps(args)[:2000], "error": _plain(e)})
         changed = ok and self.data != before
         if changed:
@@ -85,15 +74,12 @@ class Draft:
         self.steps.append(Step(n=len(self.steps) + 1, who="you", tool="undo", args={}, result="undid the last change", ok=True))
         return "undid the last change"
 
-    # ------------------------------------------------------------ views
-
     def room(self) -> Room:
         if not self.data.get("room"):
             raise ValueError("there's no place yet; start with set_layout (a quick sketch) or resize_map and draw_room")
         return Room.model_validate(self.data["room"])
 
     def save_room(self, room: Room) -> list[str]:
-        """Store the map, after moving each landmark to the free spot beside its furniture."""
         from rehearsal.world_map import blocked
         walls = blocked(room)
         named = {f.landmark: f for f in room.furniture if f.landmark}
@@ -111,14 +97,12 @@ class Draft:
         return []
 
     def rooms(self) -> list[dict]:
-        """Where each area is on the map, for the hand editor."""
         if not self.data.get("room"):
             return []
         return [{"name": a.name, "x": a.x, "y": a.y, "w": a.w, "h": a.h, "floor": a.floor, "outside": a.outside}
                 for a in self.room().areas if a.name != "lawn"]
 
     def world(self) -> tuple[World | None, list[str]]:
-        """The draft as a playable world, and everything wrong with it."""
         if not self.data.get("room"):
             return None, ["no place yet"]
         d, problems = resolve_scenario({**self.data, "scenario_id": self.data.get("scenario_id") or "draft"})
@@ -175,10 +159,7 @@ def _summary(d: Draft) -> str:
     return ("Map problems: " + "; ".join(problems)) if problems else "Map OK."
 
 
-# ---------------------------------------------------------------- looking
-
 def _ruled(text: str) -> str:
-    """The text map with x along the top and y down the side, so tiles can be named exactly."""
     lines = text.split("\n")
     rows = [l for l in lines if l and not l[0].isdigit() or (l and "=" not in l)]
     grid, legend = lines[:len(rows)], lines[len(rows):]
@@ -257,9 +238,6 @@ def look(d: Draft) -> str:
 
 
 def problems_left(d: Draft) -> list[str]:
-    """Everything still wrong with the draft, as look lists it: the map's and the world's problems, people with no
-    'when upset', and what the last try_scenario found (or that it hasn't been tried since the last change, when
-    there's a model to try it with). The builder can't finish while any is left (agent.BuildSession)."""
     w, problems = d.world()
     s = d.data
     missing = []
@@ -281,7 +259,7 @@ def problems_left(d: Draft) -> list[str]:
 
 
 class ViewFrom(BaseModel):
-    person: str  # character id
+    person: str
 
 
 @tool(ViewFrom, "What one person would perceive from where they start: where they are, who they can see and "
@@ -300,11 +278,6 @@ def view_from(d: Draft, a: ViewFrom) -> str:
     hear = [f"{o.name}: {hearing(w, tuple(o.pos), tuple(c.pos), sense(c, 'hearing'))}" for o in w.characters if o.id != c.id]
     return perceive(w, c) + "\nWould hear each person talking normally: " + ", ".join(hear)
 
-
-# ---------------------------------------------------------------- the place
-#
-# The map is a grid of tiles (see state.Room). set_layout sketches a whole place quickly from rooms in rows;
-# every other tool changes tiles, areas, doors and furniture directly, so any shape can be made.
 
 def _rect(r: list[int]) -> list[tuple[int, int]]:
     if len(r) != 4 or r[2] < 1 or r[3] < 1:
@@ -327,7 +300,7 @@ def _in_map(room: Room, ts) -> None:
 
 
 def _check_state(kind: str, state: str) -> None:
-    """A state given for an object must be one its kind has: anything else matches no use and no mood rule."""
+    """An unknown state would match no use and no mood rule."""
     k = KINDS.get(kind)
     if state and k is not None and state not in k.states:
         raise ValueError(f"a {kind} has no state {state!r}" + (f" (its states: {', '.join(k.states)})" if k.states else
@@ -352,7 +325,6 @@ def _furn(room: Room, fid: str):
 
 
 def _on(room: Room, f) -> list:
-    """The things standing on f (on_top kinds on its tiles), if f is a surface."""
     from rehearsal import catalog
     if not (catalog.KINDS.get(f.kind) and catalog.KINDS[f.kind].surface):
         return []
@@ -362,7 +334,6 @@ def _on(room: Room, f) -> list:
 
 
 def _fits_at(room: Room, f, ignore: str | set = "") -> str:
-    """Why a piece can't stand where it is ('' if it can)."""
     from rehearsal.world_map import BLOCKING
     tiles = [(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)]
     if any(not (0 <= t[0] < room.width and 0 <= t[1] < room.height) for t in tiles):
@@ -409,11 +380,11 @@ def set_layout(d: Draft, a: Layout) -> str:
 
 
 class DrawRoom(BaseModel):
-    name: str  # lowercase: "kitchen", "back yard"
-    rect: list[int]  # the floor: [x, y, width, height] in map tiles; walls go around it
-    floor: str = "wood"  # wood, carpet, tile, concrete, stone, linoleum, marble, dark wood, rug, grass, or "#rrggbb"
+    name: str
+    rect: list[int]
+    floor: str = "wood"
     desc: str = ""
-    outside: bool = False  # a yard, patio or street: no walls, not under the roof
+    outside: bool = False
 
 
 @tool(DrawRoom, "Draw a room: a rectangle of floor with walls around it (walls it shares with a room next door are "
@@ -454,12 +425,12 @@ def draw_room(d: Draft, a: DrawRoom) -> str:
 
 
 class Paint(BaseModel):
-    rect: list[int] = []  # [x, y, width, height]
-    tiles: list[list[int]] = []  # or single tiles [[x, y], ...]
-    floor: str = ""  # a floor name or "#rrggbb"; "" = keep
-    area: str | None = None  # which area these tiles belong to; "" = none (open ground); None = keep
-    wall: bool | None = None  # true = wall, false = no wall; None = keep
-    ground: bool = False  # true = plain grass, no area, no wall (an eraser)
+    rect: list[int] = []
+    tiles: list[list[int]] = []
+    floor: str = ""
+    area: str | None = None
+    wall: bool | None = None
+    ground: bool = False
 
 
 @tool(Paint, "Change tiles directly: floor, which area they belong to, wall or not, or erase back to grass "
@@ -476,7 +447,7 @@ def paint(d: Draft, a: Paint) -> str:
             from rehearsal.state import Area
             room.areas.append(Area(name=a.area, floor=_floor(a.floor) if a.floor else ""))
         n = room.paint(ts, floor=_floor(a.floor) if a.floor else None, area=a.area, wall=a.wall)
-    if a.wall:  # a wall can't stand on furniture, and a door stays a door
+    if a.wall:
         room.furniture = [f for f in room.furniture if in_wall(f)
                           or not any((f.x + dx, f.y + dy) in set(ts) for dx in range(f.w) for dy in range(f.h))]
     if a.wall is False or a.ground:
@@ -489,9 +460,9 @@ class AreaChange(BaseModel):
     name: str
     new_name: str = ""
     desc: str = ""
-    floor: str = ""  # repaint all its tiles with this floor
+    floor: str = ""
     outside: bool | None = None
-    remove: bool = False  # its tiles become plain ground (walls stay)
+    remove: bool = False
 
 
 @tool(AreaChange, "Rename an area, describe it, give it a new floor, mark it outside or inside, or remove it.")
@@ -531,12 +502,12 @@ def _rename_starts(d: Draft, old: str, new: str) -> None:
 
 
 class AddDoor(BaseModel):
-    tile: list[int] = []  # a wall tile [x, y] with floor on both sides
-    between: list[str] = []  # or: two areas; the door goes in the middle of the wall they share
+    tile: list[int] = []
+    between: list[str] = []
     id: str = ""
-    label: str = ""  # "the front door"
-    state: str = "closed"  # open / closed
-    kind: str = "door"  # anything that goes in a wall: "door", "double door"
+    label: str = ""
+    state: str = "closed"
+    kind: str = "door"
 
 
 @tool(AddDoor, "Put a door in a wall: at a wall tile, or in the middle of the wall two areas share.")
@@ -554,7 +525,6 @@ def add_door(d: Draft, a: AddDoor) -> str:
     side = lambda t: ([(t[0] - 1, t[1]), (t[0] + 1, t[1])], [(t[0], t[1] - 1), (t[0], t[1] + 1)])  # noqa: E731
 
     def run(t):
-        """The tiles a door starting at t would take, along the wall: left-right if the wall runs that way."""
         flat = not room.cell((t[0], t[1] - 1)).wall and not room.cell((t[0], t[1] + 1)).wall
         return [(t[0] + i, t[1]) if flat else (t[0], t[1] + i) for i in range(n)]
 
@@ -589,7 +559,7 @@ def add_door(d: Draft, a: AddDoor) -> str:
         raise ValueError("give `tile` or two areas in `between`")
     tl = run(t)
     w, h = (tl[-1][0] - t[0] + 1, tl[-1][1] - t[1] + 1)
-    beside = [room.cell(u) for pair in side(t) for u in pair if not room.cell(u).wall]  # the floor on each side
+    beside = [room.cell(u) for pair in side(t) for u in pair if not room.cell(u).wall]
     fid = _unique_id(room, a.id or f"door {next((c.area for c in beside if c.area), 'outside')}")
     room.furniture.append(Furniture(id=fid, kind=kind, x=t[0], y=t[1], w=w, h=h, label=a.label,
                                     state=a.state or ("closed" if "closed" in k.states else k.default_state)))
@@ -599,9 +569,9 @@ def add_door(d: Draft, a: AddDoor) -> str:
 
 class DoorChange(BaseModel):
     id: str
-    state: str = ""  # open / closed; "" = keep
+    state: str = ""
     label: str = ""
-    remove: bool = False  # the wall stays
+    remove: bool = False
 
 
 @tool(DoorChange, "Open, close, relabel or remove a door (removing it leaves plain wall).")
@@ -621,16 +591,16 @@ def change_door(d: Draft, a: DoorChange) -> str:
 
 
 class PlaceFurniture(BaseModel):
-    kind: str  # desk, table, chair, counter, sofa, bed, pet bed, shelf, tv, board, plant, bench, bin, window, glass, car, tree
-    tile: list[int] = []  # its north-west corner on the map [x, y]
-    room: str = ""  # or: an area, with `place`
-    place: str = "center"  # north/south/east/west wall, center, corner, rows
-    count: int = 1  # with room/place
-    size: list[int] = []  # [width, height] in tiles; [] = the usual size
-    label: str = ""  # "Priya's desk"; "" for plain pieces
+    kind: str
+    tile: list[int] = []
+    room: str = ""
+    place: str = "center"
+    count: int = 1
+    size: list[int] = []
+    label: str = ""
     id: str = ""
-    chairs: int = 0  # chairs beside each piece (desks, tables)
-    landmark: str = ""  # name for the spot beside it that people can walk to ("coffee_machine")
+    chairs: int = 0
+    landmark: str = ""
     state: str = ""
 
 
@@ -679,13 +649,13 @@ def place_furniture(d: Draft, a: PlaceFurniture) -> str:
 
 class FurnChange(BaseModel):
     id: str
-    tile: list[int] = []  # move it: its new north-west corner [x, y]
-    turn: bool = False  # turn it 90 degrees
-    size: list[int] = []  # [width, height]
+    tile: list[int] = []
+    turn: bool = False
+    size: list[int] = []
     label: str = ""
     landmark: str = ""
     state: str = ""
-    contains: dict[str, int] | None = None  # a container's starting contents, by kind: {} empty; leave out to keep
+    contains: dict[str, int] | None = None
     remove: bool = False
 
 
@@ -696,7 +666,7 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
     _check_state(f.kind, a.state)
-    riders = _on(room, f)  # things standing on it go where it goes
+    riders = _on(room, f)
     if a.remove:
         for g in [f, *riders]:
             room.furniture.remove(g)
@@ -738,9 +708,9 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
 
 
 class AddFloor(BaseModel):
-    name: str  # "upstairs", "second floor", "basement"
-    level: int = 1  # 1 is above the ground floor, 2 above that, -1 a basement
-    over: list[int] = []  # [x, y, width, height] of the ground floor it covers; [] = the whole building
+    name: str
+    level: int = 1
+    over: list[int] = []
 
 
 @tool(AddFloor, "Add a floor above (or below) the ground floor: a house with an upstairs, an office on the third "
@@ -767,8 +737,8 @@ def add_floor(d: Draft, a: AddFloor) -> str:
 
 
 class AddStairs(BaseModel):
-    at: list[int]  # [x, y]: where the stairs start, on the lower floor (they're 1 wide, 2 long, going south)
-    to: str  # the floor they lead to: a floor's name, or "ground"
+    at: list[int]
+    to: str
     label: str = "the stairs"
 
 
@@ -798,7 +768,7 @@ def add_stairs(d: Draft, a: AddStairs) -> str:
 
 
 class Resize(BaseModel):
-    west: int = 0  # tiles to add on the west edge (negative removes)
+    west: int = 0
     east: int = 0
     north: int = 0
     south: int = 0
@@ -819,8 +789,6 @@ def resize_map(d: Draft, a: Resize) -> str:
     d.save_room(room)
     return f"The map is now {room.width}x{room.height}. " + _summary(d)
 
-
-# ---------------------------------------------------------------- the story and people
 
 @tool(Story, "Set the title, premise (the player's own situation and plan, never shown to the characters), "
              "setting (what anyone there could know), goal, start time, the player's role and where they start.")
@@ -848,16 +816,13 @@ class PersonChange(BaseModel):
     base_mood: int = 0
     activity: str = ""
     start: str = ""
-    looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
-    profile: str = ""  # link this person to a character in the library
-    holding: list[str] = []  # what they have in their hands at the start, each a kind: ["a phone"] (a set-up can leave
-    # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
-    when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
-    unsaid: str = ""  # ...and what they never say out loud
-    # what changes how they hear or see: [{"label": "hard of hearing", "effects": {"hearing": 0.5}}]; the label is
-    # free, the effects are stats from STATS (state.py), each a multiplier (1 ordinary). Replaces theirs.
+    looks: Looks | None = None
+    profile: str = ""
+    holding: list[str] = []
+    when_upset: str = ""
+    unsaid: str = ""
     conditions: list[Condition] = []
-    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = []  # fields to empty (an empty value above keeps)
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = []
     remove: bool = False
 
 
@@ -896,7 +861,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
         c["base_mood"] = max(0, min(100, a.base_mood))
     if a.looks:
         c["looks"] = {**c.get("looks", {}), **a.looks.model_dump(exclude_unset=True)}
-    # name and looks belong to the character file when there is one, so they change there too
+    # name and looks belong to the character file when there is one
     p = library.get(c["profile"]) if c.get("profile") else None
     if p and (a.name or a.looks):
         p.name = a.name or p.name
@@ -909,7 +874,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
 
 class RoutineWords(BaseModel):
     """A routine as the builder writes it: what they do, in words, and when. The planner makes the steps."""
-    what: str  # the errand, as they'd do it here: "goes out to the back step for a smoke"
+    what: str
     needs: list[str] = []
     every: float = 0
     start: str = ""
@@ -920,8 +885,8 @@ class RoutineWords(BaseModel):
 
 
 class RoutinesSet(BaseModel):
-    person: str  # the person's id
-    routines: list[RoutineWords]  # replaces all of theirs; [] removes them
+    person: str
+    routines: list[RoutineWords]
 
 
 @tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
@@ -978,8 +943,7 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
 
 
 class TryScenario(BaseModel):
-    tries: list[str] = []  # 3-6 things a player would do in this kind of place, in their words: "get a soda from
-    # the fridge", "sit next to Alex on the sofa", "close the office door", "wash my hands"
+    tries: list[str] = []
 
 
 @tool(TryScenario, "Try the scenario before anyone plays it, without changing it: the game's planner on each "
@@ -1003,7 +967,7 @@ def try_scenario(d: Draft, a: TryScenario) -> str:
 
 class BothersSet(BaseModel):
     person: str
-    bothers: list[Situation]  # replaces all of theirs; [] removes them
+    bothers: list[Situation]
 
 
 @tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
@@ -1049,7 +1013,7 @@ def set_bothers(d: Draft, a: BothersSet) -> str:
 
 class NeedsSet(BaseModel):
     person: str
-    needs: list[Need]  # replaces all of theirs; [] removes them
+    needs: list[Need]
 
 
 @tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
@@ -1074,16 +1038,16 @@ def set_needs(d: Draft, a: NeedsSet) -> str:
 
 
 class LibrarySave(BaseModel):
-    person: str  # the person's id in this draft
-    about: str = ""  # who they are, beyond this scene: personality, background, what matters to them
-    voice: str = ""  # how they talk
-    traits: list[str] = []  # lasting traits (scene-only moods stay on the person)
-    sayings: list[str] = []  # things they really say, word for word (the user's exact quotes)
-    when_upset: str = ""  # what they usually do when upset: "goes quiet and starts cleaning"
-    unsaid: str = ""  # what they never say out loud
-    lets_go: str = ""  # "in minutes", "in a few days" or "holds on for years"
-    habits: list[str] = []  # what they do on their own: "smokes on the back step after dinner"
-    relationships: list[library.Relationship] = []  # replaces the list when given; `who` is "you" or a library id
+    person: str
+    about: str = ""
+    voice: str = ""
+    traits: list[str] = []
+    sayings: list[str] = []
+    when_upset: str = ""
+    unsaid: str = ""
+    lets_go: str = ""
+    habits: list[str] = []
+    relationships: list[library.Relationship] = []
 
 
 @tool(LibrarySave, "Save a person to the character library, or update their file if they're already linked. Put "
@@ -1162,20 +1126,15 @@ def remove_event(d: Draft, a: Name) -> str:
 
 
 def tool_list() -> list[dict]:
-    """Tools in the form an MCP client wants."""
     return [{"name": t.name, "description": t.desc, "inputSchema": t.schema()} for t in TOOLS.values()]
 
 
 
-# ---------------------------------------------------------------- gaps
-
-# What the builder couldn't do, or what got in its way: one JSON line each. The to-do list for new building blocks
-# and tool fixes (docs/WORKSHOP.md). Git ignores it: it quotes the user's requests.
+# the gap log (docs/WORKSHOP.md); git-ignored because it quotes the user's requests
 GAPS_DIR = Path(os.environ.get("REHEARSAL_GAPS") or Path(__file__).resolve().parents[2] / "gaps")
 
 
 def log_gap(d: Draft, entry: dict) -> None:
-    """Append one line to the gap log: a gap the builder reported, or a tool call of its that failed."""
     entry = {"at": datetime.now().isoformat(timespec="seconds"),
              "scenario": d.data.get("scenario_id") or d.data.get("title", ""), **entry}
     GAPS_DIR.mkdir(parents=True, exist_ok=True)
@@ -1184,12 +1143,12 @@ def log_gap(d: Draft, entry: dict) -> None:
 
 
 class Gap(BaseModel):
-    asked: str  # what the user wanted, in their words
-    blocked_by: str  # what the game or a tool couldn't do, or what got in the way, concretely
-    did_instead: str  # what you did instead ("" if nothing)
+    asked: str
+    blocked_by: str
+    did_instead: str
     severity: Literal["blocked", "worked around"]
-    fix: str = ""  # optional: a GENERAL fix (a building block or tool change for many requests), never a one-off
-    other_uses: list[str] = []  # required with a fix: at least two other cases it would help, besides this one
+    fix: str = ""
+    other_uses: list[str] = []
 
 
 @tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
@@ -1206,15 +1165,11 @@ def report_gap(d: Draft, a: Gap) -> str:
     return "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can."
 
 
-# ---------------------------------------------------------------- the workshop: new kinds of objects and floors
-
 class MakeObject(BaseModel):
-    name: str  # what it's called, lower case: "lawn mower"
-    # its home category, the most specific that fits: "tools/yard"; "other" only if none does. Categories give
-    # their kinds shared attributes first, and sort them second. More categories go in the entry's `also`.
+    name: str
     category: str
-    entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md); its own category is ignored
-    new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
+    entry: Kind
+    new_category: str = ""
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
@@ -1280,8 +1235,8 @@ def make_object(d: Draft, a: MakeObject) -> str:
 
 
 class MakeTile(BaseModel):
-    name: str  # "long grass"
-    entry: TileKind  # colour, and stripe for every other row
+    name: str
+    entry: TileKind
 
 
 @tool(MakeTile, "Make a new kind of floor (\"long grass\", \"wet sand\"), saved to the catalog. Paint it with "
@@ -1294,7 +1249,7 @@ def make_tile(d: Draft, a: MakeTile) -> str:
 
 
 class ShowEntry(BaseModel):
-    name: str  # a kind of object or floor: "lawn cart", "sofa", "cut grass"
+    name: str
 
 
 @tool(ShowEntry, "Read a catalog entry exactly as saved (an object or a floor, built in or made with make_object), "
@@ -1302,7 +1257,7 @@ class ShowEntry(BaseModel):
 def show_entry(d: Draft, a: ShowEntry) -> str:
     from rehearsal import catalog
     n = catalog.kind_of(a.name)
-    if n in catalog.KINDS:  # as written: what its category adds isn't part of the entry (catalog.resolve)
+    if n in catalog.KINDS:  # RAW: what its categories add isn't part of the entry
         return json.dumps(catalog.RAW.get(n, catalog.KINDS[n]).model_dump(exclude_none=True, exclude_defaults=True))
     if a.name.lower().strip() in catalog.TILES:
         return json.dumps(catalog.TILES[a.name.lower().strip()].model_dump(exclude_defaults=True))

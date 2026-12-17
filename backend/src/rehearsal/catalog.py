@@ -1,15 +1,4 @@
-"""The catalog: every kind of object the game knows, as data (docs/WORKSHOP.md).
-
-backend/catalog/base.json holds the built-in kinds. Each entry says how the object looks (shapes, see below), how
-big it is by default, whether it blocks walking or sight, whether you can sit on it, and other names people use
-for it ("couch" is a sofa). Everything else reads it from here: walking, sight, the builder, the map picture and
-the map in the browser (GET /api/catalog).
-
-A look is a list of shapes, drawn in order: rect, rrect (rounded), ellipse (centre x, y, width, height), circle
-(centre x, y, radius) or line. Each number can be a formula: w and h are the object's size in pixels, fw and fh in
-tiles, T is one tile in pixels, i counts a repeat. `when` draws a shape only for some objects: by label
-(`label`, `label_ends`, `label_not`) or by shape (`wide`: wider than tall).
-"""
+"""The catalog: every kind of object the game knows, as data (docs/WORKSHOP.md)."""
 
 import ast
 import json
@@ -25,14 +14,13 @@ from pydantic import BaseModel, Field, ValidationError, field_validator, model_v
 
 FILE = Path(__file__).resolve().parents[2] / "catalog" / "base.json"
 
-Num = float | str  # a number, or a formula like "w-4"
+Num = float | str
 NAMES = {"w", "h", "fw", "fh", "T", "i"}
 _OPS = (ast.Expression, ast.BinOp, ast.UnaryOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.USub, ast.UAdd,
         ast.Constant, ast.Name, ast.Load, ast.Call)
 
 
 def check_formula(f: Num) -> None:
-    """A formula may use only numbers, the names above, + - * / %, brackets and floor()."""
     if not isinstance(f, str):
         return
     try:
@@ -51,7 +39,6 @@ def check_formula(f: Num) -> None:
 
 
 def eval_formula(f: Num, v: dict[str, float]) -> float:
-    """Work out a formula (already checked) with these values for w, h, fw, fh, T, i."""
     if not isinstance(f, str):
         return float(f)
 
@@ -77,7 +64,7 @@ def eval_formula(f: Num, v: dict[str, float]) -> float:
 
 
 def colour(v: str, floor_ok: bool = False) -> str:
-    """A colour as #rrggbb. #rgb is spelled out (#222 -> #222222), so the browser and Python read it alike."""
+    """#rgb is spelled out (#222 -> #222222) so the browser and Python read it alike."""
     if not v or (floor_ok and v == "floor"):
         return v
     m = re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", v.strip())
@@ -88,11 +75,11 @@ def colour(v: str, floor_ok: bool = False) -> str:
 
 
 class When(BaseModel):
-    label: str | None = None  # the label is exactly this
+    label: str | None = None
     label_ends: str | None = None
     label_not: str | None = None
-    wide: bool | None = None  # wider than tall (True) or not (False)
-    wall: Literal["flat", "upright"] | None = None  # objects in a wall: the wall runs left-right (flat) or up-down
+    wide: bool | None = None
+    wall: Literal["flat", "upright"] | None = None
 
 
 SHAPES = {"rect": 4, "rrect": 4, "ellipse": 4, "circle": 3, "line": 4}
@@ -104,14 +91,14 @@ class Shape(BaseModel):
     ellipse: list[Num] | None = None
     circle: list[Num] | None = None
     line: list[Num] | None = None
-    r: float = 0  # corner radius, for rrect
-    fill: str = ""  # hex colour
-    stroke: str = ""  # hex colour of the outline (or of the line)
-    width: float = 1  # outline width
+    r: float = 0
+    fill: str = ""
+    stroke: str = ""
+    width: float = 1
     alpha: float = 1
     when: When | None = None
-    repeat: Num | None = None  # draw this many times, with i = 0, 1, 2...
-    colors: list[str] = []  # with repeat: colour i is colors[i % len]
+    repeat: Num | None = None
+    colors: list[str] = []
 
     @field_validator("fill")
     @classmethod
@@ -140,7 +127,7 @@ class Shape(BaseModel):
             check_formula(n)
         if kinds[0] == "line" and not self.stroke:
             raise ValueError("a line needs a stroke colour")
-        if kinds[0] != "line" and not (self.fill or self.stroke or self.colors):  # fill "floor": the floor beside it
+        if kinds[0] != "line" and not (self.fill or self.stroke or self.colors):
             raise ValueError("a shape needs a fill, a stroke or colors")
         return self
 
@@ -148,8 +135,8 @@ class Shape(BaseModel):
 class After(BaseModel):
     """A state that ends by itself: a running dishwasher is clean an hour later."""
     minutes: float = Field(gt=0)
-    to: str  # the state it moves to
-    say: str = ""  # what people near it notice then: "The dishwasher beeps: it's done."
+    to: str
+    say: str = ""
 
 
 class StateRule(BaseModel):
@@ -157,15 +144,15 @@ class StateRule(BaseModel):
     solid: bool | None = None
     see_through: bool | None = None
     blocks_sound: bool | None = None
-    noise: str = ""  # a sound it makes all the time in this state ("the TV playing"): heard nearby, covers quiet talk
-    reach: int = 8  # how many tiles away the noise is heard
-    after: After | None = None  # it moves to another state by itself after some minutes
+    noise: str = ""
+    reach: int = 8
+    after: After | None = None
 
 
 class TileChange(BaseModel):
     """Change the floor under the person: mowing turns grass into cut grass."""
-    to: str  # a tile kind
-    only: str = ""  # only if the floor is this kind now ("" = any floor)
+    to: str
+    only: str = ""
 
 
 class Cover(BaseModel):
@@ -178,38 +165,36 @@ class Cover(BaseModel):
 
 class Noise(BaseModel):
     """A sound the use makes, heard by everyone within `reach` tiles (about half as far through walls)."""
-    sound: str  # "a lawn mower roaring"
+    sound: str
     reach: int = 10
 
 
 class Effect(BaseModel):
     """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
-    go: Literal["here", "seat", "person"] | None = None  # walk to the object, onto it (a seat), or to the person
-    wait: float | None = None  # take this many minutes
-    door: Literal["open", "closed"] | None = None  # open or close the object (doors)
-    state: str | None = None  # put the object in this state ("on")
-    hold: str | None = None  # the person now holds this ("a coffee")
-    drop: str | None = None  # they stop holding it; "*" = the thing they hold
-    give: str | None = None  # the person the use is for now holds this (with for_each_person)
-    add: str | None = None  # put a new object of this kind beside this one
-    remove: bool | None = None  # take this object off the map
-    tile: TileChange | None = None  # change the floor under the person
-    take_along: bool | None = None  # true: the object follows the person from now on (pushed, carried); false: let go
-    cover: Cover | None = None  # walk over a patch of floor, doing something on every tile
-    noise: Noise | None = None  # make a sound people nearby hear
-    # objects in hands and containers (docs/OBJECTS.md); "the object" is the one the use belongs to
-    take: bool | None = None  # the object goes into the person's hands
-    put: bool | None = None  # the object (in their hands) goes onto a surface beside them, or the floor
-    put_in: str | None = None  # the object goes into the nearest object of this kind or id (they walk there): "bin"
-    hand_to: bool | None = None  # the object goes into the hands of the person the use is for (with for_each_person)
-    gone: bool | None = None  # the object is taken away (not finished: see finish)
-    # this use finishes the object, and what's left: "empty bottle", or "" for nothing. The kind's author decides
-    # which uses finish it (Drink, Eat; not "Roll it on the floor") and what each leaves. Consumables only
-    # (docs/CATEGORIES.md). `true` is the old form: it reads the kind's old `leaves`.
+    go: Literal["here", "seat", "person"] | None = None
+    wait: float | None = None
+    door: Literal["open", "closed"] | None = None
+    state: str | None = None
+    hold: str | None = None
+    drop: str | None = None
+    give: str | None = None
+    add: str | None = None
+    remove: bool | None = None
+    tile: TileChange | None = None
+    take_along: bool | None = None
+    cover: Cover | None = None
+    noise: Noise | None = None
+    # docs/OBJECTS.md
+    take: bool | None = None
+    put: bool | None = None
+    put_in: str | None = None
+    hand_to: bool | None = None
+    gone: bool | None = None
+    # docs/CATEGORIES.md (Finishing)
     finish: str | bool | None = None
-    becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
-    make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
-    take_out: str | None = None  # one object of this kind from inside the object, into the person's hands
+    becomes: str | None = None
+    make: str | None = None
+    take_out: str | None = None
 
     @model_validator(mode="after")
     def _one(self):
@@ -220,14 +205,14 @@ class Effect(BaseModel):
 
 class Use(BaseModel):
     """Something you can do with an object: an item in its right-click menu, and an action people can take."""
-    label: str  # the menu text; {the} is the object ("the fridge"), {name} a person (with for_each_person)
-    say: str | list[str] = ""  # how a step reads ("make a coffee and bring it to {name}"); a list: one per walk
-    for_each_person: bool = False  # one menu item per person here: "Make a coffee for Priya"
-    when: When | None = None  # only for objects with this label or shape
-    if_state: str = ""  # only when the object is in this state
-    if_carried: bool | None = None  # only while this person pushes or carries it (true), or while they don't (false)
-    if_holding: str = ""  # only when the person holds this; "*" = anything. {held} in the label is the thing
-    prefill: str = ""  # instead of effects: put this text in the Do box, for the player to finish
+    label: str
+    say: str | list[str] = ""
+    for_each_person: bool = False
+    when: When | None = None
+    if_state: str = ""
+    if_carried: bool | None = None
+    if_holding: str = ""
+    prefill: str = ""
     effects: list[Effect] = []
 
     @model_validator(mode="after")
@@ -250,39 +235,34 @@ class Category(BaseModel):
     Each level passes its defaults and requirements down."""
     label: str
     desc: str = ""
-    # what every kind in it is unless the kind says otherwise: food is carried and has Eat
     defaults: dict = {}
-    # what every kind in it must write itself (no default can stand in): a consumable needs a use that finishes
-    # it ("finish")
     requires: list[str] = []
 
 
 class Kind(BaseModel):
-    # its home category: where it sits in the tree, and the first place its shared attributes come from
     category: str = "other"
-    # more categories it takes attributes from: a candle's home is "lighting", and it's also "consumable"
     also: list[str] = []
-    consumable: bool = False  # it can be finished (given by the "consumable" category), by its finishing uses
-    leaves: str | None = None  # old: what's left, before uses said it. Read into its finishing uses on load
-    aliases: list[str] = []  # other names for it: "couch" for a sofa
-    size: tuple[int, int] = (1, 1)  # default size in tiles
-    letter: str = ""  # on the builder's text map
-    solid: bool = False  # people can't walk through it
-    seat: bool = False  # people can end a walk on it and sit
-    see_through: bool = False  # it doesn't block sight
-    color: str = "#8a6a4a"  # one colour for it: the builder's picture and the palette chip
-    default_state: str = ""  # the state of one with no state set (doors: "open")
-    states: list[str] = []  # the states it can be in
-    state_rules: dict[str, StateRule] = {}  # how a state changes its behaviour: a closed door is solid
+    consumable: bool = False
+    leaves: str | None = None
+    aliases: list[str] = []
+    size: tuple[int, int] = (1, 1)
+    letter: str = ""
+    solid: bool = False
+    seat: bool = False
+    see_through: bool = False
+    color: str = "#8a6a4a"
+    default_state: str = ""
+    states: list[str] = []
+    state_rules: dict[str, StateRule] = {}
     blocks_sound: bool = False
-    surface: bool = False  # things with on_top can stand on it: tables, desks, counters, shelves
-    on_top: bool = False  # small: it can stand on a surface, sharing its tile (a mug, a fruit bowl); never solid
-    portable: bool = False  # people can pick it up and carry it in their hands (an apple, a mug, a lighter)
-    contains: dict[str, int] = {}  # what's in a new one, by kind and count: a fruit bowl {"apple": 3, "banana": 2}
-    in_wall: bool = False  # it stands in a wall, in place of wall tiles: doors, gates. Every tile is a doorway.
-    look: list[Shape] | dict[str, list[Shape]] = []  # one look, or one per state
+    surface: bool = False
+    on_top: bool = False
+    portable: bool = False
+    contains: dict[str, int] = {}
+    in_wall: bool = False
+    look: list[Shape] | dict[str, list[Shape]] = []
     uses: list[Use] = []
-    made_in_play: bool = False  # drawn by the game when someone brought one out mid-scene; worth a look in the builder
+    made_in_play: bool = False
 
     @field_validator("color")
     @classmethod
@@ -298,7 +278,7 @@ class Kind(BaseModel):
         named |= {r.after.to for r in self.state_rules.values() if r.after}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
-        for u in self.uses:  # the old form, finish true with `leaves` on the kind: the leftover moves onto the use
+        for u in self.uses:  # old entries: finish true, with `leaves` on the kind (docs/CATEGORIES.md)
             for e in u.effects:
                 if e.finish is True:
                     e.finish = self.leaves or ""
@@ -308,12 +288,10 @@ class Kind(BaseModel):
 
 
 def finishing(k: Kind) -> list:
-    """The uses its author marked as finishing it ("Drink {the}")."""
     return [u for u in k.uses if leftover(u) is not None]
 
 
 def leftover(u) -> str | None:
-    """What this use leaves when it finishes the thing ("empty bottle", "" nothing); None if it doesn't finish it."""
     return next((e.finish for e in u.effects if isinstance(e.finish, str)), None)
 
 
@@ -327,9 +305,9 @@ def _check_adds(kinds: dict) -> None:
 
 class PaletteItem(BaseModel):
     kind: str
-    name: str = ""  # shown in the builder; "" = the kind
-    size: tuple[int, int] | None = None  # "" = the kind's size
-    swatch: str = ""  # "" = the kind's colour
+    name: str = ""
+    size: tuple[int, int] | None = None
+    swatch: str = ""
 
 
 Cover.model_rebuild()
@@ -338,7 +316,7 @@ Cover.model_rebuild()
 class TileKind(BaseModel):
     """A kind of floor. Maps store a tile's floor as this name, or (older maps) as its colour."""
     color: str
-    stripe: str = ""  # every other row in this colour: mowing stripes
+    stripe: str = ""
     aliases: list[str] = []
 
     @field_validator("color", "stripe")
@@ -349,8 +327,8 @@ class TileKind(BaseModel):
 
 class Catalog(BaseModel):
     categories: dict[str, Category] = {}
-    requires: list[str] = []  # fields every kind must give itself: "category", "look"
-    moved: dict[str, str] = {}  # old category path -> new ("food" -> "consumable/food"), applied to paths under it too
+    requires: list[str] = []
+    moved: dict[str, str] = {}
     objects: dict[str, Kind]
     tiles: dict[str, TileKind] = {}
     palette: list[PaletteItem] = []
@@ -385,24 +363,20 @@ class Catalog(BaseModel):
 
 
 def ancestors(category: str) -> list[str]:
-    """A category and every one above it, top first: "consumable/drink/alcohol" -> consumable, consumable/drink,
-    consumable/drink/alcohol."""
     parts = category.split("/")
     return ["/".join(parts[: i + 1]) for i in range(len(parts))]
 
 
 def chain(category: str, also: list[str] = ()) -> list[str]:
-    """Every category a kind takes attributes from, weakest first: its extra categories (the first listed
-    strongest), then its home category from the top down. The kind's own fields beat all of them."""
+    """Weakest first; see docs/CATEGORIES.md."""
     order = [c for extra in reversed(list(also)) for c in ancestors(extra)] + ancestors(category)
     return list(reversed(dict.fromkeys(reversed(order))))  # a category reached twice counts where it's strongest
 
 
 def _missing(k: "Kind", categories: dict, root: list[str]) -> list[str]:
-    """Required fields this kind doesn't give itself: the catalog's own (`requires`), then each category's."""
     own = k.model_dump(exclude_unset=True)
     need = list(root) + [f for c in chain(k.category, k.also) if c in categories for f in categories[c].requires]
-    # "finish": one of its own uses finishes it (a default use doesn't count: what's left is the author's to say)
+    # "finish" needs a use of its own: a category's default use can't say what's left
     return [f for f in dict.fromkeys(need) if (not finishing(k) if f == "finish" else own.get(f) in (None, "", [], {}))]
 
 
@@ -410,29 +384,26 @@ def load(path: Path = FILE) -> Catalog:
     return Catalog.model_validate(json.loads(path.read_text()))
 
 
-# Entries you made in the workshop: one file each, git-ignored like your scenarios. Loaded after the built-in ones.
 MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
 
 CATALOG = load()
 CATEGORIES = CATALOG.categories
 MOVED = CATALOG.moved
 REQUIRES = CATALOG.requires
-BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
-RAW: dict[str, Kind] = {}  # each kind as written, which is what gets saved
-KINDS: dict[str, Kind] = {}  # each kind with its category's defaults filled in: what the game reads
+BASE = set(CATALOG.objects) | set(CATALOG.tiles)
+RAW: dict[str, Kind] = {}
+KINDS: dict[str, Kind] = {}
 TILES: dict[str, TileKind] = {}
-# derived lists, for code that asks "can I walk through this kind?"
 BLOCKING: set[str] = set()
 SEATS: set[str] = set()
 SEE_THROUGH: set[str] = set()
 ALIASES: dict[str, str] = {}
 DEFAULT_SIZE: dict[str, tuple[int, int]] = {}
 LETTERS: dict[str, str] = {}
-VERSION = [0]  # goes up whenever the catalog changes, so the browser knows to fetch it again
+VERSION = [0]  # so the browser knows to fetch the catalog again
 
 
 def current(category: str) -> str:
-    """A category path after renames (MOVED): "food/fruit" is "consumable/food/fruit" now."""
     for old, new in MOVED.items():
         if category == old or category.startswith(old + "/"):
             return new + category[len(old):]
@@ -440,13 +411,10 @@ def current(category: str) -> str:
 
 
 def missing(k: Kind) -> list[str]:
-    """Required fields this kind doesn't give itself (the catalog's and its categories' `requires`)."""
     return _missing(k, CATEGORIES, REQUIRES)
 
 
 def resolve(k: Kind) -> Kind:
-    """A kind with its categories' defaults filled in (`chain`: extra categories, then home from the top down),
-    then its own fields. A kind with uses of its own keeps only those; one with none gets its categories'."""
     if not CATEGORIES:
         return k
     base: dict = {}
@@ -466,7 +434,6 @@ def _put(name: str, raw: Kind) -> None:
 
 
 def defaults_of(category: str, also: list[str] = ()) -> dict:
-    """The defaults a kind in these categories gets (for the objects tab and the builder)."""
     out: dict = {}
     for c in chain(category, also):
         out.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
@@ -474,7 +441,6 @@ def defaults_of(category: str, also: list[str] = ()) -> dict:
 
 
 def finish_problems(name: str, k: Kind) -> list[str]:
-    """A use marked `finish` on something that isn't consumable can't work (a sofa can't be finished)."""
     if k.consumable:
         return []
     return [f"{name}: use {u.label!r} finishes it, but it isn't consumable (put it in a consumable category, or "
@@ -482,8 +448,6 @@ def finish_problems(name: str, k: Kind) -> list[str]:
 
 
 def in_category(kind: str, want: str) -> bool:
-    """Is this kind in that category, at any level, home or extra? `want` is a path ("consumable/drink") or
-    its last part ("drink")."""
     k = KINDS.get(kind)
     if not k:
         return False
@@ -496,7 +460,7 @@ def is_category(want: str) -> bool:
 
 
 def _derive() -> None:
-    """Fill the lists other modules imported. Changed in place, so their references stay good."""
+    """Changed in place, so modules that imported these sets keep seeing the current ones."""
     for d in (BLOCKING, SEATS, SEE_THROUGH, ALIASES, DEFAULT_SIZE, LETTERS):
         d.clear()
     BLOCKING.update(k for k, v in KINDS.items() if v.solid)
@@ -505,7 +469,7 @@ def _derive() -> None:
     ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases if a not in KINDS})  # a kind is never hidden by another's alias
     DEFAULT_SIZE.update({k: v.size for k, v in KINDS.items()})
     LETTERS.update({k: v.letter for k, v in KINDS.items() if v.letter})
-    for k in sorted(KINDS):  # no letter of its own: one from its name that nothing else uses
+    for k in sorted(KINDS):
         if k not in LETTERS:
             used = set(LETTERS.values())
             c = next((c for c in k + k.upper() if c.isalpha() and c not in used), "")
@@ -515,22 +479,20 @@ def _derive() -> None:
 
 
 def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
-    """Add entries (already checked or not) for this run. Existing names are kept: a scenario's saved copy of an
-    entry never replaces the catalog's."""
     tiles = {n: TileKind.model_validate(t) for n, t in (tiles or {}).items() if n not in TILES}
     TILES.update(tiles)
     objs = {n: Kind.model_validate(k) for n, k in (objects or {}).items() if n not in KINDS}
     for n, k in objs.items():
         k.category, k.also = current(k.category), [current(c) for c in k.also if current(c) in CATEGORIES]
-        if k.category not in CATEGORIES:  # a category since removed: unsorted until someone sorts it
+        if k.category not in CATEGORIES:
             logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
             k.category = "other"
         if resolve(k).consumable and k.uses and not finishing(k):
-            # written when `gone` meant "used up": read it as finishing, its meaning then (the file stays as it is)
+            # old entries used `gone` for finishing (docs/CATEGORIES.md)
             k.uses = [u.model_copy(update={"effects": [x.model_copy(update={"gone": None, "finish": k.leaves or ""})
                                                        if x.gone else x for x in u.effects]}) for u in k.uses]
         gaps = [f for f in missing(k) if f != "category"]
-        if gaps:  # made before the requirement: kept, and listed in the objects tab until someone fills it in
+        if gaps:  # made before the requirement: kept, and listed in the objects tab
             logging.getLogger("rehearsal").warning("catalog: %s needs %s", n, ", ".join(gaps))
     for n, k in objs.items():
         _put(n, k)
@@ -539,7 +501,6 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
 
 
 def reload() -> None:
-    """Built-in entries, then yours (catalog/mine/*.json). A broken file of yours is skipped, with a warning."""
     KINDS.clear()
     RAW.clear()
     TILES.clear()
@@ -553,11 +514,11 @@ def reload() -> None:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
-            for kind, cat in (d.get("sorted") or {}).items():  # sorted in the objects tab (sort())
+            for kind, cat in (d.get("sorted") or {}).items():
                 cat = current(cat)
                 if kind in RAW and cat in CATEGORIES:
                     _put(kind, RAW[kind].model_copy(update={"category": cat}))
-            for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
+            for other, kind in (d.get("aliases") or {}).items():
                 if kind in RAW and other not in KINDS and other not in RAW[kind].aliases:
                     _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
         except (ValueError, ValidationError) as e:
@@ -569,8 +530,6 @@ reload()
 
 
 def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, new_category: str = "") -> Kind | TileKind:
-    """Check a new entry against the catalog as it is. Raises ValueError saying what's wrong. An object must name
-    its category; "other" only with `new_category`, the category it would need (docs/CATEGORIES.md)."""
     name = name.lower().strip()
     if not name:
         raise ValueError("give it a name")
@@ -613,14 +572,13 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, n
 
 
 def save_entry(name: str, entry: Kind | TileKind, new_category: str = "") -> Path:
-    """Save one of yours to catalog/mine/<name>.json and add it now (replacing your earlier version)."""
     name = name.lower().strip()
     MINE.mkdir(parents=True, exist_ok=True)
     section = "tiles" if isinstance(entry, TileKind) else "objects"
     path = MINE / (re.sub(r"[^a-z0-9]+", "_", name).strip("_") + ".json")
     data = entry.model_dump(exclude_none=True, exclude_defaults=True)
     if section == "objects":
-        data = {"category": entry.category, **data}  # always written, "other" too, so it's easy to find and sort
+        data = {"category": entry.category, **data}  # written even when "other" (the default), so it's easy to find
         if entry.category == "other":
             _unsorted(name, new_category)
     path.write_text(json.dumps({section: {name: data}}, indent=2) + "\n")
@@ -633,8 +591,6 @@ def save_entry(name: str, entry: Kind | TileKind, new_category: str = "") -> Pat
 
 
 def category_list() -> str:
-    """The categories for prompts, one per path, with what each gives its kinds and requires of them:
-    "consumable [gives consumable] [requires finish]; consumable/drink (...) [gives portable, Drink {the}]; ..."."""
     def gives(c: str) -> str:
         d, out = CATEGORIES[c].defaults, ""
         if d:
@@ -647,8 +603,6 @@ def category_list() -> str:
 
 
 def _unsorted(name: str, idea: str = "") -> None:
-    """Something saved as "other": a line in the gap log with the category it would need, so the list can grow
-    (docs/CATEGORIES.md)."""
     from datetime import datetime
     from rehearsal.draft import GAPS_DIR
     try:
@@ -663,8 +617,6 @@ def _unsorted(name: str, idea: str = "") -> None:
 
 
 def sort(kind: str, category: str) -> None:
-    """Move a kind to another category (the objects tab). Kept in catalog/mine/_sorted.json, so it works for
-    built-in kinds too, and loaded after every entry."""
     if kind not in KINDS:
         raise ValueError(f"no kind of object called {kind}")
     category = current(category)
@@ -680,7 +632,6 @@ def sort(kind: str, category: str) -> None:
 
 
 def listing() -> list[dict]:
-    """Every kind, for the objects tab: what it is, where it's sorted, and where it came from."""
     out = []
     for name, k in sorted(KINDS.items()):
         out.append({"name": name, "category": k.category, "also": k.also,
@@ -692,7 +643,7 @@ def listing() -> list[dict]:
                                                ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound),
                                                ("consumable", k.consumable)) if on],
                     "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains,
-                    "finishes": {u.label: leftover(u) for u in finishing(k)},  # use -> what it leaves
+                    "finishes": {u.label: leftover(u) for u in finishing(k)},
                     "from_category": sorted(x for x in defaults_of(k.category, k.also)
                                             if x not in RAW.get(name, k).model_dump(exclude_unset=True)
                                             and not (x == "uses" and RAW.get(name, k).uses))})
@@ -700,7 +651,6 @@ def listing() -> list[dict]:
 
 
 def save_alias(other: str, kind: str) -> None:
-    """Another name for a kind, kept in catalog/mine/_aliases.json (a built-in entry can't be replaced)."""
     other, kind = other.lower().strip(), kind.lower().strip()
     path = MINE / "_aliases.json"
     d = json.loads(path.read_text()) if path.exists() else {"aliases": {}}
@@ -712,11 +662,10 @@ def save_alias(other: str, kind: str) -> None:
 
 
 def entries_used(room) -> dict:
-    """The entries a map uses that aren't built in, to save inside a scenario: it then loads anywhere."""
     from rehearsal.state import Room  # noqa: F401 (room is a Room)
     objs = {f.kind for f in room.furniture if f.kind in KINDS and f.kind not in BASE}
     tls = {tile_kind(c.floor) for c in room.key.values()} - BASE - {""}
-    for k in objs:  # tiles its uses change to
+    for k in objs:
         for u in KINDS[k].uses:
             for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
                 if e.tile:
@@ -730,7 +679,6 @@ def entries_used(room) -> dict:
 
 
 def tile_kind(floor: str) -> str:
-    """The tile kind of a tile's floor: its name, or for older maps the kind with that colour. "" is grass."""
     if not floor:
         return "grass"
     if floor in TILES:
@@ -738,15 +686,13 @@ def tile_kind(floor: str) -> str:
     return next((n for n, t in TILES.items() if t.color.lower() == floor.lower()), "")
 
 
-# ---------------------------------------------------------------- objects on a map
-# (f is a state.Furniture; not imported here, so the catalog loads before everything else)
+# f below is a state.Furniture, not imported so the catalog loads before everything else
 
 def tiles(f) -> set[tuple[int, int]]:
     return {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
 
 
 def in_wall(f) -> bool:
-    """A door, gate or anything else that stands in a wall: its tiles are doorways."""
     k = KINDS.get(f.kind)
     return bool(k and k.in_wall)
 
@@ -757,7 +703,6 @@ def state(f) -> str:
 
 
 def rule(f, what: str) -> bool:
-    """solid, see_through or blocks_sound, for this object in its current state."""
     k = KINDS.get(f.kind)
     if not k:
         return False
@@ -767,18 +712,15 @@ def rule(f, what: str) -> bool:
 
 
 def doorways(room) -> set[tuple[int, int]]:
-    """Every tile of every object that stands in a wall."""
     return {t for f in room.furniture if in_wall(f) for t in tiles(f)}
 
 
 def kind_of(name: str) -> str:
-    """The kind for a name someone used: 'couch' -> 'sofa'. Unknown names stay as they are."""
     n = name.lower().strip()
     return ALIASES.get(n, n)
 
 
 def for_browser() -> dict:
-    """What the map in the browser needs: every kind's look, and the builder's palette."""
     pal = [{"kind": p.kind, "name": p.name or p.kind, "size": list(p.size or KINDS[p.kind].size),
             "swatch": p.swatch or KINDS[p.kind].color} for p in CATALOG.palette]
     return {"categories": {k: v.model_dump() for k, v in CATEGORIES.items()},

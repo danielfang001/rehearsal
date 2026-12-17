@@ -1,12 +1,5 @@
 """The front door of a deployed copy (docs/DEPLOY.md): accounts, logins, and one game server per account.
 
-Accounts live in a SQLite database (REHEARSAL_DATA/users.db): a name and a salted scrypt hash of the password.
-Logging in sets a signed cookie for 30 days. Each account gets its own folder (REHEARSAL_DATA/users/<name>) and its
-own game server (rehearsal.server on a free local port), started on its first request, so one account's games,
-scenarios, people and catalog never mix with another's. This server shows the built web app and forwards /api/...
-to the logged-in account's game server.
-
-Making an account needs the invite code REHEARSAL_INVITE, so a stranger who finds the address can't sign up.
 Run: uvicorn rehearsal.gate:app --host 0.0.0.0 --port 8000
 """
 
@@ -40,8 +33,6 @@ app = FastAPI()
 _lock = threading.Lock()
 
 
-# --- accounts ---
-
 def _db() -> sqlite3.Connection:
     DATA.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(DATA / "users.db")
@@ -54,7 +45,6 @@ def _hash(password: str, salt: bytes) -> bytes:
 
 
 def make_account(name: str, password: str) -> str:
-    """'' if made, else why not."""
     if not NAME.match(name):
         return "Use 2 to 24 lower-case letters, digits, _ or -."
     if len(password) < 8:
@@ -77,8 +67,6 @@ def check_password(name: str, password: str) -> bool:
     return hmac.compare_digest(_hash(password, row[0]), row[1])
 
 
-# --- the login cookie: "<name>.<expires>.<signature>" ---
-
 def _secret() -> bytes:
     p = DATA / "cookie_secret"
     with _lock:
@@ -99,15 +87,12 @@ def make_cookie(name: str) -> str:
 
 
 def who(request: Request) -> str:
-    """The logged-in account's name, or ''."""
     name, _, rest = request.cookies.get(COOKIE, "").partition(".")
     expires, _, sig = rest.partition(".")
     if not (name and expires.isdigit() and sig) or int(expires) < time.time():
         return ""
     return name if hmac.compare_digest(sig, _sign(f"{name}.{expires}")) else ""
 
-
-# --- one game server per account ---
 
 _games: dict[str, tuple[int, subprocess.Popen]] = {}
 
@@ -119,7 +104,6 @@ def _free_port() -> int:
 
 
 def game_port(name: str) -> int:
-    """The port of this account's game server, started if it isn't running."""
     with _lock:
         if name in _games and _games[name][1].poll() is None:
             return _games[name][0]
@@ -148,7 +132,6 @@ def game_port(name: str) -> int:
 
 @app.get("/account")
 def account(request: Request):
-    """Who's logged in, for the pause menu's Log out button."""
     name = who(request)
     return {"name": name} if name else Response(status_code=401)
 
@@ -160,8 +143,7 @@ async def forward(path: str, request: Request):
         return Response(status_code=401)
     from fastapi.concurrency import run_in_threadpool
     port = await run_in_threadpool(game_port, name)
-    # turns can take minutes. trust_env=False: the game is on this machine, so a system proxy (a VPN app) must
-    # not see these calls; through one they came back 503
+    # turns can take minutes. trust_env=False: through a system proxy (a VPN app) these local calls came back 503
     async with httpx.AsyncClient(timeout=httpx.Timeout(600, connect=10), trust_env=False) as client:
         r = await client.request(request.method, f"http://127.0.0.1:{port}/api/{path}",
                                  params=request.query_params, content=await request.body(),
@@ -169,8 +151,6 @@ async def forward(path: str, request: Request):
     keep = {k: v for k, v in r.headers.items() if k.lower() in ("content-type", "cache-control")}
     return Response(r.content, status_code=r.status_code, headers=keep)
 
-
-# --- the login page ---
 
 PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>Rehearsal: log in</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -238,7 +218,6 @@ def logout():
 
 @app.middleware("http")
 async def _must_log_in(request: Request, call_next):
-    """The web app's pages need a login; the login pages and /api (which answers 401 itself) don't."""
     p = request.url.path
     if p.startswith("/api/") or p in ("/login", "/signup", "/logout") or who(request):
         return await call_next(request)

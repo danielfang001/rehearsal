@@ -1,9 +1,4 @@
 // The Characters tab on the start screen: the character library (backend/src/rehearsal/library.py).
-// A card per character on the left; the picked one's file on the right, as a form.
-//
-// The form is built from the field list the backend sends (GET /api/characters/fields): each field says how to
-// show it ("short", "long", "lines", "rows", "face", "color", "readonly", "hidden"). A new field added in
-// library.py shows up here with no change to this file. Every change saves at once.
 
 import { AGES, BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS, type Looks } from "./face";
 
@@ -23,13 +18,13 @@ async function call<T>(path: string, method = "GET", body?: unknown): Promise<T>
   return res.json();
 }
 
-const SHIRT = "#7a8a9a"; // portraits without a colour
+const SHIRT = "#7a8a9a";
 
 export class CharactersTab {
   private list: CharacterFile[] = [];
   private fields: Field[] = [];
   private picked = ""; // a character id, or "new"
-  private note = ""; // the last reply from Claude, or an error
+  private note = "";
   private asking = false;
   private deleteArmed = false;
   private saving: Promise<void> = Promise.resolve();
@@ -48,7 +43,6 @@ export class CharactersTab {
     this.render();
   }
 
-  /** Show only one character's form (the builder's "More…"): no list, the same fields and saving. */
   async openOne(id: string) {
     [this.list, this.fields] = await Promise.all([call<CharacterFile[]>(""), call<Field[]>("/fields")]);
     this.picked = id;
@@ -62,7 +56,6 @@ export class CharactersTab {
     this.renderDetail();
   }
 
-  // ------------------------------------------------------------ the cards
 
   private renderList() {
     const card = (c: CharacterFile) => `<div class="lvl char ${this.picked === c.id ? "sel" : ""}" data-id="${c.id}">
@@ -80,7 +73,6 @@ export class CharactersTab {
     }
   }
 
-  // ------------------------------------------------------------ the picked character's file
 
   private renderDetail() {
     const d = this.detailEl;
@@ -124,7 +116,6 @@ export class CharactersTab {
     this.wire(c);
   }
 
-  /** True while the fields that make someone act like themselves are mostly empty. */
   private thin(c: CharacterFile) {
     const filled = ["sayings", "when_upset", "unsaid", "habits"].filter((k) => {
       const v = c[k];
@@ -133,7 +124,6 @@ export class CharactersTab {
     return filled.length < 2;
   }
 
-  /** One field of the form, by its kind. */
   private field(f: Field, c: CharacterFile): string {
     const v = c[f.name];
     const hint = f.hint ? `<small>${esc(f.hint)}</small>` : "";
@@ -162,7 +152,6 @@ export class CharactersTab {
     }
   }
 
-  /** A dropdown of "you" and every other character (by name; the value is their id). */
   private whoPicker(key: string, cur: string, self: string): string {
     const opts: [string, string][] = [["", "Who…"], ["you", "You"],
       ...this.list.filter((o) => o.id !== self).map((o): [string, string] => [o.id, o.name])];
@@ -190,14 +179,12 @@ export class CharactersTab {
 
   private wire(c: CharacterFile) {
     const d = this.detailEl;
-    // plain fields save when you leave them
     for (const el of d.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>("[data-f]")) {
       el.onchange = () => {
         const v = el.hasAttribute("data-lines") ? el.value.split("\n").map((s) => s.trim()).filter(Boolean) : el.value;
         this.save({ [el.dataset.f!]: v }, el.dataset.f === "name" || el.dataset.f === "color");
       };
     }
-    // the face: each part saves and redraws
     for (const el of d.querySelectorAll<HTMLInputElement | HTMLSelectElement>("[data-look]")) {
       el.onchange = () => {
         const part = el.dataset.look!;
@@ -208,7 +195,6 @@ export class CharactersTab {
         this.save({ looks }, true);
       };
     }
-    // lists of records: edit, add, remove
     for (const box of d.querySelectorAll<HTMLElement>("[data-rows]")) {
       const name = box.dataset.rows!;
       const read = () => [...box.querySelectorAll<HTMLElement>(".row")].map((r) =>
@@ -225,7 +211,6 @@ export class CharactersTab {
         d.querySelector<HTMLElement>(`[data-rows="${name}"] .row:last-of-type [data-k]`)?.focus();
       };
     }
-    // ask Claude
     const ask = d.querySelector<HTMLTextAreaElement>("#cAsk")!;
     const send = async (preset?: string) => {
       const text = preset ?? ask.value;
@@ -248,7 +233,6 @@ export class CharactersTab {
     const iv = d.querySelector<HTMLButtonElement>("#cInterview");
     if (iv) iv.onclick = () => send(`Interview me about ${c.name}, one question at a time.`);
     ask.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } };
-    // delete: a second click confirms
     d.querySelector<HTMLButtonElement>("#cDelete")!.onclick = async () => {
       if (!this.deleteArmed) { this.deleteArmed = true; return this.renderDetail(); }
       await call(`/${c.id}`, "DELETE");
@@ -260,9 +244,7 @@ export class CharactersTab {
     };
   }
 
-  /** Save some fields of the picked character. The change applies here at once; saves go to the server one at
-   * a time, in order, each with the whole file as it is now (two at once could undo each other).
-   * `redraw`: draw the form again when the save is back (the face or name changed). */
+  /** Saves go to the server one at a time, each with the whole file, because two at once could undo each other. */
   private save(patch: Record<string, unknown>, redraw = false) {
     const c = this.cur!;
     Object.assign(c, patch);
@@ -270,7 +252,7 @@ export class CharactersTab {
       try {
         const { scenarios, face, ...file } = c;
         const saved = await call<CharacterFile>(`/${c.id}`, "PUT", file);
-        c.face = saved.face; // drawn from the looks just saved
+        c.face = saved.face;
         c.updated = saved.updated;
         if (redraw && this.picked === c.id) this.renderDetail();
         this.renderList();

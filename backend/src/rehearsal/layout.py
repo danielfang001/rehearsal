@@ -1,29 +1,4 @@
-"""Layouts: a map described in plain terms, turned into tiles by code.
-
-Models are bad at tile coordinates, so a generated scenario describes its place like a floor plan:
-
-    {
-      "rows": [                                    # the building, from top (north) to bottom
-        {"height": 8, "rooms": [{"name": "open office", "width": 16, "desc": "...", "floor": "carpet"},
-                                {"name": "meeting room", "width": 7, "desc": "...", "floor": "carpet"}]},
-        {"height": 5, "rooms": [{"name": "kitchen", "width": 10, ...}, {"name": "hallway", "width": 13, ...}]}
-      ],
-      "doors": [{"between": ["open office", "meeting room"], "id": "meeting_door", "state": "closed"},
-                {"between": ["hallway", "sidewalk"], "id": "front_door", "label": "the front door"}],
-      "open_between": [["open office", "hallway"]],             # no wall at all between these two
-      "outside": [{"side": "south", "name": "sidewalk", "depth": 3, "kind": "sidewalk", "desc": "..."},
-                  {"side": "south", "name": "street", "depth": 4, "kind": "street", "desc": "..."}],
-      "furniture": [{"kind": "desk", "room": "open office", "place": "rows", "count": 6, "chairs": 1},
-                    {"kind": "counter", "room": "kitchen", "place": "north wall", "size": [6, 1],
-                     "label": "the coffee counter", "landmark": "coffee_machine"}]
-    }
-
-One tile is about a meter. Rooms in a row sit side by side with a one-tile wall between them; the last
-room in each row stretches so every row is as wide as the widest. `build()` returns a Room for state.py,
-and `check_map()` lists anything wrong with a map (blocked doors, places you can't reach). Scenario files
-can hold a "layout" instead of a "room"; characters can then say where they start with
-"start": "<room name, landmark or furniture id>" instead of "pos".
-"""
+"""Layouts: a map described as rooms in rows, turned into tiles by code (docs/MECHANISMS.md)."""
 
 from collections import deque
 from typing import Literal
@@ -35,12 +10,11 @@ from rehearsal.state import Area, Furniture, Rect, Room
 Tile = tuple[int, int]
 Side = Literal["north", "south", "east", "west"]
 
-# kinds, their other names and default sizes come from the catalog (backend/catalog/base.json)
 from rehearsal.catalog import ALIASES as KIND_ALIASES, BLOCKING, DEFAULT_SIZE, LETTERS, SEATS, doorways, in_wall  # noqa: E402
 from rehearsal.catalog import tiles as tiles_of  # noqa: E402
 from rehearsal.catalog import TILES  # noqa: E402
 
-FLOORS = {n: t.color for n, t in TILES.items() if not t.stripe}  # floors a new map can be built with, as colours
+FLOORS = {n: t.color for n, t in TILES.items() if not t.stripe}
 OUTSIDE_FLOOR = {"street": "asphalt", "road": "asphalt", "parking": "asphalt", "sidewalk": "sidewalk",
                  "patio": "stone", "yard": "grass", "lawn": "grass", "garden": "grass", "terrace": "stone"}
 
@@ -49,9 +23,9 @@ class RoomSpec(BaseModel):
     name: str
     width: int
     desc: str = ""
-    floor: str = "wood"  # a name from FLOORS or a hex colour
-    keep_width: bool = False  # last in its row: keep this width, and the space left over is wall (else it stretches)
-    gap_before: int = 0  # tiles of empty ground west of this room, so a room can sit in the middle of its row
+    floor: str = "wood"
+    keep_width: bool = False
+    gap_before: int = 0
 
 
 class Row(BaseModel):
@@ -60,7 +34,7 @@ class Row(BaseModel):
 
 
 class DoorSpec(BaseModel):
-    between: list[str]  # two room names, or a room and an outside strip
+    between: list[str]
     id: str = ""
     label: str = ""
     state: Literal["open", "closed"] = "open"
@@ -70,22 +44,22 @@ class OutsideSpec(BaseModel):
     side: Side
     name: str
     depth: int = 3
-    kind: str = "yard"  # street, sidewalk, patio, yard, parking...
+    kind: str = "yard"
     desc: str = ""
 
 
 class FurnSpec(BaseModel):
     kind: str
     room: str
-    place: str = "center"  # "north wall" / "south wall" / "east wall" / "west wall" / "center" / "corner" / "rows"
+    place: str = "center"
     count: int = 1
-    size: list[int] = []  # [length along the wall, depth]; default by kind
+    size: list[int] = []
     label: str = ""
     id: str = ""
     state: str = ""
-    chairs: int = 0  # chairs to put beside each piece (for desks and tables)
-    landmark: str = ""  # name for the spot next to it, usable as a place ("coffee_machine")
-    at: list[int] = []  # exact spot [x, y] counted from the room's north-west corner; overrides `place`
+    chairs: int = 0
+    landmark: str = ""
+    at: list[int] = []
 
 
 class Layout(BaseModel):
@@ -100,15 +74,12 @@ class LayoutError(ValueError):
     pass
 
 
-# ---------------------------------------------------------------- building
-
 def build(layout: Layout) -> tuple[Room, list[str]]:
-    """Turn a layout into a Room. Returns the room and warnings (things it had to skip)."""
     warnings: list[str] = []
     if not layout.rows or any(not r.rooms for r in layout.rows):
         raise LayoutError("a layout needs at least one row with at least one room")
 
-    # lot margins: outside strips stacked outward on each side, plus 2 tiles of lawn around everything
+    # 2 tiles of lawn around the building
     depth = {s: 2 + sum(o.depth for o in layout.outside if o.side == s) for s in ("north", "south", "east", "west")}
     inner_w = max(sum(r.width + r.gap_before for r in row.rooms) + len(row.rooms) - 1 for row in layout.rows)
     inner_h = sum(row.height for row in layout.rows) + len(layout.rows) - 1
@@ -116,10 +87,9 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
     building = Rect(x=bx, y=by, w=inner_w + 2, h=inner_h + 2)
     width, height = bx + building.w + depth["east"], by + building.h + depth["south"]
 
-    # rooms: rectangles of floor inside the building
     rects: dict[str, Rect] = {}
-    walls: set[Tile] = set()  # interior walls
-    gaps: set[Tile] = set()  # space in the building's rectangle that no room uses: it becomes outside
+    walls: set[Tile] = set()
+    gaps: set[Tile] = set()
     y = by + 1
     for i, row in enumerate(layout.rows):
         x = bx + 1
@@ -128,8 +98,8 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
                 gaps |= {(xx, yy) for xx in range(x, x + r.gap_before) for yy in range(y, y + row.height)}
                 x += r.gap_before
             last = j == len(row.rooms) - 1
-            w = r.width if not last else (bx + 1 + inner_w) - x  # last room stretches...
-            if last and r.keep_width and r.width < w:  # ...unless it keeps its width: the rest is empty ground
+            w = r.width if not last else (bx + 1 + inner_w) - x
+            if last and r.keep_width and r.width < w:
                 gaps |= {(xx, yy) for xx in range(x + r.width, x + w) for yy in range(y, y + row.height)}
                 w = r.width
             if r.name in rects:
@@ -144,16 +114,13 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
             walls |= {(xx, y) for xx in range(bx + 1, bx + 1 + inner_w)}
             y += 1
 
-    # the outline hugs the rooms: unused space, and any wall with no floor next to it, is outside ground
     floor = {(xx, yy) for r in rects.values() for xx in range(r.x, r.x + r.w) for yy in range(r.y, r.y + r.h)}
     near_floor = lambda t: any((t[0] + dx, t[1] + dy) in floor for dx in (-1, 0, 1) for dy in (-1, 0, 1))  # noqa: E731
     outdoor_tiles = {t for t in gaps | walls | _edge(building) if not near_floor(t)}
     walls -= outdoor_tiles
-    # inner walls left between a room and the unused space become outer walls
     walls |= {t for t in gaps if near_floor(t)}
     outdoors = [Rect(**s) for s in _segments(outdoor_tiles)]
 
-    # outside strips, stacked outward from the building
     out_rects: dict[str, tuple[Rect, OutsideSpec]] = {}
     offset = {s: 0 for s in depth}
     for o in layout.outside:
@@ -179,7 +146,6 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
     edge = _edge(building) - outdoor_tiles
 
     def shared(a: str, b: str) -> list[Tile]:
-        """Wall tiles with a's floor on one side and b's on the other."""
         ra, rb = room_of(a), room_of(b)
         out = []
         for t in walls | edge:
@@ -190,7 +156,6 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
                     out.append(t)
         return sorted(set(out))
 
-    # openings: no wall at all between two rooms. The gap's tiles count as part of the first room.
     openings: list[tuple[str, list[Tile]]] = []
     for a, b in (pair for pair in layout.open_between if len(pair) == 2):
         tiles = [t for t in shared(a, b) if t in walls]
@@ -212,7 +177,6 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
         ids.add(out)
         return out
 
-    # doors: in the middle of the shared wall
     door_of: dict[str, list[str]] = {}
     for d in layout.doors:
         if len(d.between) != 2:
@@ -234,7 +198,6 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
     for seg in _segments(walls):
         furniture.append(Furniture(id=new_id("wall"), kind="wall", **seg))
 
-    # areas: rooms first (small before big), then outside strips, then the lawn under everything
     areas = []
     for spec in (r for row in layout.rows for r in row.rooms):
         r = rects[spec.name]
@@ -255,7 +218,6 @@ def build(layout: Layout) -> tuple[Room, list[str]]:
 
     room = Room(width=width, height=height, building=building, outdoors=outdoors, furniture=furniture, areas=areas, spots={})
 
-    # furniture, one piece at a time, never cutting off part of a room
     landmarks: list[tuple[str, Furniture]] = []
     for spec in layout.furniture:
         kind = KIND_ALIASES.get(spec.kind.lower().strip(), spec.kind.lower().strip())
@@ -294,7 +256,6 @@ def _corner(t: Tile, b: Rect) -> bool:
 
 
 def _segments(tiles: set[Tile]) -> list[dict]:
-    """Merge wall tiles into horizontal runs (and leftover single tiles)."""
     out, left = [], set(tiles)
     for y in sorted({t[1] for t in tiles}):
         xs = sorted(x for x, yy in left if yy == y)
@@ -320,15 +281,12 @@ def _segments(tiles: set[Tile]) -> list[dict]:
 
 
 def blocked_tiles(room: Room) -> set[Tile]:
-    """Same rule as world_map.blocked: the building edge except doors, and blocking furniture."""
     from rehearsal.world_map import blocked
 
     return blocked(room)
 
 
 def _place(room: Room, r: Rect, kind: str, size: tuple[int, int], spec: FurnSpec, new_id, warnings: list[str]) -> list[Furniture]:
-    """Put `count` pieces in the room where the spec says, skipping any spot that would block a door
-    or cut the room in two."""
     placed = []
     for n in range(max(1, min(spec.count, 40))):
         ok = False
@@ -342,7 +300,7 @@ def _place(room: Room, r: Rect, kind: str, size: tuple[int, int], spec: FurnSpec
                 for _ in range(spec.chairs):
                     spot = _free_beside(room, f, prefer=(0, 1))
                     if spot:
-                        # spec_n -(n+1): it comes with piece n of that desk or table entry (the editor moves the desk instead)
+                        # negative spec_n: the chair belongs to piece n, so the editor moves the desk instead
                         room.furniture.append(Furniture(id=new_id("chair"), kind="chair", x=spot[0], y=spot[1],
                                                         spec=spec.id, spec_n=-(n + 1)))
                 ok = True
@@ -364,15 +322,14 @@ def _on_wall(r: Rect, f: Furniture, place: str) -> bool:
 
 
 def _candidates(r: Rect, size: tuple[int, int], place: str, n: int, count: int, at: list[int] | None = None):
-    """Spots to try, best first, for piece n of count."""
     L, D = size
     place = place.lower()
     x0, y0, x1, y1 = r.x, r.y, r.x + r.w - 1, r.y + r.h - 1
-    if at:  # an exact spot: try it first, then fall back like any other piece
+    if at:
         yield (x0 + at[0] + n * (L + 1), y0 + at[1], L, D)
     spread = lambda lo, hi, length: lo + max(0, ((hi - lo + 1 - length) * (2 * n + 1)) // (2 * max(count, 1)))  # noqa: E731
     tries = []
-    def along(first: int, lo: int, hi: int) -> list[int]:  # positions on a wall, nearest the preferred one first
+    def along(first: int, lo: int, hi: int) -> list[int]:
         return sorted(range(lo, hi + 1), key=lambda p: abs(p - first))
     if "north" in place:
         tries += [(p, y0, L, D) for p in along(spread(x0, x1, L), x0, x1 - L + 1)]
@@ -386,14 +343,12 @@ def _candidates(r: Rect, size: tuple[int, int], place: str, n: int, count: int, 
         corners = [(x0, y0), (x1 - L + 1, y0), (x0, y1 - D + 1), (x1 - L + 1, y1 - D + 1)]
         tries += [(cx, cy, L, D) for cx, cy in corners[n % 4:] + corners[:n % 4]]
     elif "row" in place or "grid" in place:
-        # desks in rows with an aisle: columns every L+2 tiles, rows every D+2 tiles
         cols = max(1, (r.w - 1) // (L + 2))
         cx, cy = n % cols, n // cols
         tries.append((x0 + 1 + cx * (L + 2), y0 + 1 + cy * (D + 2), L, D))
-    else:  # center
+    else:
         cx, cy = x0 + (r.w - L) // 2, y0 + (r.h - D) // 2
         tries.append((cx + (n - (count - 1) / 2).__floor__() * (L + 2), cy, L, D))
-    # fall back: anywhere in the room, scanning from the top left
     for yy in range(y0, y1 - D + 2):
         for xx in range(x0, x1 - L + 2):
             tries.append((xx, yy, L, D))
@@ -409,17 +364,15 @@ def _fits(room: Room, r: Rect, f: Furniture) -> bool:
         return False
     doors = list(doorways(room))
     if any(abs(t[0] - d[0]) + abs(t[1] - d[1]) <= 1 for t in tiles for d in doors):
-        return False  # keep doorways clear
+        return False
     if f.kind not in BLOCKING:
         return True
-    # would it cut off part of the room?
     before = blocked_tiles(room)
     free = [(x, y) for x in range(r.x, r.x + r.w) for y in range(r.y, r.y + r.h) if (x, y) not in before | tiles]
     return not free or len(_reach(room, free[0], before | tiles, r)) == len(free)
 
 
 def _reach(room: Room, start: Tile, walls: set[Tile], r: Rect | None = None) -> set[Tile]:
-    """Tiles reachable from start, up and down stairs too (unless kept inside r)."""
     from rehearsal.world_map import links
     stairs = links(room) if r is None else {}
     seen, q = {start}, deque([start])
@@ -436,7 +389,6 @@ def _reach(room: Room, start: Tile, walls: set[Tile], r: Rect | None = None) -> 
 
 
 def _free_beside(room: Room, f: Furniture, prefer: Tile = (0, 1)) -> Tile | None:
-    """A walkable tile next to a piece of furniture, on the `prefer` side first."""
     walls = blocked_tiles(room)
     taken = {(g.x, g.y) for g in room.furniture if g.kind == "chair"}
     sides = []
@@ -453,10 +405,7 @@ def _free_beside(room: Room, f: Furniture, prefer: Tile = (0, 1)) -> Tile | None
     return None
 
 
-# ---------------------------------------------------------------- checks
-
 def check_map(room: Room, people: dict[str, Tile] | None = None) -> list[str]:
-    """Everything wrong with a map, in plain words. Empty means it's fine."""
     from rehearsal.world_map import seat_at
 
     problems = []
@@ -502,14 +451,13 @@ def _area_name(room: Room, t: Tile) -> str:
 
 
 def start_tile(room: Room, where: str, taken: set[Tile]) -> Tile | None:
-    """Where a character starts: a landmark, a furniture id (a seat is sat on), a room name, or "tile:x,y"."""
     walls = blocked_tiles(room)
     target: Tile | None = None
     seats = SEATS
-    # a furniture id, or the landmark named on a piece of furniture ("back_sofa" is often both)
+    # a furniture id or a landmark name: "back_sofa" is often both
     f = next((f for f in room.furniture if f.id == where), None) \
         or next((f for f in room.furniture if f.landmark and f.landmark == where), None)
-    if f is not None and f.kind in seats:  # sit on it: the first free tile of the seat
+    if f is not None and f.kind in seats:
         for dy in range(f.h):
             for dx in range(f.w):
                 if (f.x + dx, f.y + dy) not in taken:
@@ -543,8 +491,6 @@ def start_tile(room: Room, where: str, taken: set[Tile]) -> Tile | None:
 
 
 def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
-    """A text picture of the map, for checking a layout by eye. # wall, + door, letters for furniture,
-    digits for people, . floor, , outside."""
     grid = [["," for _ in range(room.width)] for _ in range(room.height)]
     for y in range(room.height):
         for x in range(room.width):
@@ -571,15 +517,12 @@ def ascii_map(room: Room, people: dict[str, Tile] | None = None) -> str:
 
 
 def resolve_scenario(d: dict) -> tuple[dict, list[str]]:
-    """A scenario file as written (maybe with a "layout" and "start" places) -> one with a "room" and every
-    character's "pos". Returns the scenario and the problems found (empty if the map is fine)."""
     from rehearsal import catalog, library
-    d = library.apply(dict(d))  # people linked to a character file get who they are from it
+    d = library.apply(dict(d))
     if isinstance(d.get("room"), dict) and not d.get("things"):
-        # a scenario carries no objects, so every container starts full: a "filled" saved by mistake would leave
-        # the fruit bowl empty for good (docs/PROBLEMS.md, Thanksgiving's empty bowl)
+        # a scenario carries no objects, so containers start full; a saved "filled" would leave them empty for good
         d["room"] = {**d["room"], "furniture": [{k: v for k, v in f.items() if k != "filled"} for f in d["room"].get("furniture", [])]}
-    if d.get("catalog"):  # objects and floors made in the workshop, saved with the scenario
+    if d.get("catalog"):
         catalog.add_entries(d["catalog"].get("objects"), d["catalog"].get("tiles"))
     problems: list[str] = []
     if not d.get("room"):

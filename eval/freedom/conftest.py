@@ -1,11 +1,8 @@
-"""Freedom tests run the real engine with the real model, so they cost money and differ run to run.
+"""Freedom tests: the real engine with the real model. See DESIGN.md.
 
     cd backend && uv run pytest ../eval/freedom -q                 # every test once
     cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom -q  # each test 3 times
     cd backend && uv run pytest ../eval/freedom -q -k beer         # only some
-
-They are skipped when REHEARSAL_BACKEND=mock, so the offline checks never run them. What each test did (the
-plan, every line, who holds what at the end) is written to eval/freedom/runs/<time>/<test>.md.
 """
 import os
 import sys
@@ -38,7 +35,6 @@ def run(request):
 
 @pytest.fixture
 def play(request, run):
-    """play("thanksgiving") -> a Game; its record is saved when the test ends, pass or fail."""
     games: list[Game] = []
 
     def start(scenario: str) -> Game:

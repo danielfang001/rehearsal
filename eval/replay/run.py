@@ -4,8 +4,6 @@
     uv run --project backend python eval/replay/run.py s1e1 --from build    # redo from a stage on
     uv run --project backend python eval/replay/run.py s1e1 --only judge    # just one stage
     uv run --project backend python eval/replay/run.py s1e1 --runs 5        # play each moment 5 times (default 3)
-
-Cases are listed in eval/replay/cases.json. Everything a run makes goes in eval/replay/data/<case>/ (git ignores it).
 """
 
 import argparse
@@ -27,7 +25,6 @@ ORDER = CASE_STAGES + MOMENT_STAGES
 
 
 def done(stage: str, folder: Path, moment: str = "") -> bool:
-    """Whether a stage's output is already there."""
     m = folder / moment
     return {
         "transcript": (folder / "transcript.txt").exists(),
@@ -90,8 +87,7 @@ def main() -> int:
             if stage in ("transcript", "extract"):
                 getattr(stages, stage)(case, folder)
                 continue
-            # photos and describe: only the places of the moments being replayed, and they skip places
-            # already done, so a redo (--from / --only) first clears what they made before
+            # photos and describe skip places already done, so a redo (--from / --only) first clears what they made
             places = {m.place for m in Extracted.model_validate(read(folder / "extract.json")).moments if chosen(m)}
             if stage in only or (a.start and ORDER.index(stage) >= ORDER.index(a.start)):
                 for pl in places:

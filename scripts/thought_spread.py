@@ -1,12 +1,6 @@
-"""How much do the model's thought numbers change when the same moment is played again?
-
-Plays each moment below N times from the same start (same seed, so only the model differs) and reports, per
-person: their total mood change, their opinion change of you, and every thought and opinion change written.
+"""How much the model's thought numbers change when the same moment is played again. See docs/RIMWORLD.md, section 13.
 
     cd backend && uv run python ../scripts/thought_spread.py --runs 10 --out /tmp/spread.json
-
-Each run is one turn of the game (one or more scene calls), so 3 moments x 10 runs is about 30-60 calls.
-Background: docs/RIMWORLD.md, section 13.
 """
 
 import argparse

@@ -1,8 +1,4 @@
-"""One `claude -p` call that returns JSON, optionally with tools (web search, reading pictures).
-
-Uses your Claude Code login, like the game does. Settings files, skills and MCP servers are off, so each call
-only has the tools named here.
-"""
+"""One `claude -p` call that returns JSON. Settings, skills and MCP servers are off, so it has only the tools named here."""
 
 import json
 import subprocess
@@ -14,7 +10,6 @@ from rehearsal.llm import strict_schema
 
 def ask[T: BaseModel](system: str, prompt: str, schema: type[T], *, tools: list[str] | None = None,
                       dirs: list[str] | None = None, effort: str = "medium", timeout: int = 900) -> T:
-    """tools: built-in tools it may use, e.g. ["WebSearch", "WebFetch"] or ["Read"]. dirs: folders it may read."""
     tools = tools or []
     cmd = ["claude", "-p", "--model", "opus", "--effort", effort, "--system-prompt", system,
            "--json-schema", json.dumps(strict_schema(schema)), "--output-format", "json",

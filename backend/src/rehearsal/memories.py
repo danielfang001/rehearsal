@@ -1,13 +1,4 @@
-"""Long-term memories: when you end a rehearsal, Claude writes what each person would remember of it, in their own
-words. You keep, edit or drop each one; the kept ones go into the person's character file (library.py), and the
-next scenario with them puts them in their prompt ("they remember, from before today").
-
-Only people linked to a character file can keep memories (the example scenarios' people aren't in the library).
-Each person remembers only what they witnessed: the log filtered the same way their prompt is (perception.py).
-
-A rehearsal is practice. Something kept here is treated as having happened, so the review screen says to keep only
-what they should remember next time.
-"""
+"""Long-term memories: what each person remembers of a rehearsal, kept in their character file (docs/MECHANISMS.md)."""
 
 from __future__ import annotations
 
@@ -19,12 +10,12 @@ from rehearsal import library
 from rehearsal.perception import as_witnessed
 from rehearsal.state import World
 
-MAX_LINES = 80  # of each person's witnessed log, the most recent
+MAX_LINES = 80
 
 
 class PersonMemories(BaseModel):
-    character: str  # the character id in this scenario
-    memories: list[str]  # 0-3, first person, one or two sentences each
+    character: str
+    memories: list[str]
 
 
 class MemoriesOut(BaseModel):
@@ -62,8 +53,7 @@ def _block(w: World, c) -> str:
 
 
 def _mine(w: World, line, c) -> str | None:
-    """A log line as this person witnessed it. Their own lines say "Me (Sam)", because "you" here means the player
-    (the in-game prompt calls them "Sam (you)")."""
+    # "you" here means the player, so their own lines say "Me (Sam)"
     s = as_witnessed(w, line, c.id)
     if s and line.speaker == c.id:
         s = s.replace(f"] {c.name} (you)", f"] Me ({c.name})", 1)
@@ -71,7 +61,6 @@ def _mine(w: World, line, c) -> str | None:
 
 
 def propose(backend: str, w: World) -> dict:
-    """Memories for each linked person, for you to review. Also lists who can't keep any, and why."""
     people = _linked(w)
     skipped = [{"name": c.name, "why": "not in the character library"}
                for c in w.characters if not c.is_player and c not in people]
@@ -90,7 +79,6 @@ def propose(backend: str, w: World) -> dict:
 
 
 def _offline(w: World, people: list) -> dict[str, list[str]]:
-    """Offline mode: the last thing the player said that each person heard clearly."""
     out: dict[str, list[str]] = {}
     player = w.player().id
     for c in people:
@@ -105,7 +93,6 @@ class Kept(BaseModel):
 
 
 def keep(items: list[Kept], day: str = "") -> int:
-    """Add the kept memories to the character files, dated today. Returns how many were added."""
     day = day or date.today().isoformat()
     n = 0
     for pid in {i.profile for i in items}:

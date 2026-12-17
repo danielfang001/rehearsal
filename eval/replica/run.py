@@ -1,19 +1,8 @@
-"""Replica, part 1: can people do things on a map the builder made?
+"""Replica, part 1: can people do things on a map the builder made? See DESIGN.md. Run from backend/:
 
     uv run python ../eval/replica/run.py                  build every place in places.json, then check each
     uv run python ../eval/replica/run.py --only bar,cafe  just these
     uv run python ../eval/replica/run.py --check runs/<time>   check maps already built (no building)
-
-(run from backend/). Each place: the builder makes a map from a player's description, in a private copy of the
-backend, with its questions answered from the place's "know" text. Then, with no playing:
-  text     Claude lists every object the setting, areas, activities and routines name, and which object on the
-           map is it; code checks it's there and in the state the text says ("Dad is watching the TV": on)
-  starts   someone the text has sitting or lying starts on a seat
-  plans    the game's planner (actions.plan_all) on each person's activity, each routine step, and the things a
-           player would try there ("tries"). A plan that's refused, has a step problem, or does only go/say/wait/
-           act (a stand-in: nothing used) is a miss
-  map      the map check (layout problems) and at least one landmark
-Results: runs/<time>/<place>/report.md and runs/<time>/summary.md. See DESIGN.md.
 """
 import argparse
 import json
@@ -36,12 +25,7 @@ ROOT = HERE.parent.parent
 PLACES = {p["id"]: p for p in json.loads((HERE / "places.json").read_text())}
 
 
-# ================================================================ build
-
 class Backend:
-    """A private copy of the game's backend: its scenarios, characters, made kinds, gap log and saves live in `out`,
-    so nothing from the user's own catalog or library leaks in, and nothing the builder makes leaks out."""
-
     def __init__(self, out: Path):
         self.out = out
         for sub in ("sessions", "mine", "characters", "catalog", "gaps", "leaks"):
@@ -96,8 +80,7 @@ def build(place: dict, out: Path) -> None:
     say(f"{place['id']}: built in {(time.time() - t0) / 60:.0f} min")
 
 
-# ================================================================ check (one place per process: kinds and
-# characters are loaded into the game's modules, and each place has its own)
+# check runs one place per process: kinds and characters load into the game's modules, and each place has its own
 
 class Named(BaseModel):
     source: str  # "setting", "area kitchen", "activity mom", "routine mom: baste the turkey"
@@ -150,7 +133,6 @@ def check(out: Path) -> dict:
     backend = llm.choose_backend()
     r: dict = {"place": out.name, "map": map_problems + ([] if w.room.spots else ["the map has no landmarks"])}
 
-    # ---- text: what the words name, found on the map
     others = [c for c in w.characters if not c.is_player]
     text = [f"SETTING: {w.setting}", f"PREMISE: {w.premise}"]
     text += [f"AREA {a.name}: {a.desc}" for a in w.room.areas if a.desc]
@@ -183,7 +165,6 @@ def check(out: Path) -> dict:
         r["starts"].append({"who": s.who, "words": s.words, "ok": bool(seat),
                             "why": "" if seat else f"{s.who} starts standing ({c.pos if c else 'no such person'})"})
 
-    # ---- plans: activities and routine steps (each person), and what a player would try
     asks = [Ask(item=f"activity {c.id}", who=c.id, words=c.activity) for c in others if c.activity.strip()]
     for c in others:
         for i, rt in enumerate(c.routines):
@@ -199,8 +180,7 @@ def check(out: Path) -> dict:
             p = got[a.item]
             probs = [s.problem for s in p.steps if s.problem]
             used = [s.use.strip() for s in p.steps]
-            # nothing used, only acted or waited ("fuss over the turkey" [act]): fine for "watch the game", a
-            # stand-in for "baste the turkey"; counted apart, and the text check says which objects are missing
+            # see DESIGN.md: plans that only act or wait are counted apart
             bare = p.feasible and bool(used) and all(u in uses.OWN for u in used) and any(u in ("act", "wait") for u in used)
             ok = p.feasible and bool(p.steps) and not probs
             why = ("refused: " + p.why_not) if not p.feasible else "; ".join(probs) if probs else ""

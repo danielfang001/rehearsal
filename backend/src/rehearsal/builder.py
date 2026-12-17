@@ -1,15 +1,4 @@
-"""The scenario builder: describe a situation, answer a few questions, get a playable scenario.
-
-Four model calls, each small enough to be quick and easy to check:
-
-  questions(text)                 0-5 questions, only about what's missing and changes how it plays
-  place(text, answers)            the layout (rooms, doors, furniture) -> built and checked by layout.py
-  people(text, answers, draft)    title, premise, setting, people, events -> added to the draft
-  change(draft, request)          one change you asked for; returns only the parts that change
-
-A draft is a scenario file (see layout.py): it has a "layout" and characters with "start" places.
-The browser keeps the draft and sends it back with each call; nothing is stored here until you save.
-"""
+"""The scenario builder: describe a situation, answer a few questions, get a playable scenario."""
 
 import json
 import re
@@ -28,19 +17,17 @@ PLAYER_COLOR = "#4f8cff"
 MAX_TOKENS = 12000
 
 
-# ---------------------------------------------------------------- what the model returns
-
 class QuestionsOut(BaseModel):
     questions: list[str]
 
 
 class PlaceOut(BaseModel):
     layout: Layout
-    assumptions: list[str]  # things it made up that you might want to correct
+    assumptions: list[str]
 
 
 class Opinion(BaseModel):
-    of: str  # character id, or "you"
+    of: str
     value: int
 
 
@@ -51,23 +38,19 @@ class StartThought(BaseModel):
 
 
 class Person(BaseModel):
-    id: str  # short lowercase, e.g. "priya"
+    id: str
     name: str
-    role: str  # in relation to the player: "your manager"
+    role: str
     traits: list[str]
     private: str
     base_mood: int
     opinions: list[Opinion]
     thoughts: list[StartThought]
     activity: str
-    start: str  # room name, landmark or furniture id
-    voice: str = ""  # how they talk, if the user said
-    today: str = ""  # what's going on in their day or week: "tired after a double shift; waiting on a call"
-    # the id of a character in the library (LIBRARY in look). Their name, looks, personality, how they talk,
-    # relationships and memories come from there; the fields here are their part in this scene.
+    start: str
+    voice: str = ""
+    today: str = ""
     profile: str = ""
-    # how they look. Set presentation ("masc"/"femme") only when the person's pronouns are clear; leave anything
-    # else out and it's made up. Set a detail (hair, beard, glasses, age, skin) when the user describes it.
     looks: Looks | None = None
 
 
@@ -87,9 +70,7 @@ class Event(BaseModel):
     id: str
     earliest_minute: float
     text: str
-    everyone: bool  # without `at`: everyone present notices it
-    # where it happens (an object id, landmark or area) and the senses that notice it there: an oven timer is
-    # heard ["hearing"], smoke is seen ["seeing"], a smoke alarm both; `loudness` is how far it's heard
+    everyone: bool
     at: str = ""
     perceived_by: list[Literal["hearing", "seeing"]] = []
     loudness: Literal["", "talk", "shout", "alarm"] = ""
@@ -99,11 +80,11 @@ class Event(BaseModel):
 
 
 class Story(BaseModel):
-    title: str  # for you: "Telling Priya you're leaving"
-    premise: str  # for you only: the situation and what you plan to do
-    setting: str  # what anyone there could know
+    title: str
+    premise: str
+    setting: str
     player_goal: str
-    start_time: str  # HH:MM
+    start_time: str
     player_role: str
     player_start: str
 
@@ -116,15 +97,13 @@ class PeopleOut(BaseModel):
 
 
 class ChangeOut(BaseModel):
-    summary: str  # what changed, one short sentence
-    layout: Layout | None  # the whole new layout if the place changed, else null
-    story: Story | None  # the new story fields if any changed, else null
-    people: list[Person]  # people added or changed (each in full); others stay as they are
+    summary: str
+    layout: Layout | None
+    story: Story | None
+    people: list[Person]
     remove_people: list[str]
-    events: list[Event] | None  # the whole new event list if events changed, else null
+    events: list[Event] | None
 
-
-# ---------------------------------------------------------------- prompts
 
 QUESTIONS_SYSTEM = """You help someone set up a rehearsal: a realistic simulation of a moment from their own life
 that they want to practice (telling their manager they're quitting, apologizing to a friend...). The people in it
@@ -207,8 +186,6 @@ room, place: north/south/east/west wall, center, corner, rows; count; size; labe
 People only know what's in their own private note; never give them the player's plan unless asked."""
 
 
-# ---------------------------------------------------------------- steps
-
 def questions(backend: str, text: str) -> list[str]:
     if backend == "mock":
         return ["Who else is around?"]
@@ -221,14 +198,13 @@ def _brief(text: str, answers: list[dict]) -> str:
 
 
 def place(backend: str, text: str, answers: list[dict]) -> tuple[dict, list[str]]:
-    """Returns a draft with only a layout, and the assumptions made."""
     if backend == "mock":
         out = PlaceOut(layout=Layout.model_validate(MOCK_LAYOUT), assumptions=["(offline: a sample office)"])
     else:
         brief = _brief(text, answers)
         out = llm.ask_json(backend, PLACE_SYSTEM, brief, PlaceOut, effort="medium")
         problems = _layout_problems(out.layout)
-        if problems:  # one try at fixing it, with the problems spelled out
+        if problems:
             fix = f"{brief}\n\nYOUR LAYOUT:\n{out.layout.model_dump_json()}\n\nIT HAS THESE PROBLEMS, fix them:\n- " + "\n- ".join(problems)
             out = llm.ask_json(backend, PLACE_SYSTEM, fix, PlaceOut, effort="medium")
     return {"layout": out.layout.model_dump(), "characters": [], "events": []}, out.assumptions
@@ -243,7 +219,6 @@ def _layout_problems(layout: Layout) -> list[str]:
 
 
 def map_summary(draft: dict) -> str:
-    """The places in a draft, in words, for the people and change prompts."""
     room = resolve_scenario({**draft, "characters": []})[0]["room"]
     lines = ["ROOMS AND AREAS: " + ", ".join(f"{a['name']} ({a.get('desc', '')})" for a in room["areas"] if a["name"] != "lawn")]
     lines.append("LANDMARKS: " + ", ".join(room["spots"]))
@@ -253,7 +228,6 @@ def map_summary(draft: dict) -> str:
 
 
 def people(backend: str, text: str, answers: list[dict], draft: dict) -> tuple[dict, list[str]]:
-    """Adds the story, people and events to a draft that has a layout."""
     if backend == "mock":
         out = PeopleOut.model_validate(MOCK_PEOPLE)
     else:
@@ -277,7 +251,6 @@ def change(backend: str, draft: dict, request: str) -> tuple[dict, str]:
 
 
 def _editable(draft: dict) -> dict:
-    """The draft as the model should see it: no tiles, people as written."""
     return {k: v for k, v in draft.items() if k not in ("room", "seed")}
 
 
@@ -336,7 +309,6 @@ def _hhmm(s: str) -> str:
 
 
 def preview(draft: dict) -> tuple[dict | None, list[str]]:
-    """The draft as a playable world (for drawing), plus anything wrong with it."""
     try:
         d, problems = resolve_scenario({"scenario_id": "draft", "title": "", "premise": "", "player_goal": "",
                                         "events": [], **draft})
@@ -346,8 +318,6 @@ def preview(draft: dict) -> tuple[dict | None, list[str]]:
         return {**d, "characters": d["characters"]}, problems
     return d, problems
 
-
-# ---------------------------------------------------------------- offline samples (tests, mock backend)
 
 MOCK_LAYOUT = {
     "rows": [{"height": 7, "rooms": [{"name": "open office", "width": 14, "desc": "desks in rows", "floor": "carpet"},

@@ -1,13 +1,11 @@
-// Draws a person's portrait from their looks (made in backend/src/rehearsal/looks.py): head and shoulders,
-// front-facing, in the plain flat style of RimWorld's colonist portraits. One SVG string, used for the start
-// screen, the people bar, the builder and (as a texture) the pawns on the map.
+// Draws a person's or animal's portrait from their looks (backend/src/rehearsal/looks.py), as an SVG string.
 
 export interface Looks {
   species?: string; // "person" (default) or any animal: "dog", "cat", "bird", ...
   breed?: string;
   ears?: string; // animals: floppy / pointy / long / none
   size?: string; // animals: small / medium / large
-  marking_hex?: string; // animals: muzzle, chest and other markings (a bird's beak)
+  marking_hex?: string;
   presentation?: string;
   skin?: string;
   hair: string;
@@ -19,7 +17,7 @@ export interface Looks {
   hair_hex: string;
 }
 
-// the choices for each part, for face editors (match backend/src/rehearsal/looks.py)
+// the same choices as backend/src/rehearsal/looks.py
 export const HAIRS = ["short", "buzz", "side part", "curly", "long", "ponytail", "bun", "bob", "afro", "bald"];
 export const HAIR_COLORS = ["black", "dark brown", "brown", "auburn", "red", "blonde", "light blonde", "grey", "white"];
 export const SKINS = ["pale", "light", "medium", "olive", "tan", "brown", "dark"];
@@ -34,7 +32,6 @@ function shade(hex: string, f: number) {
   return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => c(v).toString(16).padStart(2, "0")).join("")}`;
 }
 
-/** Hair behind the head (drawn first). */
 function hairBack(style: string, h: string) {
   const o = `fill="${h}" stroke="${OUT}" stroke-width="1.5"`;
   switch (style) {
@@ -48,7 +45,6 @@ function hairBack(style: string, h: string) {
   }
 }
 
-/** Hair on top of the head. */
 function hairFront(style: string, h: string) {
   const o = `fill="${h}" stroke="${OUT}" stroke-width="1.5" stroke-linejoin="round"`;
   switch (style) {
@@ -59,7 +55,7 @@ function hairFront(style: string, h: string) {
     case "curly": return `<path d="M18 25 Q19 12 32 12 Q45 12 46 25 Q42 18 37 20 Q32 16 27 20 Q22 18 18 25 Z" ${o}/>`;
     case "long": case "bob": case "ponytail": case "bun":
       return `<path d="M17.5 28 Q16 10 32 10 Q48 10 46.5 28 Q45 19 40 17 Q32 20 24 17 Q19 19 17.5 28 Z" ${o}/>`;
-    default: // short
+    default:
       return `<path d="M18 25 Q17 10 32 10 Q47 10 46 25 Q43 18 32 18 Q21 18 18 25 Z" ${o}/>`;
   }
 }
@@ -78,8 +74,6 @@ function beard(style: string | null, h: string, skin: string) {
 
 const BIRDS = ["bird", "parrot", "chicken", "duck", "pigeon", "crow", "owl", "goose", "hen"];
 
-/** An animal, front-facing, built from coat, markings and ear shape, so any breed or species works.
- *  Dogs and cats wear a collar in their colour; birds get a beak and wings instead of ears and a muzzle. */
 function animalSVG(lk: Looks, color: string, opts: { mood?: number; bg?: string; px?: number }) {
   const sp = (lk.species ?? "").toLowerCase();
   const coat = lk.hair_hex || "#8a6a44", mark = lk.marking_hex || shade(coat, 1.35);
@@ -128,7 +122,6 @@ function animalSVG(lk: Looks, color: string, opts: { mood?: number; bg?: string;
   return out;
 }
 
-/** mood 0..100 bends the mouth (none = a small neutral line). */
 export function faceSVG(lk: Looks, shirt: string, opts: { mood?: number; bg?: string; px?: number } = {}) {
   if (lk.species && lk.species !== "person") return animalSVG(lk, shirt, opts);
   const skin = lk.skin_hex || "#eec1a0", h = lk.hair_hex || "#3b2a20";
@@ -139,16 +132,13 @@ export function faceSVG(lk: Looks, shirt: string, opts: { mood?: number; bg?: st
   const size = opts.px ? ` width="${opts.px}" height="${opts.px}"` : "";
   return `<svg viewBox="0 0 64 64"${size} xmlns="http://www.w3.org/2000/svg">`
     + (opts.bg ? `<rect width="64" height="64" fill="${opts.bg}"/>` : "")
-    // shoulders in their colour
     + `<path d="M8 64 Q9 49 22 46 L42 46 Q55 49 56 64 Z" fill="${shirt}" stroke="${OUT}" stroke-width="1.5"/>`
     + `<path d="M26 46 Q32 51 38 46" fill="${shade(skin, 0.9)}" stroke="${OUT}" stroke-width="1.2"/>`
     + hairBack(lk.hair, h)
-    // head
     + `<ellipse cx="32" cy="28" rx="14" ry="15.5" fill="${skin}" stroke="${OUT}" stroke-width="1.5"/>`
     + `<ellipse cx="17.6" cy="29" rx="2" ry="3" fill="${shade(skin, 0.92)}" stroke="${OUT}" stroke-width="1"/>`
     + `<ellipse cx="46.4" cy="29" rx="2" ry="3" fill="${shade(skin, 0.92)}" stroke="${OUT}" stroke-width="1"/>`
     + beard(lk.beard, h, skin)
-    // eyes and brows
     + `<circle cx="26.5" cy="29" r="1.7" fill="${OUT}"/><circle cx="37.5" cy="29" r="1.7" fill="${OUT}"/>`
     + `<path d="M24 25 L29 24.6 M35 24.6 L40 25" stroke="${shade(h, 0.8)}" stroke-width="1.4" stroke-linecap="round"/>`
     + (showMouth ? `${mouth} stroke="${shade(skin, 0.5)}" stroke-width="1.4" fill="none" stroke-linecap="round"/>` : "")
@@ -157,7 +147,6 @@ export function faceSVG(lk: Looks, shirt: string, opts: { mood?: number; bg?: st
     + `</svg>`;
 }
 
-/** As an <img> data URL, for canvases and Phaser textures. */
 export function faceURL(lk: Looks, shirt: string, opts: { mood?: number; bg?: string; px?: number } = {}) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(faceSVG(lk, shirt, opts))}`;
 }
