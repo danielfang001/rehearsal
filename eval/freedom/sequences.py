@@ -41,6 +41,16 @@ def anyone_hears(g, sound: str) -> bool:
     return any(sound in hears(g, c.id) for c in g.w.characters if c.status == "present")
 
 
+def near(g, f, fid: str, tiles: int = 1) -> bool:
+    """Is this object on or right beside that one?"""
+    o = obj(g, fid)
+    if not o or f.inside:
+        return False
+    dx = max(o.x - f.x, f.x - (o.x + o.w - 1), 0)
+    dy = max(o.y - f.y, f.y - (o.y + o.h - 1), 0)
+    return max(dx, dy) <= tiles
+
+
 def held_things(g, who: str):
     return things.held(g.w, g.person(who))
 
@@ -148,8 +158,9 @@ SEQUENCES: dict[str, list[Step]] = {
     ],
     "note": [
         Step(do="write a note for Mom and leave it on the counter",
-             keep=lambda g, c: c.update(note=[f.id for f in g.w.room.furniture + g.w.things if f.id not in c["start"]]),
-             checks=[Check("something new was left", "happened", lambda g, c: bool(c.get("note")))]),
+             keep=lambda g, c: c.update(note=[f.id for f in g.w.room.furniture + g.w.things
+                                              if f.id not in c["start"] and not f.held_by and near(g, f, "counter18")]),
+             checks=[Check("something new was left by the counter", "happened", lambda g, c: bool(c.get("note")))]),
         Step(ask="Mom, is there anything on the kitchen counter for you?", probe="mom"),
     ],
 }

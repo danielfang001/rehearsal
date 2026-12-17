@@ -508,6 +508,7 @@ def freestyle(backend: str, w: World, words: str) -> Outcome:
             where = byid.get(c.near)
             f.held_by = ""
             f.x, f.y = (where.x, where.y) if where else (me.pos[0], me.pos[1])
+    things.refresh(w)  # who holds what, in words, as the engine keeps it
     log(w, "action", f"{me.name}: {o.log}")
     return o
 
