@@ -246,9 +246,9 @@ def take_out(w: World, c: Character, box: Furniture, kind: str) -> Furniture | N
     return t
 
 
-def migrate(w: World) -> None:
-    """Containers get their contents, and people who hold text but no objects (old saves, scenarios, the
-    builder's `holding`) get real objects."""
+def set_up(w: World) -> None:
+    """Run on every world as it loads: containers get their contents (the cooler's beers), and people who hold
+    words but no objects (a scenario's or the builder's `holding`: "a beer"; old saves) get real objects."""
     fill(w)
     for c in w.characters:
         if c.holding and not held(w, c):

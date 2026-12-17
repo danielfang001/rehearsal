@@ -58,7 +58,7 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   sidewalk instead.
 - **Tags:** builder tools
 - **Cause:** not found. Checked: loading the saved cafe scenario with the player holding ["Daniel's books"] and
-  `things.migrate` gives the player the books. trial.py also leaves the player out of the text it checks
+  `things.set_up` gives the player the books. trial.py also leaves the player out of the text it checks
   (`if c.is_player: continue`), so it may be that the check never saw what the player holds.
 - **Proposed fix:** reproduce in a builder session (change_person on "you" with holding, then try_scenario) before
   changing anything.

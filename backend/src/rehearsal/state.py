@@ -637,9 +637,9 @@ class World(BaseModel):
 
     @model_validator(mode="after")
     def _things_in_hands(self):
-        """Old saves and scenarios hold text ("a coffee"): make it real objects."""
+        """Fill containers and make `holding` words ("a coffee") real objects (things.set_up)."""
         from rehearsal import things
-        things.migrate(self)
+        things.set_up(self)
         return self
 
     def char(self, cid: str) -> Character:

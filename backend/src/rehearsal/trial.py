@@ -153,7 +153,7 @@ def try_plans(backend: str, w: World, tries: list[str]) -> tuple[list[str], list
 
 def run(backend: str, w: World, tries: list[str]) -> Result:
     """Both checks at once on a world (the draft's), which they don't change."""
-    things.migrate(w)  # containers filled, `holding` words made into objects, as when it's played
+    things.set_up(w)  # containers filled, `holding` words made into objects, as when it's played
     with ThreadPoolExecutor(2) as pool:
         text = pool.submit(check_text, backend, w)
         plans = pool.submit(try_plans, backend, w, tries)
