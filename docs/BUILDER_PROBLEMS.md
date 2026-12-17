@@ -31,6 +31,9 @@ doesn't have, or has in another state. Entries: text not checked against the map
   were "sit down at the kitchen table; eat the pancakes; get a glass of water at the sink; walk over to Mom; sit
   next to Dad": nothing from the fridge, nothing made. Across the 10 places, things named in the text went from
   223/306 to 307/323, and player tries only from 39/61 to 40/61.
+- **Seen again:** 2026-12-17, third run (main, cce4f1a): breakfast 1/6 again, the same five refusals; the family
+  fridge again holds only water. Across the places, 7 of the 17 failed tries are food or drink the place would
+  have (milk, cereal, bread, juice, soda, a water jug).
 - **Tags:** missing freedom
 - **Cause:** AGENT_SYSTEM asks for "3-6 things a player would really do in this kind of place" and the builder picks
   them; it picks what the map already supports (sit, walk, the food it just placed). The containers then keep

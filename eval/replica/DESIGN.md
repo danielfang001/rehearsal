@@ -53,12 +53,12 @@ and PROBLEMS.md (the whiteboard, TV volume, windows, lying in bed).
 Second run, 2026-12-17 (builder-fixes: room basics and small things in the catalog, routines planned when set,
 and the builder's own `try_scenario`, which it called in all 10 builds, 1-4 times each; builds 2-4 minutes):
 
-| | First run | Second run |
-|---|---|---|
-| Named things on the map | 223/306 (73%) | 307/323 (95%) |
-| Seated people on a seat | 15/19 | 18/18 |
-| People's activities and routine steps planned | 91/93 | 108/109 |
-| Player tries | 39/61 | 40/61 |
+| | First run | Second run | Third run (main, cce4f1a) |
+|---|---|---|---|
+| Named things on the map | 223/306 (73%) | 307/323 (95%) | 296/307 (96%) |
+| Seated people on a seat | 15/19 | 18/18 | 18/18 |
+| People's activities and routine steps planned | 91/93 | 108/109 | 112/112 |
+| Player tries | 39/61 | 40/61 | 44/61 |
 
 The first three are what try_scenario checks itself (the same text check), so their rise is expected. Player
 tries are the held-out score: the builder writes its own tries and never sees these. 8 tries were fixed (oven,
@@ -67,6 +67,14 @@ first time (cereal and juice "from the counter", a catch-all use, before kitchen
 fact the builder never got: the bar's bathroom and Sam's old room are only in `know`, and the builder asks about
 the people, not the place. Next time the inputs change, move place facts into `request` (that resets the
 baseline).
+
+Third run, 2026-12-17, on main (the retry loop, one conversation per build, checks on what people hold, states
+and event places): all 10 builds ended with no problems left, 2-4 minutes each. Player tries 44/61: 5 fixed
+(the bar's bathroom, a burger on a plate, the waiting-room coffee machine, Sam's old room, a plate on the table),
+1 newly failed (no ball at the barbecue). Of the 17 still failing, 7 are food and drink a place would have but
+doesn't (breakfast: milk, cereal, bread, juice; the dorm's soda; the restaurant's bread and water jug), and 6 are
+uses the game lacks (TV volume, a window, the whiteboard, sitting on a bed, dishes in a sink, carrying a glass
+to someone). Breakfast is still 1/6.
 
 Problems found go in [docs/BUILDER_PROBLEMS.md](../../docs/BUILDER_PROBLEMS.md).
 
