@@ -77,13 +77,14 @@ def kind_for(what: str) -> tuple[str, str]:
         if bare(k) == b or b in (bare(a) for a in v.aliases):
             return k, ""
     label = re.sub(r"^(a|an|some)\s+", "", what.strip())
-    # the kind it ends with, keeping the words before it as its label: "Dad's lighter" is a lighter, "a cold beer"
-    # a beer. Otherwise no use could find it ("held:lighter:Give...")
-    ends = [(n, k) for k, v in catalog.KINDS.items() if k != "thing" for n in (bare(k), *map(bare, v.aliases))
-            if n and b.endswith(" " + n)]
-    if ends:
-        return max(ends, key=lambda e: len(e[0]))[1], label
-    return "thing", label
+    # otherwise a small model says which carried kind it is, by meaning ("Dad's lighter" is a lighter, "a pint" a
+    # beer, "a coffee machine" none of them), keeping the words as its label. Nothing fits: a plain "thing" the
+    # drawer can make a kind for (drawer.py)
+    from rehearsal.pick import pick
+    carried = {k: v.category for k, v in catalog.KINDS.items() if v.portable and k != "thing"}
+    k = pick("A person is holding this. Which kind of carried thing is it? The kind is what the thing itself is, "
+             "not what it holds or is used with.", what, carried)
+    return (k, label) if k else ("thing", label)
 
 
 def _free_hand(w: World, c: Character) -> None:

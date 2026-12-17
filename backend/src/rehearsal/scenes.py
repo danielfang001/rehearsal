@@ -221,6 +221,8 @@ BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start,
   brings about; every effect is caused by exactly one beat).
   """ + ACTION_RULE
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
+llm.register(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneDraft)  # the server starts these ahead of time
+llm.register(SYSTEM.format(beats_rule=BEATS_COARSE), SceneDraft)
 
 EXPAND_SYSTEM = """You expand a summarized clip from a rehearsal simulator into its line-by-line beats.
 The outcome is already decided and other things depend on it: the beats must pass through the key moments
@@ -411,14 +413,12 @@ class LLMDirector:
         self.leaks_fixed: list[Leak] = []  # what the check caught since the server last looked
 
     def warm_up(self) -> None:
-        """Start claude for the first turn's calls ahead of time: scenes written line by line and in summary, and
-        the Do planner (llm.warm_up)."""
+        """Start claude for the first turn's calls ahead of time: every call registered with llm.register (scenes
+        line by line and in summary, the Do planner, the picker)."""
         if self.backend != "cli":
             return
-        from rehearsal.actions import PLAN_SYSTEM, Plans
-        llm.warm_up([(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneDraft, "low"),
-                     (SYSTEM.format(beats_rule=BEATS_COARSE), SceneDraft, "low"),
-                     (PLAN_SYSTEM, Plans, "low")])
+        from rehearsal import actions, pick  # noqa: F401 (their calls register themselves when imported)
+        llm.warm_up()
 
     def scene(self, w: World, members: list[str], detail: bool, rng: random.Random) -> SceneOut:
         system = SYSTEM.format(beats_rule=BEATS_DETAIL if detail else BEATS_COARSE)
