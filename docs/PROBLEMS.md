@@ -50,6 +50,11 @@ Entries: Dad's music.
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
 
+**missing freedom: the place lacks what people do there.** The scene writer has people do what anyone would
+(Mom bastes the turkey, Priya lays out cheese), but the map has no oven, turkey or cheese board, so the planner can
+only refuse the beat or stand in "act"/"wait". Entries: Mom opens the oven.
+- General fix: give each place the objects and uses for what people do there; the freedom tests show where.
+
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: putting the beer back.
 
@@ -68,17 +73,26 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   server warning ("can't ... not holding *"); the beat's words were logged anyway.
 - **Proposed fix:** `uses.problems` also checks `if_holding` (and `if_state`) against the person when the step is
   planned, so the planner hears "Priya isn't holding anything" and fixes or drops the step.
+- **User's comment (2026-12-16):** the proposed fix is reasonable.
 - **Status:** open
 
 ### "Mom opens the oven a crack" logged as done, planned as "wait"
 - **Seen:** 2026-12-16, freedom test `test_mom_sits_with_nani` run 2 (Thanksgiving): Mom's beat "opens the oven a
   crack and peers at the turkey" was planned as `use=wait` at the stove and logged. There's no oven object. In run
-  1 the same kind of beat ("opens the oven and bastes the turkey again") was refused, as it should be.
-- **Tags:** fake success
-- **Cause:** the planner's prompt says never to stand in "act" or "wait" for something no use does, but nothing
-  checks it: `uses.problems` accepts the own uses (`uses.OWN`: go, say, wait, act) for any step, whatever its words.
-- **Proposed fix:** in `plan_problems`, a step whose use is "act" or "wait" but whose words handle, open, take, eat,
-  give or name an object here (the same word match `check_things` uses) goes back to the planner as a problem.
+  1 the same kind of beat ("opens the oven and bastes the turkey again") was refused.
+- **Tags:** missing freedom, fake success
+- **Cause:** the map doesn't have what people do there. Across all of that night's freedom runs, the beats planned as
+  "act" or "wait" that name an object are nearly all about things Thanksgiving doesn't have: Mom's oven, turkey,
+  gravy pot and spoon; Priya's cheese, crackers and platter; Nora's drinks (bar); Tom's tea towel (studio). Where
+  the thing exists with a use (the TV, doors, beers, coffee), the planner used it every time. With no use to
+  name, the planner has two bad choices: refuse (the beat only says its words) or stand in "act"/"wait" (logged
+  as done, nothing changes). Nothing in code stops the second: `uses.problems` accepts the own uses (`uses.OWN`)
+  whatever the words, though the prompt forbids it.
+- **Proposed fix:** give places what people do in them: for Thanksgiving's kitchen an oven (open/close), the turkey
+  (baste), a pot and spoon (stir, taste), the cheese board. A check in `plan_problems` that rejects object words
+  on "act"/"wait" would only turn these into refusals, so Mom would stand still and talk; add it after the objects.
+- **User's comment (2026-12-16):** the cause isn't that we allow "wait"; it's that the game lacks the freedom, so
+  the model thinks it can only use wait.
 - **Status:** open
 
 ### A scenario routine's steps skip the planner: "Mom opens the oven and bastes the turkey" with no oven
@@ -90,6 +104,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   written. Only errands a scene writes are planned and can be refused.
 - **Proposed fix:** plan a routine's steps when it starts, like a scene's errand: a step the planner can't do
   makes the routine not start (and goes in the gap log). Then give Thanksgiving an oven, or rewrite the routine.
+- **User's comment (2026-12-16):** yes, routines don't go through the planner. Routines are written ahead,
+  so plan them ahead too, in the background (async), not when each one starts.
 - **Status:** open
 
 ### "Hand Grandpa his phone" wrote a condition instead of handing it over
