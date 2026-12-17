@@ -390,8 +390,8 @@ class DrawRoom(BaseModel):
 
 
 @tool(DrawRoom, "Draw a room: a rectangle of floor with walls around it (walls it shares with a room next door are "
-                "kept). Draw it again with the same name to make an L-shape or bigger room. `outside` areas get "
-                "no walls. Add doors afterwards. Furniture now under a new wall is removed.")
+                "kept). Draw it again with the same name to make an L-shape or bigger room. Add doors "
+                "afterwards. Furniture now under a new wall is removed.")
 def draw_room(d: Draft, a: DrawRoom) -> str:
     room = d.room()
     inner = _rect(a.rect)
@@ -510,7 +510,7 @@ def _rename_starts(d: Draft, old: str, new: str) -> None:
 class AddDoor(BaseModel):
     tile: list[int] = Field([], description="a wall tile [x, y] with floor on both sides")
     between: list[str] = Field([], description=(
-        "or: two areas; the door goes in the middle of the wall they share"))
+        'or: two areas; the door goes in the middle of the wall they share. "lawn" is the open ground outside'))
     id: str = ""
     label: str = Field("", description='"the front door"')
     state: str = Field("closed", description="open or closed")
@@ -665,13 +665,13 @@ class FurnChange(BaseModel):
     landmark: str = ""
     state: str = ""
     contains: dict[str, int] | None = Field(None, description=(
-        "a container's starting contents, by kind: {} for empty; leave out to keep"))
+        'a container\'s starting contents, by kind: {"apple": 1} for one last apple, {} for empty. Leave out to keep '
+        "what it has; one never set starts with what its kind holds"))
     remove: bool = False
 
 
-@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id. Empty keeps the current value. "
-      "`contains` sets what a container (a fruit bowl, a cooler) starts with, by kind: {\"apple\": 1} for one last "
-      "apple, {} for empty. Without it, it starts with what its kind holds.")
+@tool(FurnChange, "Move, turn, resize, relabel or remove a piece of furniture by id, or set what a container (a "
+      "fruit bowl, a cooler) starts with. Empty keeps the current value.")
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
@@ -801,8 +801,7 @@ def resize_map(d: Draft, a: Resize) -> str:
     return f"The map is now {room.width}x{room.height}. " + _summary(d)
 
 
-@tool(Story, "Set the title, premise (the player's own situation and plan, never shown to the characters), "
-             "setting (what anyone there could know), goal, start time, the player's role and where they start.")
+@tool(Story, "Set the story: title, premise, setting, goal, start time, the player's role and where they start.")
 def set_story(d: Draft, a: Story) -> str:
     d.data = _apply_people(d.data, a, [], [], None)
     if not d.data.get("scenario_id"):
@@ -810,9 +809,7 @@ def set_story(d: Draft, a: Story) -> str:
     return "Story set. " + _summary(d)
 
 
-@tool(Person, "Add a person, or replace one with the same id (give every field). `private` is written to them as "
-              "'you': what they know, want and their history with the player; never the player's plan. "
-              "`start` is a room name, landmark or furniture id.")
+@tool(Person, "Add a person, or replace one with the same id (give every field).")
 def set_person(d: Draft, a: Person) -> str:
     d.data = _apply_people(d.data, None, [a], [], None)
     return f"{a.name} is set. " + _summary(d)
@@ -892,14 +889,24 @@ def change_person(d: Draft, a: PersonChange) -> str:
 
 class RoutineWords(BaseModel):
     """A routine as the builder writes it: what they do, in words, and when. The planner makes the steps."""
-    what: str = Field(description="the errand, as they'd do it here: \"goes out to the back step for a smoke\"")
-    needs: list[str] = []
-    every: float = 0
-    start: str = ""
-    end: str = ""
-    at: str = ""
-    mood: Literal["", "low", "high"] = ""
-    need: str = ""
+    what: str = Field(description=(
+        "the errand in plain words, as they'd do it on this map: \"goes out to the back step for a smoke\", \"takes a "
+        "beer from the cooler and drinks it on the sofa\""))
+    needs: list[str] = Field([], description=(
+        'things they must hold for it: ["a lighter"]. Before a step that takes time, the game checks they hold them; '
+        "if not, they go back for it when it's on the map (an object whose label or kind is that thing), or give up "
+        "annoyed"))
+    every: float = Field(0, description="minutes between goes; 0 for once")
+    start: str = Field("", description='clock time "19:30": not before this')
+    end: str = Field("", description='clock time "21:00": not started after this')
+    at: str = Field("", description=(
+        'a set-up: start at exactly this clock time ("19:45"), once, for a moment the user wants to rehearse'))
+    mood: Literal["", "low", "high"] = Field("", description=(
+        '"low": only when they\'re upset (from their library \'when upset\', e.g. goes quiet and cleans); "high": only '
+        'in a good mood; "" any mood'))
+    need: str = Field("", description=(
+        "the name of one of their needs (set_needs): it only runs when that need is low, and finishing it fills the "
+        "need"))
 
 
 class RoutinesSet(BaseModel):
@@ -907,19 +914,11 @@ class RoutinesSet(BaseModel):
     routines: list[RoutineWords] = Field(description="replaces all of theirs; [] removes them")
 
 
-@tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
-      "of theirs). Each routine: `what`, the errand in plain words as they'd do it on this map (\"goes out to the "
-      "back step for a smoke\", \"takes a beer from the cooler and drinks it on the sofa\"). The game's planner turns "
-      "it into steps right away, using the objects and their uses on the map, the same planner everyone acts "
-      "through; if it can't (no such object, no use that does it), nothing is set and you get the reason: place "
-      "or make what it needs, or rewrite it. `needs` (things they must hold for it, \"a lighter\"), "
-      "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
-      "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
-      "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a "
-      "step that takes time, the game checks they hold what `needs` says; if not, they go back for it when it's on "
-      "the map (an object whose label or kind is that thing), or give up annoyed. The game carries routines out by "
-      "itself when the person has nothing else going on.")
+@tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines. The game's planner "
+      "turns each `what` into steps right away, using the objects and their uses on the map, the same planner "
+      "everyone acts through; if it can't (no such object, no use that does it), nothing is set and you get the "
+      "reason: place or make what it needs, or rewrite it. The game carries routines out by itself when the person "
+      "has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
     from rehearsal.actions import Ask, errand_steps, plan_all, refusal
     import re as _re
@@ -967,8 +966,7 @@ class TryScenario(BaseModel):
 
 
 @tool(TryScenario, "Try the scenario before anyone plays it, without changing it: the game's planner on each "
-      "person's activity and on `tries` (3-6 things a player would do in this kind of place: \"get a soda from the "
-      "fridge\", \"sit next to Alex\", \"close the door\"), and a check that every object the setting, areas, "
+      "person's activity and on `tries`, and a check that every object the setting, areas, "
       "activities and what people hold name is on the map in the state the words say, and that whoever the text "
       "has sitting starts on a seat. Returns PROBLEMS (fix each: place the object, make_object the kind, set its "
       "state, move a start, or rewrite the words to what's really there) and what worked. Call it when the people "
@@ -990,12 +988,9 @@ class BothersSet(BaseModel):
     bothers: list[Situation] = Field(description="replaces all of theirs; [] removes them")
 
 
-@tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
-      "Each: `label` (the thought, as they'd feel it: \"TV blaring during dinner\"), `mood` (-10..10; small things "
-      "-2 to -4 or +2 to +4), and one or more conditions that must all hold: `near` (an object id or kind within 5 "
-      "tiles or in their area) with optional `state` (\"on\"), `person` (a person id who is around, sees or hears "
-      "them), `area` (they're in it), `crowd` (at least this many others in their area), `alone` (nobody around). "
-      "The game checks them as time passes, with no model call: the thought is there while it's true and goes "
+@tool(BothersSet, "Set what around a person changes their mood while it's true. "
+      "Each: `label`, `mood` (-10..10; small things -2 to -4 or +2 to +4), and one or more conditions that must all "
+      "hold (`near`, `state`, `person`, `area`, `crowd`, `alone`). The game checks them as time passes, with no model call: the thought is there while it's true and goes "
       "when it isn't. Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
       "at dinner; Dad relaxes in the garden; Sam tenses up when Jordan is around if they're fighting).")
 def set_bothers(d: Draft, a: BothersSet) -> str:
@@ -1036,11 +1031,8 @@ class NeedsSet(BaseModel):
     needs: list[Need] = Field(description="replaces all of theirs; [] removes them")
 
 
-@tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
-      "a smoke, some quiet. Each: `name` (\"hunger\"), `level` at the start (100 full, 0 empty; skipped lunch: "
-      "30), `per_hour` (how much it drops each game hour: hunger ~8, a smoker's smoke ~15), `low` (below this they "
-      "feel it, default 30), `feeling` (the thought while low: \"Starving\"), `mood` (-2 to -8) and `filled_by` "
-      "(words of uses that fill it: [\"Eat\"], [\"Drink\"]). A routine with `need` set starts when it's low and "
+@tool(NeedsSet, "Set what runs down for a person and gets filled: hunger, tiredness, a smoke, some quiet. "
+      "`per_hour`: hunger ~8, a smoker's smoke ~15. `mood`: -2 to -8. A routine with `need` set starts when it's low and "
       "fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
       "people need none.")
 def set_needs(d: Draft, a: NeedsSet) -> str:
@@ -1103,11 +1095,11 @@ def save_to_library(d: Draft, a: LibrarySave) -> str:
 
 class Opinion(BaseModel):
     person: str
-    of: str
-    value: int
+    of: str = Field(description='another person\'s id, or "you" for the player')
+    value: int = Field(description="-100 to 100")
 
 
-@tool(Opinion, "Set what one person thinks of another (or of the player, 'you'), -100 to 100.")
+@tool(Opinion, "Set what one person thinks of another, or of the player.")
 def set_opinion(d: Draft, a: Opinion) -> str:
     c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
     if c is None:
@@ -1138,10 +1130,10 @@ def set_event(d: Draft, a: Event) -> str:
 
 
 class Name(BaseModel):
-    name: str
+    name: str = Field(description="the event's id")
 
 
-@tool(Name, "Remove an event by id (in `name`).")
+@tool(Name, "Remove an event by id.")
 def remove_event(d: Draft, a: Name) -> str:
     before = len(d.data.get("events", []))
     d.data["events"] = [e for e in d.data.get("events", []) if e["id"] != a.name]
@@ -1171,7 +1163,8 @@ class Gap(BaseModel):
     asked: str = Field(description="what the user wanted, in their words")
     blocked_by: str = Field(description="what the game or a tool couldn't do, or what got in the way, concretely")
     did_instead: str = Field(description='what you did instead ("" if nothing)')
-    severity: Literal["blocked", "worked around"]
+    severity: Literal["blocked", "worked around"] = Field(description=(
+        '"blocked": you couldn\'t do it; "worked around": you got it done another way'))
     fix: str = Field("", description=(
         "optional: a general fix (a building block or tool change for many requests), never a one-off"))
     other_uses: list[str] = Field([], description=(
@@ -1179,8 +1172,7 @@ class Gap(BaseModel):
 
 
 @tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
-           "that falls short, something awkward), then carry on with what you can do. `severity` is exactly "
-           "\"blocked\" (you couldn't do it) or \"worked around\" (you got it done another way). A proposed `fix` must be "
+           "that falls short, something awkward), then carry on with what you can do. A proposed `fix` must be "
            "general, a building block or tool change that serves many requests, with at least two `other_uses` "
            "besides this one. Bad: 'add a mow_lawn effect'. Good: 'a cover effect that walks every tile of an area "
            "and runs effects on each' (other uses: vacuuming a room, raking leaves). No general fix? Leave fix empty.")
@@ -1195,19 +1187,18 @@ def report_gap(d: Draft, a: Gap) -> str:
 class MakeObject(BaseModel):
     name: str = Field(description="what it's called, lower case: \"lawn mower\"")
     category: str = Field(description=(
-        "its home category, the most specific that fits: \"tools/yard\"; \"other\" only if none does. More categories"
-        " go in the entry's `also`"))
+        "its home category, the most specific that fits: \"tools/yard\", \"consumable/food/fruit\" (not "
+        "\"consumable\"); \"other\" only if none does. More categories go in the entry's `also`"))
     entry: Kind = Field(description=(
         "how it looks, behaves and what people can do with it; its own `category` is ignored (the one above is used)"))
     new_category: str = Field("", description=(
-        'only with "other": the category it would need ("musical instruments"); it goes in the gap log'))
+        'only with "other": the category it would need ("musical instruments"); it goes in the gap log, so the list'
+        ' can grow'))
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. Categories exist to give their kinds shared attributes first, and to sort them "
-                  "second. `category` is its home, the most specific one that fits (\"consumable/food/fruit\", not "
-                  "\"consumable\"); \"other\" only if none does, and then `new_category` says what category it would "
-                  "need (it goes in the gap log, so the list can grow). In the entry, `also` lists more categories it "
+                  "second. In the entry, `also` lists more categories it "
                   "takes attributes from (a candle: home \"lighting\", also [\"consumable\"]). Each category, and every "
                   "level above it, gives its kinds what's in [gives ...]: don't write those again, only what's "
                   "different (an orange's own \"Peel and eat\" replaces food's Eat; any uses of its own replace the "

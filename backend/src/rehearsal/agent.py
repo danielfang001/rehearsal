@@ -11,7 +11,7 @@ import uuid
 
 from pydantic import BaseModel
 
-from rehearsal.builder import PEOPLE_SYSTEM, PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
+from rehearsal.builder import PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
 from rehearsal.draft import Draft, log_gap, look, problems_left
 
 AGENT_SYSTEM = f"""You build and edit scenarios for a rehearsal simulator: realistic simulations of moments from
@@ -30,13 +30,8 @@ How to work:
   situation. Then try_scenario, with 3-6 things a player would really do in this kind of place, and fix each
   problem it finds (place or make the missing object, set its state, move a start, or rewrite the words to what's
   really there); try again until it finds none. Make sure the map has no problems before you finish.
-- Looks: every person gets a face made up for them. In set_person, give `looks.presentation` ("masc" or
-  "femme") only when you know the person's pronouns (from the user or the description), never from their name.
-  When the user describes how someone looks ("grey beard", "glasses", "long black hair", "in her 60s"), set those
-  parts: hair (short, buzz, side part, curly, long, ponytail, bun, bob, afro, bald), hair_color (black, dark
-  brown, brown, auburn, red, blonde, light blonde, grey, white), beard ("", stubble, full, moustache, goatee),
-  glasses, age (young, adult, older), skin (pale, light, medium, olive, tan, brown, dark). change_person
-  changes only the parts you give.
+- Looks: every person gets a face made up for them. When the user describes how someone looks ("grey beard",
+  "glasses", "long black hair", "in her 60s"), set those parts of `looks`.
 - Animals: a pet, a stray, a neighbour's cat or a horse is a character too. Give it `looks.species` ("dog",
   "cat", "bird", "horse", any animal) and `looks.breed` when known ("golden retriever"). Its role says whose it
   is ("the player's dog", "a stray", "the neighbour's cat"). The simulation plays it as an animal: no words,
@@ -68,7 +63,7 @@ area (a room, a yard, a street), and may be wall. Doors stand in wall tiles. Any
 - After that, edit tiles directly. `look` shows the map with x across the top and y down the side; name tiles
   as [x, y]. draw_room (a rectangle of floor with walls round it; the same name again extends the room into an
   L or any shape), paint (floor, area, wall, or `ground` to erase to grass; for a knocked-out wall, a path, a
-  rug), add_door (at a wall tile or between two areas; "lawn" means the open ground outside), change_area
+  rug), add_door (at a wall tile or between two areas), change_area
   (rename, describe, refloor, outside, remove), place_furniture (an exact `tile`, or `room` + `place`),
   change_furniture (move to a tile, turn, resize, relabel, remove), resize_map (grow or shrink any edge).
 - Rooms don't have to touch the map edge or each other, and the space between buildings is just grass.
@@ -80,9 +75,7 @@ set_layout:
 Every piece of furniture gets an `id` (lowercase) so you can change it later.
 
 THE PEOPLE AND STORY
-{PEOPLE_SYSTEM.split("Write:", 1)[1].split("- `assumptions`")[0]}
-Use set_story for the story fields, set_person for each person (opinions as a list of {{of, value}}; thoughts as
-a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as lists).
+Use set_story for the story fields, set_person for each person (1-6 besides the player), set_event for events.
 
 THE CHARACTER LIBRARY
 People the user has used before are saved in a character library (LIBRARY in look). A library character holds
@@ -150,9 +143,7 @@ opinions, activity.
 - Things people handle are real objects. A bowl of fruit, a box of chocolates or a fridge with beers is a
   container (`contains`) with the things in it as their own portable kinds (apple, orange, banana), each with
   its own uses (Eat leaves a core: becomes "apple core"). The catalog already has a fruit bowl with apples,
-  oranges and bananas. change_person `holding` takes kinds: ["lighter"].
-- In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
-  from her sister"), and `voice` is how they talk if there's no library file for them yet."""
+  oranges and bananas."""
 
 FINISH_AGAIN = """Fix each one: place or make what's missing, set the state, move a start, or ask the user if only they
 know. If the game can't do something (no way to start anyone lying in bed), change the scenario to the closest

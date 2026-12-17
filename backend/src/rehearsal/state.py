@@ -507,7 +507,7 @@ class ObjectChange(BaseModel):
 
 class Moment(BaseModel):
     at: float = Field(description="Seconds from the start of the clip.")
-    text: str
+    text: str = Field(description="A short text.")
 
 
 class ThingCondition(BaseModel):
@@ -537,21 +537,27 @@ class Beat(BaseModel):
 
 
 class ClipEffect(BaseModel):
-    id: str = Field(description='"t1", "o2": beats point at these.')
+    id: str = Field(description='Unique: t1, t2... for thoughts, o1, o2... for opinions. Beats point at these.')
     character: str
     kind: Literal["thought", "opinion"]
-    label: str = Field(description="The thought's label, or the reason for an opinion change.")
-    delta: int = Field(description="Mood change for a thought, opinion change for an opinion.")
-    minutes: float = Field(0, description="Thoughts only.")
-    about: str = Field("", description="Opinions only.")
-    repeats: str = Field("", description="Thoughts only: the label of an existing thought this is another case of.")
+    label: str = Field(description='The thought\'s label ("Blindsided by news"), or the reason for an opinion change.')
+    delta: int = Field(description="Mood change for a thought, opinion change for an opinion. -20 to 20: small things "
+                       "+/-2 to 5, big news 10 to 20.")
+    minutes: float = Field(0, description="Thoughts only: how long it lasts, 1 to 1440. A small thing 10-30, something "
+                           "that stings 60-120, big news the rest of the day (up to 1440).")
+    about: str = Field("", description="Opinions only: the character id the opinion is about.")
+    repeats: str = Field("", description="Thoughts only: if this is another case of a thought the character already "
+                         "has (another excuse, another interruption), that thought's exact label; repeats count less "
+                         "each time and only 3 of a kind stay. Otherwise \"\".")
 
 
 class ClipEnd(BaseModel):
     character: str
-    move_to: str
-    activity: str
-    new_beliefs: list[str]
+    move_to: str = Field(description='Where they end up: a landmark or area name, "near:<character id>", '
+                         '"at:<door id>" to stand in a doorway, "at:<seat id>" to sit, or "" to stay.')
+    activity: str = Field(description='What they\'re doing afterwards, ongoing: "typing the staffing plan".')
+    new_beliefs: list[str] = Field(description="0-2 of their own short notes on what's going on, from their point of "
+                                   "view; can be wrong.")
 
 
 class Clip(BaseModel):

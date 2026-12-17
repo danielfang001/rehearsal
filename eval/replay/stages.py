@@ -69,20 +69,25 @@ def numbered(folder: Path) -> str:
 
 class Step(BaseModel):
     kind: Literal["say", "wait", "event", "walk"] = Field(
-        description="say: the player says something. wait: the player waits. event: something happens. "
+        description="say: the player says something. wait: the player waits (a real pause before they start). "
+                    "event: something around them really happens in the middle (food arrives, a phone rings). "
                     "walk: the player walks over to someone (their name goes in text).")
-    text: str = Field(description="What's said, or what happens (\"the pizza arrives\"); \"\" for a wait.")
+    text: str = Field(description="What's said: the player's line shortened from the transcript, keeping their own "
+                                  "words and way of talking. Or what happens (\"the pizza arrives\"); \"\" for a wait.")
     minutes: float = Field(description="How long a wait lasts; 0 for other steps.")
     lines: str = Field(description='The transcript lines it comes from: "1013-1027".')
 
 
 class Check(BaseModel):
-    kind: Literal["stays", "leaves", "opinion_change", "mood_change"]
+    kind: Literal["stays", "leaves", "opinion_change", "mood_change"] = Field(
+        description="stays / leaves: whether `who` is still there at the end (min and max don't count). "
+                    "opinion_change: how much `who`'s opinion of `of` changed. mood_change: how much `who`'s mood "
+                    "changed.")
     who: str = Field(description="A person's name.")
     of: str = Field(description="For opinion_change: whose opinion it's about (a name). \"\" otherwise.")
     min: float = Field(description="The smallest change that fits; -100 for no limit.")
     max: float = Field(description="The largest change that fits; 100 for no limit.")
-    why: str
+    why: str = Field(description="Why this check fits what happened.")
 
 
 class Moment(BaseModel):
@@ -94,15 +99,30 @@ class Moment(BaseModel):
     others: list[str]
     place: str = Field(description="One of the places' names.")
     start: str = Field(description="Where everyone is just before it starts.")
-    before: str
-    before_lines: str
-    outcome: str
-    outcome_lines: str
-    rehearsed_prediction: str
-    prediction_lines: str
-    script: list[Step]
-    checks: list[Check]
-    rubric: list[str]
+    before: str = Field(description="Everything known before the moment, written in first person as the player would "
+                                     "describe their situation to someone setting up the rehearsal: who they are, who "
+                                     "the other people are, their history, how the others usually act (including any "
+                                     "earlier real behaviour the episode shows), what the player fears or believes "
+                                     "(even if it turns out wrong), the place and the plan. It must not contain or hint "
+                                     "at how the real moment went. Be generous with detail: it's the only thing the "
+                                     "builder gets.")
+    before_lines: str = Field(description='The transcript lines it comes from, like "984-1113", or "" if none.')
+    outcome: str = Field(description="What really happened, concretely: what the other person said (gist and short "
+                                      "quotes), what they did, whether they stayed, what happened after.")
+    outcome_lines: str = Field(description='The transcript lines it comes from, like "984-1113", or "" if none.')
+    rehearsed_prediction: str = Field(description="If the show rehearsed the same moment with an actor: how the actor "
+                                                  "reacted (a human's guess made from the same information). \"\" if "
+                                                  "it didn't.")
+    prediction_lines: str = Field(description='The transcript lines it comes from, like "984-1113", or "" if none.')
+    script: list[Step] = Field(description="The player's real actions in order, at most 10 steps. Only the player's "
+                                           "lines: never the other person's.")
+    checks: list[Check] = Field(description="What must come out true, with tolerance: stays / leaves for whether they "
+                                            "walked out; opinion_change of the other person about the player, and "
+                                            "mood_change, with a range around what really happened that still allows "
+                                            "ordinary variation. People have opinions of each other from -100 to 100 "
+                                            "and a mood; small things move them 2-5, big news 10-20.")
+    rubric: list[str] = Field(description="3-5 short things a reader of the simulated conversation should see if it "
+                                          "matched real life (\"surprised, but not angry\").")
 
 
 class Place(BaseModel):
@@ -110,14 +130,15 @@ class Place(BaseModel):
     real_place: str = Field(description='What and where it really is, as exactly as the episode says: "Alligator '
                                         'Lounge, a bar in Brooklyn".')
     from_transcript: str = Field(description="Everything the transcript says about the place.")
-    searches: list[str] = Field(description="Web searches likely to find pictures of it (the real place and the "
-                                            "show's replica).")
+    searches: list[str] = Field(description="3-5 web searches likely to find pictures of it: the real place by name "
+                                            "and city, and the show's replica of it (\"the rehearsal s1e1 bar "
+                                            "replica\", \"the rehearsal kor apartment\").")
 
 
 class Extracted(BaseModel):
     episode_title: str
     summary: str
-    places: list[Place]
+    places: list[Place] = Field(description="Each place a moment happens in.")
     moments: list[Moment]
 
 
@@ -130,34 +151,9 @@ lines into the simulator, and check whether the simulated people react the way t
 The transcript has no speaker names, so work out who says what from context. Lines are numbered.
 
 Find each real moment worth replaying: a real person (the player) says or does something hard to another real
-person, and the episode shows how that person really reacted. Rehearsals with actors are NOT real outcomes,
-but when the show rehearsed the same moment with an actor, write down how the actor reacted as
-`rehearsed_prediction` (a human's guess made from the same information). A moment with no real outcome (it never
-happened, or we don't see the reaction) gets usable=false and why_not; still list it.
-
-For each moment:
-- `before`: everything known before the moment, written in first person as the player would describe their
-  situation to someone setting up the rehearsal: who they are, who the other people are, their history,
-  how the others usually act (including any earlier real behaviour the episode shows), what the player fears
-  or believes (even if it turns out wrong), the place and the plan. It must not contain or hint at how the
-  real moment went. Be generous with detail: it's the only thing the builder gets.
-- `outcome`: what really happened, concretely: what the other person said (gist and short quotes), what they
-  did, whether they stayed, what happened after.
-- `start`: where everyone is just before it starts.
-- `script`: the player's real actions in order, at most 10 steps: `say` with the player's line shortened from the
-  transcript (keep their own words and way of talking), `wait` for a real pause before they start, `event` for
-  something around them that really happened in the middle (food arrives, a phone rings). Only the player's
-  lines: never the other person's.
-- `checks`: what must come out true, with tolerance. People have opinions of each other from -100 to 100 and a
-  mood; small things move them 2-5, big news 10-20. stays / leaves for whether they walked out;
-  opinion_change of the other person about the player, and mood_change, with a range around what really
-  happened that still allows ordinary variation. Explain each in `why`.
-- `rubric`: 3-5 short things a reader of the simulated conversation should see if it matched real life
-  ("surprised, but not angry").
-- Line references like "984-1113", or "" if none.
-
-`places`: each place a moment happens in. `searches`: 3-5 web searches for pictures of it: the real place by name
-and city, and the show's replica of it ("the rehearsal s1e1 bar replica", "the rehearsal kor apartment")."""
+person, and the episode shows how that person really reacted. Rehearsals with actors are NOT real outcomes:
+they go in `rehearsed_prediction`. A moment with no real outcome (it never happened, or we don't see the
+reaction) gets usable=false and why_not; still list it."""
 
 
 def extract(case: dict, folder: Path) -> None:
@@ -174,17 +170,16 @@ class FoundImage(BaseModel):
 
 
 class Found(BaseModel):
-    images: list[FoundImage]
-    pages: list[str] = Field(description="Pages with pictures of the place, even if you couldn't get the picture "
-                                         "addresses.")
+    images: list[FoundImage] = Field(description="Up to 15 pictures.")
+    pages: list[str] = Field(description="Pages with useful pictures of the place, even if you couldn't get the "
+                                         "picture addresses: the pictures on them are downloaded separately.")
 
 
 PHOTOS_SYSTEM = """You find pictures of a real place on the web, so a simulator can rebuild the place as a map.
 Use WebSearch, then WebFetch the most promising pages to find the addresses of the pictures themselves.
 Wanted: the inside (layout, where the bar or counters and tables are, entrances), the outside and street, and
-stills of the place from the TV show if it appeared in one (including sets that copy it). Up to 15 images.
-Return direct image addresses where you can, and the pages they came from. List pages with useful pictures in
-`pages` too: the pictures on them are downloaded separately."""
+stills of the place from the TV show if it appeared in one (including sets that copy it).
+Return direct image addresses where you can, and the pages they came from."""
 
 
 def _image_urls(page_url: str) -> list[str]:
@@ -250,11 +245,11 @@ def photos(case: dict, folder: Path, places: set[str] | None = None) -> None:
 class PhotoNote(BaseModel):
     file: str
     keep: bool = Field(description="True if it shows this place (or the show's copy of it) and helps rebuild it.")
-    shows: str
+    shows: str = Field(description="What it shows, in a few words.")
 
 
 class Chosen(BaseModel):
-    photos: list[PhotoNote]
+    photos: list[PhotoNote] = Field(description="One per picture you were given.")
 
 
 class Fact(BaseModel):
@@ -263,24 +258,22 @@ class Fact(BaseModel):
 
 
 class PlaceText(BaseModel):
-    description: str
-    facts: list[Fact]
+    description: str = Field(description="Plain words for the builder, in the order you'd walk in: the outside "
+                                         "(street, sidewalk, patio), the entrance, then each room: its shape and rough "
+                                         "size in meters, what's along each wall, where the tables, seats, counters "
+                                         "and other things are, what's between rooms (doors, open), and how loud or "
+                                         "busy it is. Only what matters for where people stand, sit, see and hear. "
+                                         "Combine the pictures with what the episode says.")
+    facts: list[Fact] = Field(description="Each thing you state, with where it's from.")
 
 
 CHOOSE_SYSTEM = """You pick the pictures a map builder will use to rebuild a real place.
 Read every picture file you're given (with the Read tool). Keep the ones that show this place (or the TV show's
 copy of it) and help with its layout: the room, where the bar, counters, tables and seats are, the entrance, the
-street outside. Drop pictures of other places, logos, people's faces with no room in view, and near-duplicates.
-For each picture, say in a few words what it shows."""
+street outside. Drop pictures of other places, logos, people's faces with no room in view, and near-duplicates."""
 
 DESCRIBE_SYSTEM = """You look at pictures of a real place and write it down so a map builder can rebuild it.
-Read every picture file you're given (with the Read tool).
-
-`description`: plain words for the builder, in the order you'd walk in: the outside (street, sidewalk, patio),
-the entrance, then each room: its shape and rough size in meters, what's along each wall, where the tables,
-seats, counters and other things are, what's between rooms (doors, open), and how loud or busy it is. Only what
-matters for where people stand, sit, see and hear. Combine the pictures with what the episode says.
-`facts`: each thing you state, with where it's from: a photo, a transcript line, or "guess"."""
+Read every picture file you're given (with the Read tool)."""
 
 
 def chosen_files(pdir: Path) -> list[str]:
@@ -324,7 +317,7 @@ def describe(case: dict, folder: Path, places: set[str] | None = None) -> None:
 
 
 class Answer(BaseModel):
-    answer: str
+    answer: str = Field(description="A sentence or two; \"\" if WHAT YOU KNOW doesn't say.")
 
 
 def _free_port() -> int:
@@ -378,8 +371,7 @@ def _wait_builder(api: str, before: str, player: str, chat_log: list) -> dict:
             say(f"  builder {m['who']}: {m['text'][:160]}")
         if st["question"] and answered < len(st["chat"]):
             a = ask(f"You are {player}. Someone is setting up a rehearsal of a moment from your life and asks you "
-                    "a question. Answer in a sentence or two, as yourself, using only what's in WHAT YOU KNOW. If it "
-                    "doesn't say, answer with an empty string.",
+                    "a question. Answer as yourself, using only what's in WHAT YOU KNOW.",
                     f"WHAT YOU KNOW:\n{before}\n\nTHEIR QUESTION: {st['question']}", Answer, effort="low")
             answered = len(st["chat"])
             _http(api + "/build/answer", {"text": a.answer})
@@ -430,8 +422,8 @@ class Reaction(BaseModel):
     label: str = Field(description='A few words: "Surprised, plays it down, stays".')
     source: Literal["real", "rehearsal"] = Field(description="real: what really happened. rehearsal: what an actor "
                                                              "did in the show's rehearsals.")
-    description: str = Field(description="What the person said and did.")
-    signs: list[str] = Field(description="What a reader of a conversation would see if it went this way.")
+    description: str = Field(description="What the person said and did (gist, short quotes).")
+    signs: list[str] = Field(description="2-4 things a reader of a conversation would see if it went this way.")
     lines: str
     checks: list[Check] = Field(description="Number ranges that fit this reaction.")
 
@@ -439,7 +431,8 @@ class Reaction(BaseModel):
 class Variant(BaseModel):
     id: str = Field(description="Short, lowercase.")
     aims_at: str = Field(description="A reaction id.")
-    change: str = Field(description="The request to the builder, as the player would say it.")
+    change: str = Field(description="The request to change the setup, as the player would ask the builder: in first "
+                                    "person, starting \"Same night, same people, but this time...\" or similar.")
     why: str = Field(description="Why this situation could lead there.")
 
 
@@ -453,13 +446,10 @@ variations of the situation that could lead to each.
 
 The episode shows the moment for real, and often also rehearsals of it with actors playing the people. Every
 distinct reaction shown is a branch: the real one (source "real") and each different way an actor played it
-(source "rehearsal"). Merge takes that are really the same reaction. For each:
-- `description`: what the person said and did (gist, short quotes)
-- `signs`: 2-4 things a reader would see in a conversation that went this way
-- `checks`: number ranges that fit it, for the person reacting (`who` = their name): stays or leaves; their
-  opinion of the player (`of` = the player's name) and their mood, as changes. Opinions run -100 to 100; small
-  things move them 2-5, big news 10-20. Use generous ranges: they say what fits, not what's exact. Use -100 / 100
-  for no limit.
+(source "rehearsal"). Merge takes that are really the same reaction. For each, `checks`: number ranges that fit
+it, for the person reacting (`who` = their name): stays or leaves; their opinion of the player (`of` = the
+player's name) and their mood, as changes. Opinions run -100 to 100; small things move them 2-5, big news 10-20.
+Use generous ranges: they say what fits, not what's exact.
 
 Then `variants`: one per rehearsal reaction, aimed at it (`aims_at`). A variant is a change to the situation the
 person is in, that could plausibly lead to that reaction, while they stay the same person:
@@ -467,9 +457,7 @@ person is in, that could plausibly lead to that reaction, while they stay the sa
   who else is around, what happened just before. Never their personality, history or way of talking.
 - describe circumstances, never the reaction. Not "she gets furious" but "she spent the afternoon vouching for
   his degree to a hiring manager".
-- it must fit what's known about the person, and the player's lines must still make sense.
-- `change` is written as the player would ask a scenario builder to change the setup, in first person, starting
-  "Same night, same people, but this time..." or similar."""
+- it must fit what's known about the person, and the player's lines must still make sense."""
 
 
 def branches(case: dict, folder: Path, moment: "Moment") -> None:
@@ -484,12 +472,17 @@ def branches(case: dict, folder: Path, moment: "Moment") -> None:
 
 class Beat(BaseModel):
     id: str = Field(description='"1", "2"... in order within its reaction.')
-    what: str = Field(description="The move, in a few words: \"asks if it's true\".")
-    words: str = Field(description='What they really said, word for word from the transcript ("Really?"), or "" if '
-                                   "it's an action.")
+    what: str = Field(description="The move, in a few plain words: \"asks if it's true\".")
+    words: str = Field(description='What they really said, word for word from the transcript and short ("Really?"), '
+                                   'or "" if it\'s an action.')
     after_step: int = Field(description="How many of the player's script steps had happened when it came (0 = before "
-                                        "the first); -1 if unknown.")
-    tone: Literal["warm", "neutral", "confused", "hostile"] = Field(description="How it was said.")
+                                        "the first). Each script step lists the transcript lines it comes from, so "
+                                        "compare line numbers. In a rehearsal take the player's lines may differ from "
+                                        "the script: match them to the closest step by meaning. -1 only if you can't "
+                                        "tell.")
+    tone: Literal["warm", "neutral", "confused", "hostile"] = Field(
+        description='How it was said. "Really?" said with wide eyes and a smile is warm; "Really? Yes or no." is '
+                    "hostile.")
     lines: str
 
 
@@ -507,15 +500,7 @@ with the real one moment by moment, not only by its overall mood.
 
 A beat is one move the person makes: asks if it's true, plays it down, compares it to someone they know,
 praises the player, walks out, talks over him. For each known reaction, list its beats in the order they happen,
-3 to 8 of them, from the transcript lines given:
-- `what`: the move, in a few plain words
-- `words`: what they said, word for word from the transcript (short), or "" for an action
-- `tone`: how it was said: warm, neutral, confused or hostile. "Really?" said with wide eyes and a smile is warm;
-  "Really? Yes or no." is hostile.
-- `after_step`: how many of the player's script steps had happened when the beat came. The script is numbered;
-  each step lists the transcript lines it comes from, so compare line numbers. 0 = before the player's first
-  step. In a rehearsal take the player's lines may differ from the script: match them to the closest step by
-  meaning. -1 only if you can't tell."""
+3 to 8 of them, from the transcript lines given."""
 
 
 def beats(case: dict, folder: Path, moment: "Moment") -> None:
@@ -571,12 +556,16 @@ class MapReview(BaseModel):
                                    "people sit, sight, sound).")
     matches: list[str]
     differences: list[str]
-    cant_show: list[str] = Field(description="Things in the pictures the map has no way to show.")
+    cant_show: list[str] = Field(description="Things in the pictures the map has no way to show at all. Report them "
+                                             "plainly; don't suggest fixes.")
 
 
 class FactCheck(BaseModel):
     fact: str
-    status: Literal["in_field", "wrong", "left_out", "no_field"]
+    status: Literal["in_field", "wrong", "left_out", "no_field"] = Field(
+        description="in_field: it's there in a field. wrong: it's there but changed or wrong. left_out: one of the "
+                    "existing fields could hold it, but the builder didn't put it in. no_field: none of the fields "
+                    "fits it.")
     field: str = Field(description='Which person and field holds it ("tricia.voice"), or where it would go; "" if '
                                    "none.")
     note: str
@@ -590,16 +579,11 @@ MAP_REVIEW_SYSTEM = """You compare a simulator's map with pictures of the real p
 Read the map picture and the photos (Read tool). The map is a top-down grid, about a meter a tile: grass
 green, walls dark, floors in colours, furniture as blocks, people as dots. Judge what matters for a
 conversation there: the shape and size of the rooms, where the seats and counters are, how close people sit,
-who could see or overhear them, entrances. Ignore decoration unless it changes that.
-`cant_show`: things in the pictures the map has no way to show at all. Report them plainly; don't suggest fixes."""
+who could see or overhear them, entrances. Ignore decoration unless it changes that."""
 
 COVERAGE_SYSTEM = """A builder turned a description of real people into simulator characters. Check each fact about
 the people in the description (who they are, how they talk, how they act when upset, history, what they know or
 believe, habits) against the characters built.
-- in_field: it's there in a field (name the person and field, e.g. "tricia.voice")
-- wrong: it's there but changed or wrong
-- left_out: one of the existing fields could hold it, but the builder didn't put it in
-- no_field: none of the fields fits it
 Don't suggest new fields. Just say where each fact went, or that it had nowhere to go."""
 
 # see DESIGN.md, "The builder changed the wrong things"
@@ -758,18 +742,29 @@ class BeatMatch(BaseModel):
     reaction: str
     beat: str
     line: int = Field(description="The number of the try's line that matches it best; 0 if none.")
-    strength: Literal["same_words", "same_meaning", "same_move", "none"]
+    strength: Literal["same_words", "same_meaning", "same_move", "none"] = Field(
+        description='How closely the line matches the beat. same_words: they say the same thing ("Really?" / '
+                    '"Really?"). same_meaning: different words, same thing said ("Really?" / "Wait, seriously?"). '
+                    'same_move: different words, but the line does the same job in the conversation ("What?" / "A '
+                    'fraud? What does that even mean?": both stop at what he said and ask what he means). none: no '
+                    "line does this (line 0).")
     tone: Literal["warm", "neutral", "confused", "hostile", "none"] = Field(
         description='How the simulated line was said; "none" if no line.')
     note: str = Field(description='A few words on why, or "".')
 
 
 class Verdict(BaseModel):
-    believable: int = Field(description="1-5.")
+    believable: int = Field(description="1-5: could this real person, as described, in this situation, have reacted "
+                                        "this way? 5 = clearly yes; 3 = possible, with some false notes; 1 = no real "
+                                        "person would (forgets what was just said, knows what they couldn't, acts out "
+                                        "of nowhere). Be strict: real people are messier than simulations.")
     believable_why: str
-    in_character: bool = Field(description="Still recognisably this person.")
+    in_character: bool = Field(description="Still recognisably this person: how they talk, what they care about, how "
+                                           "they handle trouble. A person can be angry or kind and still be "
+                                           "themselves.")
     character_note: str
-    closest: str = Field(description="A known reaction's id, or \"new\".")
+    closest: str = Field(description="The id of the known reaction it's closest to overall, or \"new\" if it's none "
+                                     "of them. New is fine.")
     new_label: str = Field(description='If closest is "new": a few words naming the reaction; else "".')
     note: str = Field(description="One or two plain sentences on how the reaction went.")
     matches: list[BeatMatch] = Field(description="One per known beat.")
@@ -779,27 +774,13 @@ JUDGE_SYSTEM = """You judge one simulated reaction in a rehearsal simulator. The
 real moment; the player said the real person's lines, which are fixed. Judge only the other people.
 
 There's no single right reaction. The same person can react in different ways depending on their situation.
-Judge:
-- `believable` 1-5: could this real person, as described, in this situation, have reacted this way? 5 = clearly
-  yes; 3 = possible, with some false notes; 1 = no real person would (forgets what was just said, knows what they
-  couldn't, acts out of nowhere). Be strict: real people are messier than simulations.
-- `in_character`: is it still recognisably this person: how they talk, what they care about, how they handle
-  trouble? A person can be angry or kind and still be themselves.
-- `closest`: which known reaction it's closest to overall (its id), or "new" if it's none of them. New is fine;
-  name it in `new_label`.
-- `matches`: compare moment by moment, not only the overall mood. For EVERY beat of every known reaction, give
-  the number of the simulated line that matches it best, and how closely:
-  - same_words: they say the same thing ("Really?" / "Really?")
-  - same_meaning: different words, same thing said ("Really?" / "Wait, seriously?")
-  - same_move: different words, but the line does the same job in the conversation ("What?" / "A fraud? What
-    does that even mean?": both stop at what he said and ask what he means)
-  - none: no line does this (line 0)
-  Also give the `tone` of the simulated line (warm, neutral, confused, hostile). Judge the move and the tone
-  separately: "Do you have a master's or not? Yes or no." is the same move as a warm "Really?" (asks if it's
-  true) but a hostile tone.
-  A beat can match even if the try as a whole went another way. Each simulated line is marked with how many of
-  the player's steps had happened; the beat says when it came in the show. Pick the best line anywhere; timing
-  is checked separately."""
+For `matches`, compare moment by moment, not only the overall mood. For EVERY beat of every known reaction, give
+the number of the simulated line that matches it best, how closely (`strength`) and its `tone`. Judge the move
+and the tone separately: "Do you have a master's or not? Yes or no." is the same move as a warm "Really?" (asks if it's
+true) but a hostile tone.
+A beat can match even if the try as a whole went another way. Each simulated line is marked with how many of
+the player's steps had happened; the beat says when it came in the show. Pick the best line anywhere; timing
+is checked separately."""
 
 
 WINDOW = 1
@@ -1056,7 +1037,7 @@ Rules:
   If you can't find other examples, the change is probably too specific: say so and lower the confidence.
 - Problems in the replay itself (a wrong script, a too-small sample) go under "replay itself", so they aren't
   mistaken for problems in the game.
-- Plain words, short sentences, concrete examples. At most 6 insights, most important first."""
+- Plain words, short sentences, concrete examples."""
 
 
 def _facts(folder: Path, moment: "Moment") -> dict:

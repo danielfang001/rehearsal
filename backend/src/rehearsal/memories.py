@@ -15,7 +15,8 @@ MAX_LINES = 80
 
 class PersonMemories(BaseModel):
     character: str = Field(description="The character id in this scenario.")
-    memories: list[str] = Field(description="0 to 3 memories, first person, one or two sentences each.")
+    memories: list[str] = Field(description="0 to 3 memories, first person, in their own way of talking, one or two "
+                                "sentences each.")
 
 
 class MemoriesOut(BaseModel):
@@ -23,7 +24,7 @@ class MemoriesOut(BaseModel):
 
 
 SYSTEM = """A scene from a social simulator has just ended. For each person listed, write what they will remember of
-it later: 0 to 3 memories, each one or two sentences, in the first person, in their own way of talking.
+it later.
 - Only what they saw or heard. Their block lists exactly that; don't add anything from other people's blocks.
 - What stuck with them and how they felt about it, the way people actually remember: the moment that mattered,
   a line that hurt or landed, a guess about why. Not a summary of everything that happened.

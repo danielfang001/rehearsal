@@ -24,7 +24,8 @@ class Drawn(BaseModel):
     new_category: str = Field("", description='only with "other": the category it would need ("musical '
                                               'instruments")')
     # text, not a model: the entry's own schema has tuples, which claude -p can't take
-    entry: str = Field("", description="the catalog entry, as JSON text")
+    entry: str = Field("", description="the catalog entry, as JSON text: one object like the example values, without "
+                                       "the name around it")
 
 
 def _system() -> str:
@@ -36,15 +37,12 @@ def _system() -> str:
             "portable, 1x1, and drawn small in the middle of its tile. Answer with `entry`: the entry as a JSON "
             "object, like the examples. Give it the uses that are special to it (Eat, "
             "Drink, Smoke...); Take, Put down, Give and Throw away come for free. How to write an entry:\n\n"
-            + TOOLS["make_object"].desc + "\n\nEntries already in the catalog, as examples (`entry` is one of "
-            "these values, without the name around it):\n" + json.dumps(examples, indent=1)
+            + TOOLS["make_object"].desc + "\n\nEntries already in the catalog, as examples:\n" + json.dumps(examples, indent=1)
             + "\n\nFirst check the things people already carry in this catalog. If one of them is the same thing "
             "under another name (\"cellphone\" and \"phone\", \"bread roll\" and \"dinner roll\"), answer only "
             "`same_as` with its name, and it'll be drawn that way. Something merely similar (a croissant isn't a "
             "dinner roll) is new.\nCategories exist to give their kinds shared attributes (what they are, what they "
-            "can do, what they must say), and only then to sort them. A new entry needs its home `category`, the "
-            "most specific that fits; \"other\" only if none does, and then `new_category` says what category it "
-            "would need. In the entry, `also` lists more categories it takes attributes from (a candle: home "
+            "can do, what they must say), and only then to sort them. In the entry, `also` lists more categories it takes attributes from (a candle: home "
             "lighting, also consumable). Anything consumable (eaten, drunk, smoked, burned down) needs a use of its "
             "own that finishes it, with what that leaves: {\"finish\": \"empty bottle\"} in its effects, one of the "
             "kinds in the catalog (LEFTOVERS), or {\"finish\": \"\"} for nothing.\nCARRIED THINGS IN THE CATALOG: "

@@ -161,16 +161,21 @@ def fields() -> list[dict]:
 class Edit(BaseModel):
     """What Claude sends back when asked to change a character: the whole new text fields, plus a reply."""
     name: str
-    about: str
-    voice: str
-    sayings: list[str]
-    traits: list[str]
-    when_upset: str
-    unsaid: str
-    lets_go: str = Field(description="One of: " + ", ".join(json.dumps(x) for x in LETS_GO) + ".")
-    habits: list[str]
-    relationships: list[Relationship]
-    memories: list[PastMemory]
+    about: str = Field(description="Who they are: background, what matters to them.")
+    voice: str = Field(description="How they talk.")
+    sayings: list[str] = Field(description='Things they really say, in their own words ("Did you eat?", "Ask your '
+                               'father"). Use the user\'s exact quotes when they give them.')
+    traits: list[str] = Field(description="Short lasting traits.")
+    when_upset: str = Field(description='What they do when upset, a little and a lot ("a bit upset: goes quiet and starts '
+                            'cleaning; really upset: leaves the room and calls her sister; brings it up again the next '
+                            'day"). The game uses it to play how they break when their mood gets low, so get both '
+                            'levels if you can.')
+    unsaid: str = Field(description='What they never say out loud ("never admits she\'s lonely").')
+    lets_go: str = Field(description="How long a hurt stays. One of: " + ", ".join(json.dumps(x) for x in LETS_GO) + ".")
+    habits: list[str] = Field(description='What they do on their own ("smokes on the back step after dinner").')
+    relationships: list[Relationship] = Field(description='Who they are to others ("you" is the user).')
+    memories: list[PastMemory] = Field(description="Things they remember from the past, in their own words, oldest "
+                                       "first, each with a date (YYYY-MM-DD, or a rough one the user gives).")
     reply: str = Field(description="To the user: what changed, then, if something important is still empty, one "
                        "question.")
 
@@ -180,20 +185,6 @@ life, and they'll be played from this file in the user's rehearsals, so it shoul
 actually behaves, in concrete detail.
 You get the character as JSON, the last thing you said to the user (if any), and the user's message. Return the
 character's fields with the change made, and keep everything the message doesn't touch exactly as it was.
-
-The fields:
-- `about`: who they are: background, what matters to them. `voice`: how they talk.
-- `sayings`: things they really say, in their own words ("Did you eat?", "Ask your father"). Use the user's exact
-  quotes when they give them.
-- `traits`: short lasting traits.
-- `when_upset`: what they do when upset, a little and a lot ("a bit upset: goes quiet and starts cleaning; really
-  upset: leaves the room and calls her sister; brings it up again the next day"). The game uses it to play how
-  they break when their mood gets low, so get both levels if you can.
-- `unsaid`: what they never say out loud ("never admits she's lonely").
-- `lets_go`: how long a hurt stays: "", "in minutes", "in a few days" or "holds on for years".
-- `habits`: what they do on their own ("smokes on the back step after dinner").
-- `relationships`: who they are to others ("you" is the user). `memories`: things they remember from the past, in
-  their own words, oldest first, with a date (YYYY-MM-DD, or a rough one the user gives).
 
 Rules:
 - Write plainly, with the user's concrete details. Don't invent facts. Behaviour beats labels: "goes quiet and

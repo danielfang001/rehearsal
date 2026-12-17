@@ -13,14 +13,17 @@ class Named(BaseModel):
     source: str = Field(description='Where the words are: "setting", "area kitchen", "activity mom", "holding nora".')
     words: str = Field(description='The words that name it: "watching football on the TV".')
     thing: str = Field(description='What it is, in a few words: "the TV".')
-    object_id: str = Field(description='The object on the map that is it, or "" if none is.')
-    state: str = Field(description='The state the words need it in ("on", "open"), from that object\'s STATES, or "".')
+    object_id: str = Field(description='The object on the map that is it, exactly as listed (a thing inside a container '
+                           'or in someone\'s hands counts), or "" when nothing on the map is.')
+    state: str = Field(description='The state the words need it in, from that object\'s STATES, only if it has STATES '
+                       'and the text says ("the TV is on", "the door is shut"); else "".')
 
 
 class Seated(BaseModel):
     who: str = Field(description="Person id.")
     words: str = Field(description="The words that say they're sitting or lying.")
-    on: str = Field(description='The object id they sit or lie on, or "" when it\'s the floor or ground.')
+    on: str = Field(description='The object id they sit or lie on (the sofa, a chair at the table, the bed), exactly as '
+                    'listed, or "" when it\'s the floor or the ground or nothing on the map fits.')
 
 
 class TextCheck(BaseModel):
@@ -33,13 +36,9 @@ areas, each person's activity and what they hold) and the list of objects on the
 
 `named`: every physical object the text names or clearly needs for what it says is happening: "Mom is basting
 the turkey" needs a turkey and an oven; "watching football" needs a TV, on; "waiting with two drinks" needs two
-drinks. One entry per object per source. Not people, rooms, walls or floors. For each, the object on the map that
-is it (`object_id`, exactly as listed; a thing inside a container or in someone's hands counts), or "" when
-nothing on the map is. `state`: the state the text needs it in, only if the object has STATES and the text says
-("the TV is on", "the door is shut"); else "".
+drinks. One entry per object per source. Not people, rooms, walls or floors.
 
-`seated`: each person the text has sitting or lying at the start, with `on` the object they're on (the sofa, a
-chair at the table, the bed), exactly as listed, or "" if it's the floor or the ground or nothing on the map fits.
+`seated`: each person the text has sitting or lying at the start.
 
 Don't invent: list only what the text says or needs."""
 

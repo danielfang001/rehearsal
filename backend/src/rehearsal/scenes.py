@@ -26,19 +26,24 @@ class SceneErrand(BaseModel):
 
 
 class SceneOut(BaseModel):
-    summary: str
-    duration_seconds: float
-    moments: list[Moment]
+    summary: str = Field(description='One plain sentence: "Marcus asks what\'s going on; Priya keeps typing".')
+    duration_seconds: float = Field(description="A realistic length: a short exchange 10-30, an argument 30-90, nothing "
+                                    "much 5-15.")
+    moments: list[Moment] = Field(description="1-4 key moments.")
     effects: list[ClipEffect]
-    ends: list[ClipEnd]
+    ends: list[ClipEnd] = Field(description="One per non-player character in the scene.")
     beats: list[Beat]
-    player_should_respond: bool
-    suggest_label: str
-    suggest_move_to: str
-    companions: list[str]
-    drops_plan: list[str]
+    player_should_respond: bool = Field(description="true if someone spoke to the player, asked them something, or is "
+                                        "waiting on them.")
+    suggest_label: str = Field(description='Button text, imperative: "Go out to the bench with Marcus". "" for none.')
+    suggest_move_to: str = Field(description='The place they would go together. "" for none.')
+    companions: list[str] = Field(description="Ids of those who agreed to go; they wait for the player and go together.")
+    drops_plan: list[str] = Field(description="Ids of characters who give up on something they agreed to (e.g. waited "
+                                  "too long).")
     errands: list[SceneErrand] = []
-    drops_errand: list[str] = []
+    drops_errand: list[str] = Field([], description="Ids of characters who stop what they were doing on their own (the "
+                                    "block says if they're in the middle of something) because something more "
+                                    "important came up. Usually [].")
 
 
 class ExpandOut(BaseModel):
@@ -46,16 +51,18 @@ class ExpandOut(BaseModel):
 
 
 class DraftBeat(BaseModel):
-    at: float
-    character: str
-    says: str
-    action: str
-    causes: list[str]
+    at: float = Field(description="Seconds from the start of the clip, increasing from beat to beat, within the clip's "
+                      "duration.")
+    character: str = Field(description="Character id.")
+    says: str = Field(description='Short real speech, or "".')
+    action: str = Field(description='What they visibly do, or "".')
+    causes: list[str] = Field(description="Ids of the effects this beat brings about.")
 
 
 class DraftErrand(BaseModel):
-    character: str
-    goal: str
+    character: str = Field(description="Character id.")
+    goal: str = Field(description='In plain words, what and for whom: "get two beers from the fridge for Marcus and '
+                      'me".')
 
 
 class SceneDraft(SceneOut):
@@ -139,41 +146,23 @@ music, a TV, traffic or any other sound that isn't listed. "About you" is how a 
 of hearing, headphones on): play it, and remember their block already shows only what they caught.
 
 Write what happens next in this scene, from now until a natural pause, as a clip:
-- `summary`: one plain sentence ("Marcus asks what's going on; Priya keeps typing").
-- `duration_seconds`: realistic length (a short exchange 10-30, an argument 30-90, nothing much 5-15).
-- `moments`: 1-4 key moments with `at` (seconds from the start of the clip) and a short text.
-- `effects`: mood thoughts (kind "thought": delta -20..20, minutes 1-1440, label like "Blindsided by news")
-  and opinion changes (kind "opinion": `about` a character id, delta -20..20, label = the reason).
-  Give each a unique id: t1, t2... for thoughts, o1, o2... for opinions. Small things +/-2 to 5, big news 10-20.
-  How long a thought lasts: a small thing 10-30 minutes, something that stings 1-2 hours, big news the rest of
-  the day (up to 1440).
+- `effects`: mood thoughts (kind "thought") and opinion changes (kind "opinion").
   A thought is how someone feels; an opinion is how they feel about a person. When someone feels differently
   about a person because of what that person did or said to them, add an opinion change about that person too,
   not only a thought: a mild jab -3, embarrassing them in front of others -8, a betrayal or a lie found out -15,
   a kind word or real help +3, standing up for them +8. One moment often gives both: being called sloppy in
   front of the boss is a thought (-6) and an opinion of whoever said it (-5). News that isn't done to them
   (someone else's plans, bad luck) is a thought only.
-  Don't add effects for nothing. If a new thought is another case of a thought the character already has
-  (another excuse, another interruption), set `repeats` to that thought's exact label: repeats count less each
-  time and only 3 of a kind stay. Otherwise `repeats` is "".
-- `ends`: one per non-player character in the scene: `move_to` (landmark or area name, "near:<id>", or "" to stay),
-  `activity` (what they're doing afterwards, ongoing: "typing the staffing plan"), and 0-2 `new_beliefs`
-  (their own short notes on what's going on, from their point of view; can be wrong).
+  Don't add effects for nothing.
 - `beats`: {beats_rule}
-- `player_should_respond`: true if someone spoke to the player, asked them something, or is waiting on them.
 - If the player proposes going somewhere together, or someone asks the player to come along, and someone agrees:
-  `suggest_label` (button text, imperative: "Go out to the bench with Marcus"), `suggest_move_to` (the place),
-  `companions` (ids of those who agreed; they wait for the player and go together). Otherwise "", "", [].
+  set `suggest_label`, `suggest_move_to` and `companions`. Otherwise "", "", [].
   Never move the player: they decide next turn.
-- `drops_plan`: ids of characters who give up on something they agreed to (e.g. waited too long).
 - `errands`: when a character sets out to do something on their own that takes a few steps or minutes ("I'll
-  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand: `character` and `goal`, in
-  plain words, saying what and for whom ("get two beers from the fridge for Marcus and me"). The simulator plans
+  grab us some drinks", goes to wash up, steps out for a smoke), give it as an errand. The simulator plans
   and carries it out after the clip, so don't also write it as beats. Usually [].
-- `drops_errand`: ids of characters who stop what they were doing on their own (the block says if they're in the
-  middle of something) because something more important came up. Usually [].
-- Whenever an end has someone change place, set its `move_to` to where they end up. To stand in a doorway use
-  at:<door id>; to sit use at:<seat id>. If no listed place fits, don't write the move.
+- Whenever an end has someone change place, set its `move_to` to where they end up. If no listed place fits,
+  don't write the move.
   Describe people where they really are: the blocks say who is sitting on what and where everyone stands.
 - Characters have their own lives. Usually 0-1 characters speak. Lines are short, real speech.
   Only talk to someone within ~4 tiles; walk over first otherwise. When nothing is aimed at them, they get on
@@ -201,9 +190,7 @@ ACTION_RULE = """An action is planned and carried out by the simulator from your
   does it: someone asking for a coffee doesn't make it, the one making it does. Use what they already hold; don't
   fetch another."""
 
-BEATS_DETAIL = """the clip line by line: each beat has `at` (seconds from start, increasing), `character` (id),
-  `says` (speech, or ""), `action` (what they visibly do, or ""), and `causes` (the ids of the effects this beat
-  brings about; every effect is caused by exactly one beat).
+BEATS_DETAIL = """the clip line by line. Every effect is caused by exactly one beat.
   """ + ACTION_RULE
 BEATS_COARSE = "leave empty ([]). Only the summary, moments and outcome are needed now."
 llm.register(SYSTEM.format(beats_rule=BEATS_DETAIL), SceneDraft)  # the server starts these ahead of time
@@ -211,9 +198,8 @@ llm.register(SYSTEM.format(beats_rule=BEATS_COARSE), SceneDraft)
 
 EXPAND_SYSTEM = """You expand a summarized clip from a rehearsal simulator into its line-by-line beats.
 The outcome is already decided and other things depend on it: the beats must pass through the key moments
-at about their times, and lead to exactly the listed effects and end states. Each beat: `at` (seconds from
-the clip start, increasing, within the duration), `character` (id), `says` (short real speech or ""),
-`action` (or ""), `causes` (ids of the effects it brings about; each effect exactly once).
+at about their times, and lead to exactly the listed effects and end states. Each effect is caused by exactly
+one beat.
 """ + ACTION_RULE + """
 Characters act only on what they knew; their blocks show it."""
 

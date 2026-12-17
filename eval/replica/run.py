@@ -87,9 +87,12 @@ class Named(BaseModel):
                                     '"routine mom: baste the turkey".')
     words: str = Field(description='The words that name it: "watching football on the TV".')
     thing: str = Field(description='What it is, in a few words: "the TV".')
-    object_id: str = Field(description='The object on the map that is it, or "" if none is.')
-    state: str = Field(description="The state the words need it in (\"on\", \"open\"), from that object's STATES, "
-                                   'or "".')
+    object_id: str = Field(description='The object on the map that is it, or "" if none is. A different kind that '
+                                       'plainly serves counts, like a counter labelled "Stove" for a stove; a thing '
+                                       "inside a container counts as that container's id.")
+    state: str = Field(description="The state the words need it in (\"on\", \"open\"), from that object's STATES. "
+                                   'Only if the object has STATES and the text says ("the TV is on", "the door is '
+                                   'shut"); else "".')
 
 
 class Seated(BaseModel):
@@ -98,21 +101,17 @@ class Seated(BaseModel):
 
 
 class TextCheck(BaseModel):
-    named: list[Named]
-    seated: list[Seated]
+    named: list[Named] = Field(description='Every physical object the text names or clearly needs for what it says is '
+                                           'happening or will happen: "Mom is basting the turkey" needs a turkey and '
+                                           'an oven; "watching football" needs a TV, on; "waiting with two drinks" '
+                                           "needs two drinks. One entry per object per source. Not people, rooms, "
+                                           "walls or floors.")
+    seated: list[Seated] = Field(description="Each person the text has sitting or lying (on the sofa, at a table, in "
+                                             "bed) at the start.")
 
 
 TEXT_SYSTEM = """You check a scenario for a life simulator against its map. You get the scenario's text (setting,
 areas, each person's activity, what they hold, their routines) and the list of objects on the map.
-
-`named`: every physical object the text names or clearly needs for what it says is happening or will happen: "Mom
-is basting the turkey" needs a turkey and an oven; "watching football" needs a TV, on; "waiting with two drinks"
-needs two drinks. One entry per object per source. Not people, rooms, walls or floors. For each, the object on
-the map that is it (object_id; a different kind that plainly serves, like a counter labelled "Stove" for a stove,
-counts; a thing inside a container counts as that container's id), or "" when nothing on the map is. `state`: the state the text needs it in, only if the object has
-STATES and the text says ("the TV is on", "the door is shut"); else "".
-
-`seated`: each person the text has sitting or lying (on the sofa, at a table, in bed) at the start.
 
 Don't invent: list only what the text says or needs."""
 
