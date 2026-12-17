@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal import catalog, llm, uses
@@ -11,25 +11,34 @@ from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark,
 
 
 class PlanStep(BaseModel):
-    text: str
-    others_see: str = ""
-    move_to: str
-    door: str
-    through: bool = False
-    minutes: float
-    use: str = ""
-    conditions: list[ThingCondition] = []
-    say: str = ""
-    checks: list[str] = []
-    if_fails: Literal["stop", "skip"] = "stop"
+    text: str = Field(description='Second person, no subject: "close the meeting room door".')
+    others_see: str = Field("", description='The same step as others see it, third person, no subject: "closes the '
+                            'meeting room door".')
+    move_to: str = Field(description='Where to go first: a landmark, an area, "at:<object id>", "near:<id>", '
+                         '"tile:x,y", or "" to stay.')
+    door: str = Field(description='"<door id>:open" or "<door id>:closed", or "".')
+    through: bool = Field(False, description="True to go through the door in this step, closing it behind you.")
+    minutes: float = Field(description="Time for the step itself, not counting the walk.")
+    use: str = Field("", description='The one use the step does: "<object id>:<use label>", "held:<kind>:<use>", or '
+                     '"go" / "say" / "wait".')
+    conditions: list[ThingCondition] = Field([],
+                                             description='Objects whose condition this step changes ("half-eaten", '
+                                             '"gone").')
+    say: str = Field("", description="What the player says during this step, word for word (they can edit it before "
+                     'it happens), else "".')
+    checks: list[str] = Field([],
+                              description="Conditions that must hold before the step, each one of "
+                              + ", ".join(f'"{c}"' for c in uses.CHECKS) + ': "here:marcus", "has:cooler:beer".')
+    if_fails: Literal["stop", "skip"] = Field("stop", description="If the step can't happen: stop drops the rest of the "
+                                              "plan, skip goes on without it.")
     problem: SkipJsonSchema[str] = ""
 
 
 class ActionPlan(BaseModel):
-    summary: str
+    summary: str = Field(description='Second person, no subject: "make two coffees and hand one to Priya".')
     steps: list[PlanStep]
     feasible: bool
-    why_not: str
+    why_not: str = Field(description="If not feasible: why, in one short sentence.")
 
 
 class PlayerAction(BaseModel):
@@ -116,7 +125,7 @@ class Ask(BaseModel):
 
 
 class ItemPlan(ActionPlan):
-    item: str
+    item: str = Field(description="The item, as asked.")
 
 
 class Plans(BaseModel):

@@ -14,7 +14,7 @@ import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "replay"))
@@ -83,16 +83,18 @@ def build(place: dict, out: Path) -> None:
 # check runs one place per process: kinds and characters load into the game's modules, and each place has its own
 
 class Named(BaseModel):
-    source: str  # "setting", "area kitchen", "activity mom", "routine mom: baste the turkey"
-    words: str  # the words that name it: "watching football on the TV"
-    thing: str  # what it is, in a few words: "the TV"
-    object_id: str  # the object on the map that is it, or "" if none is
-    state: str  # the state the words need it in ("on", "open"), from that object's STATES, or ""
+    source: str = Field(description='Where the words are: "setting", "area kitchen", "activity mom", '
+                                    '"routine mom: baste the turkey".')
+    words: str = Field(description='The words that name it: "watching football on the TV".')
+    thing: str = Field(description='What it is, in a few words: "the TV".')
+    object_id: str = Field(description='The object on the map that is it, or "" if none is.')
+    state: str = Field(description="The state the words need it in (\"on\", \"open\"), from that object's STATES, "
+                                   'or "".')
 
 
 class Seated(BaseModel):
-    who: str  # person id
-    words: str  # the words that say they're sitting or lying
+    who: str = Field(description="Person id.")
+    words: str = Field(description="The words that say they're sitting or lying.")
 
 
 class TextCheck(BaseModel):

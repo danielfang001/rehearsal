@@ -7,7 +7,7 @@ from rehearsal.catalog import KINDS
 from rehearsal.looks import Looks
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import llm
 from rehearsal.layout import Layout, build, check_map, resolve_scenario
@@ -23,11 +23,11 @@ class QuestionsOut(BaseModel):
 
 class PlaceOut(BaseModel):
     layout: Layout
-    assumptions: list[str]
+    assumptions: list[str] = Field(description="Things you made up that the user might want to correct.")
 
 
 class Opinion(BaseModel):
-    of: str
+    of: str = Field(description='A character id, or "you" for the player.')
     value: int
 
 
@@ -38,20 +38,26 @@ class StartThought(BaseModel):
 
 
 class Person(BaseModel):
-    id: str
+    id: str = Field(description='Short lowercase: "priya".')
     name: str
-    role: str
+    role: str = Field(description='In relation to the player: "your manager".')
     traits: list[str]
     private: str
     base_mood: int
     opinions: list[Opinion]
     thoughts: list[StartThought]
     activity: str
-    start: str
-    voice: str = ""
-    today: str = ""
-    profile: str = ""
-    looks: Looks | None = None
+    start: str = Field(description="A room name, landmark or furniture id.")
+    voice: str = Field("", description="How they talk, if the user said.")
+    today: str = Field("", description='What\'s going on in their day or week: "tired after a double shift; waiting on '
+                       'a call".')
+    profile: str = Field("", description="The id of a character in the library (LIBRARY in look). Their name, looks, "
+                         "personality, how they talk, relationships and memories come from there; the fields here are "
+                         "their part in this scene. Empty for someone not in the library, or to keep the one they have.")
+    looks: Looks | None = Field(None, description='How they look. Set presentation ("masc"/"femme") only when the '
+                                "person's pronouns are clear; leave anything else out and it's made up. Set a detail "
+                                "(hair, beard, glasses, age, skin) when the user describes it. Null keeps how they "
+                                "looked before.")
 
 
 class EventEffect(BaseModel):
@@ -70,21 +76,24 @@ class Event(BaseModel):
     id: str
     earliest_minute: float
     text: str
-    everyone: bool
-    at: str = ""
-    perceived_by: list[Literal["hearing", "seeing"]] = []
-    loudness: Literal["", "talk", "shout", "alarm"] = ""
+    everyone: bool = Field(description="When `at` is empty: true if everyone present notices it.")
+    at: str = Field("", description="Where it happens: an object id, landmark or area. Empty if it isn't in one place.")
+    perceived_by: list[Literal["hearing", "seeing"]] = Field(
+        [], description='With `at`, the senses that notice it there: an oven timer is heard '
+        '["hearing"], smoke is seen ["seeing"], a smoke alarm both. Empty means both.')
+    loudness: Literal["", "talk", "shout", "alarm"] = Field("", description="With `at`: how far it's heard. Empty is "
+                                                     '"talk".')
     thoughts: list[EventEffect]
     moves: list[EventMove]
     needs: list[str]
 
 
 class Story(BaseModel):
-    title: str
-    premise: str
-    setting: str
+    title: str = Field(description='For the player: "Telling Priya you\'re leaving".')
+    premise: str = Field(description="For the player only: the situation and what they plan to do.")
+    setting: str = Field(description="What anyone there could know.")
     player_goal: str
-    start_time: str
+    start_time: str = Field(description="HH:MM")
     player_role: str
     player_start: str
 
@@ -97,12 +106,12 @@ class PeopleOut(BaseModel):
 
 
 class ChangeOut(BaseModel):
-    summary: str
-    layout: Layout | None
-    story: Story | None
-    people: list[Person]
+    summary: str = Field(description="What changed, in one short sentence.")
+    layout: Layout | None = Field(description="The whole new layout if the place changed, else null.")
+    story: Story | None = Field(description="The whole story, with the new values, if any of it changed, else null.")
+    people: list[Person] = Field(description="People added or changed, each in full. Everyone else stays as they are.")
     remove_people: list[str]
-    events: list[Event] | None
+    events: list[Event] | None = Field(description="The whole new event list if events changed, else null.")
 
 
 QUESTIONS_SYSTEM = """You help someone set up a rehearsal: a realistic simulation of a moment from their own life

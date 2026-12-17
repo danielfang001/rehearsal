@@ -142,7 +142,7 @@ def file(cid: str, path: str):
 
 
 class ChosenIn(BaseModel):
-    dir: str  # photos/<place>
+    dir: str
     file: str
     chosen: bool
 
@@ -161,10 +161,10 @@ def choose(cid: str, body: ChosenIn):
 
 
 class RunIn(BaseModel):
-    start: str = ""  # redo from this stage on
+    start: str = ""
     only: str = ""
     runs: int = 3
-    moment: str = ""  # only this moment (default: every usable one)
+    moment: str = ""
 
 
 @app.post("/replay-api/cases/{cid}/run")

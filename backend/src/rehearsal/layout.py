@@ -3,7 +3,7 @@
 from collections import deque
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal.state import Area, Furniture, Rect, Room
 
@@ -23,9 +23,11 @@ class RoomSpec(BaseModel):
     name: str
     width: int
     desc: str = ""
-    floor: str = "wood"
-    keep_width: bool = False
-    gap_before: int = 0
+    floor: str = Field("wood", description=f"one of {', '.join(FLOORS)}, or a hex colour")
+    keep_width: bool = Field(False, description="last in its row: keep this width, and the space left over is wall "
+                                                "(else it stretches to the end of the row)")
+    gap_before: int = Field(0, description="tiles of empty ground west of this room, so a room can sit in the "
+                                           "middle of its row")
 
 
 class Row(BaseModel):
@@ -34,7 +36,7 @@ class Row(BaseModel):
 
 
 class DoorSpec(BaseModel):
-    between: list[str]
+    between: list[str] = Field(description="two room names, or a room and an outside strip")
     id: str = ""
     label: str = ""
     state: Literal["open", "closed"] = "open"
@@ -44,22 +46,24 @@ class OutsideSpec(BaseModel):
     side: Side
     name: str
     depth: int = 3
-    kind: str = "yard"
+    kind: str = Field("yard", description="street, sidewalk, patio, yard, parking...")
     desc: str = ""
 
 
 class FurnSpec(BaseModel):
     kind: str
     room: str
-    place: str = "center"
+    place: str = Field("center", description='"north wall", "south wall", "east wall", "west wall", "center", '
+                                             '"corner" or "rows"')
     count: int = 1
-    size: list[int] = []
+    size: list[int] = Field([], description="[length along the wall, depth]; empty: the kind's own size")
     label: str = ""
     id: str = ""
     state: str = ""
-    chairs: int = 0
-    landmark: str = ""
-    at: list[int] = []
+    chairs: int = Field(0, description="chairs to put beside each piece (for desks and tables)")
+    landmark: str = Field("", description='name for the spot next to it, usable as a place ("coffee_machine")')
+    at: list[int] = Field([], description="exact spot [x, y] counted from the room's north-west corner; overrides "
+                                          "place")
 
 
 class Layout(BaseModel):

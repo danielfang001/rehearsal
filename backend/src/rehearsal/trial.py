@@ -2,7 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, things, uses
 from rehearsal.state import World
@@ -10,17 +10,17 @@ from rehearsal.world_map import seat_at
 
 
 class Named(BaseModel):
-    source: str
-    words: str
-    thing: str
-    object_id: str
-    state: str
+    source: str = Field(description='Where the words are: "setting", "area kitchen", "activity mom", "holding nora".')
+    words: str = Field(description='The words that name it: "watching football on the TV".')
+    thing: str = Field(description='What it is, in a few words: "the TV".')
+    object_id: str = Field(description='The object on the map that is it, or "" if none is.')
+    state: str = Field(description='The state the words need it in ("on", "open"), from that object\'s STATES, or "".')
 
 
 class Seated(BaseModel):
-    who: str
-    words: str
-    on: str
+    who: str = Field(description="Person id.")
+    words: str = Field(description="The words that say they're sitting or lying.")
+    on: str = Field(description='The object id they sit or lie on, or "" when it\'s the floor or ground.')
 
 
 class TextCheck(BaseModel):

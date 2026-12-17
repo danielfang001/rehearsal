@@ -2,7 +2,7 @@
 
 import logging
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import llm
 
@@ -11,7 +11,7 @@ NONE = "none"
 
 
 class Picked(BaseModel):
-    choice: str
+    choice: str = Field(description=f'one of the options, copied exactly, or "{NONE}"')
 
 
 SYSTEM = ("You choose one option from a list for a game. Read the question, the words, and the options, and answer "

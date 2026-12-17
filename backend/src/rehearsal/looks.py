@@ -4,7 +4,7 @@ import hashlib
 import random
 from typing import Literal
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 SKIN = {
     "pale": "#f6d7c3", "light": "#eec1a0", "medium": "#d9a47c", "olive": "#c38e5f", "tan": "#a86f47",
@@ -60,17 +60,20 @@ _HAIR_BY = {
 
 
 class Looks(BaseModel):
-    species: str = "person"
-    breed: str = ""
-    ears: str = ""
-    size: str = ""
+    species: str = Field("person", description='"person", or any animal: "dog", "cat", "bird", "horse", ...')
+    breed: str = Field("", description=f"dogs: one of {', '.join(BREEDS)}; cats: one of {', '.join(CAT_BREEDS)}. "
+                                       "Any other works, drawn plainly")
+    ears: str = Field("", description='animals: floppy, pointy, long or none; "" = from the breed or species')
+    size: str = Field("", description='animals: small, medium or large; "" = from the breed or species')
     presentation: Literal["masc", "femme", ""] = ""
-    skin: str = ""
-    hair: str = ""
-    hair_color: str = ""
-    beard: str | None = None
-    glasses: bool | None = None
-    age: Literal["young", "adult", "older", ""] = ""
+    skin: str = Field("", description=f"one of {', '.join(SKIN)}, or a hex colour; \"\" = picked for them")
+    hair: str = Field("", description=f"one of {', '.join(HAIR)}; \"\" = picked for them")
+    hair_color: str = Field("", description=f"one of {', '.join(HAIR_COLOR)}, or a hex colour; \"\" = picked for "
+                                            "them")
+    beard: str | None = Field(None, description=f"one of {', '.join(b for b in BEARD if b)}; \"\" = none; null = "
+                                                "picked for them")
+    glasses: bool | None = Field(None, description="null = picked for them")
+    age: Literal["young", "adult", "older", ""] = Field("", description="older people go grey more often")
 
     @computed_field
     @property

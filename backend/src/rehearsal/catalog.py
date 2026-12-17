@@ -75,11 +75,12 @@ def colour(v: str, floor_ok: bool = False) -> str:
 
 
 class When(BaseModel):
-    label: str | None = None
+    label: str | None = Field(None, description="the object's label is exactly this")
     label_ends: str | None = None
     label_not: str | None = None
-    wide: bool | None = None
-    wall: Literal["flat", "upright"] | None = None
+    wide: bool | None = Field(None, description="true: at least as wide as tall; false: taller than wide")
+    wall: Literal["flat", "upright"] | None = Field(
+        None, description="for objects in a wall: the wall runs left-right (flat) or up-down (upright)")
 
 
 SHAPES = {"rect": 4, "rrect": 4, "ellipse": 4, "circle": 3, "line": 4}
@@ -91,14 +92,14 @@ class Shape(BaseModel):
     ellipse: list[Num] | None = None
     circle: list[Num] | None = None
     line: list[Num] | None = None
-    r: float = 0
-    fill: str = ""
-    stroke: str = ""
-    width: float = 1
+    r: float = Field(0, description="corner radius, for rrect")
+    fill: str = Field("", description='hex colour, or "floor" for the colour of the floor under it')
+    stroke: str = Field("", description="hex colour of the outline (or of the line)")
+    width: float = Field(1, description="outline width")
     alpha: float = 1
     when: When | None = None
-    repeat: Num | None = None
-    colors: list[str] = []
+    repeat: Num | None = Field(None, description="draw this many times, with i = 0, 1, 2... in the formulas")
+    colors: list[str] = Field([], description="with repeat: copy i is colors[i % len(colors)], in place of fill")
 
     @field_validator("fill")
     @classmethod
@@ -135,8 +136,8 @@ class Shape(BaseModel):
 class After(BaseModel):
     """A state that ends by itself: a running dishwasher is clean an hour later."""
     minutes: float = Field(gt=0)
-    to: str
-    say: str = ""
+    to: str = Field(description="the state it moves to")
+    say: str = Field("", description="what people near it notice then: \"The dishwasher beeps: it's done.\"")
 
 
 class StateRule(BaseModel):
@@ -144,15 +145,16 @@ class StateRule(BaseModel):
     solid: bool | None = None
     see_through: bool | None = None
     blocks_sound: bool | None = None
-    noise: str = ""
-    reach: int = 8
-    after: After | None = None
+    noise: str = Field("", description='a sound it makes all the time in this state ("the TV playing"): heard '
+                                       "nearby, covers quiet talk")
+    reach: int = Field(8, description="how many tiles away the noise is heard")
+    after: After | None = Field(None, description="it moves to another state by itself after some minutes")
 
 
 class TileChange(BaseModel):
     """Change the floor under the person: mowing turns grass into cut grass."""
-    to: str
-    only: str = ""
+    to: str = Field(description="a tile kind")
+    only: str = Field("", description='only if the floor is this tile kind now ("" = any floor)')
 
 
 class Cover(BaseModel):
@@ -165,36 +167,50 @@ class Cover(BaseModel):
 
 class Noise(BaseModel):
     """A sound the use makes, heard by everyone within `reach` tiles (about half as far through walls)."""
-    sound: str
+    sound: str = Field(description='what it sounds like: "a lawn mower roaring"')
     reach: int = 10
 
 
 class Effect(BaseModel):
     """One building block. Exactly one field is set. (docs/WORKSHOP.md lists the blocks still to come.)"""
-    go: Literal["here", "seat", "person"] | None = None
-    wait: float | None = None
-    door: Literal["open", "closed"] | None = None
-    state: str | None = None
-    hold: str | None = None
-    drop: str | None = None
-    give: str | None = None
-    add: str | None = None
-    remove: bool | None = None
-    tile: TileChange | None = None
-    take_along: bool | None = None
-    cover: Cover | None = None
-    noise: Noise | None = None
+    go: Literal["here", "seat", "person"] | None = Field(
+        None, description="walk to the object (here), onto it (seat), or to the person the use is for (person)")
+    wait: float | None = Field(None, description="take this many minutes")
+    door: Literal["open", "closed"] | None = Field(None, description="open or close the object (doors)")
+    state: str | None = Field(None, description='put the object in this state ("on")')
+    hold: str | None = Field(None, description='the person now holds a new one of this ("a coffee"); same as make')
+    drop: str | None = Field(None, description="the person puts down the thing they hold with this name, on the "
+                                               'object if it is a surface, else into it; "*" = the thing named by '
+                                               "if_holding")
+    give: str | None = Field(None, description="the person the use is for now holds a new one of this "
+                                               "(needs for_each_person)")
+    add: str | None = Field(None, description="put a new object of this kind beside this one")
+    remove: bool | None = Field(None, description="take this object off the map")
+    tile: TileChange | None = Field(None, description="change the floor under the person")
+    take_along: bool | None = Field(None, description="true: the object follows the person from now on (pushed, "
+                                                      "carried); false: let it go")
+    cover: Cover | None = Field(None, description="walk over a patch of floor, doing something on every tile")
+    noise: Noise | None = Field(None, description="make a sound people nearby hear")
     # docs/OBJECTS.md
-    take: bool | None = None
-    put: bool | None = None
-    put_in: str | None = None
-    hand_to: bool | None = None
-    gone: bool | None = None
+    take: bool | None = Field(None, description="the object goes into the person's hands")
+    put: bool | None = Field(None, description="the object, in their hands, goes onto a surface beside them, or "
+                                               "the floor")
+    put_in: str | None = Field(None, description="the object goes into the nearest object of this kind or id "
+                                                 '(they walk there): "bin"')
+    hand_to: bool | None = Field(None, description="the object goes into the hands of the person the use is for "
+                                                   "(needs for_each_person)")
+    gone: bool | None = Field(None, description="the object is taken away (when it is used up, use finish instead)")
     # docs/CATEGORIES.md (Finishing)
-    finish: str | bool | None = None
-    becomes: str | None = None
-    make: str | None = None
-    take_out: str | None = None
+    finish: str | bool | None = Field(
+        None, description='this use finishes the object, and this is what\'s left: "empty bottle", or "" for nothing. '
+                          "Only on consumable kinds, and only on the uses that use it up (Drink, Eat; not \"Roll it "
+                          'on the floor").')
+    becomes: str | None = Field(None, description="the object turns into this kind where it is: an apple into an "
+                                                  "apple core")
+    make: str | None = Field(None, description="a new object of this kind (or a named thing) goes into the "
+                                               "person's hands: a coffee")
+    take_out: str | None = Field(None, description="one object of this kind comes out of the object, into the "
+                                                   "person's hands")
 
     @model_validator(mode="after")
     def _one(self):
@@ -205,14 +221,18 @@ class Effect(BaseModel):
 
 class Use(BaseModel):
     """Something you can do with an object: an item in its right-click menu, and an action people can take."""
-    label: str
-    say: str | list[str] = ""
-    for_each_person: bool = False
-    when: When | None = None
-    if_state: str = ""
-    if_carried: bool | None = None
-    if_holding: str = ""
-    prefill: str = ""
+    label: str = Field(description='the menu text; {the} is the object ("the fridge"), {name} a person (with '
+                                   "for_each_person), {held} the thing named by if_holding")
+    say: str | list[str] = Field("", description='how a step reads ("make a coffee and bring it to {name}"); a '
+                                                 "list: one per walk")
+    for_each_person: bool = Field(False, description='one menu item per person here: "Make a coffee for Priya"')
+    when: When | None = Field(None, description="only for objects with this label or shape")
+    if_state: str = Field("", description="only when the object is in this state")
+    if_carried: bool | None = Field(None, description="only while this person pushes or carries it (true), or "
+                                                      "while they don't (false)")
+    if_holding: str = Field("", description='only when the person holds this; "*" = anything')
+    prefill: str = Field("", description="instead of effects: put this text in the Do box, for the player to "
+                                         "finish")
     effects: list[Effect] = []
 
     @model_validator(mode="after")
@@ -240,29 +260,39 @@ class Category(BaseModel):
 
 
 class Kind(BaseModel):
-    category: str = "other"
-    also: list[str] = []
-    consumable: bool = False
-    leaves: str | None = None
-    aliases: list[str] = []
-    size: tuple[int, int] = (1, 1)
-    letter: str = ""
-    solid: bool = False
-    seat: bool = False
-    see_through: bool = False
-    color: str = "#8a6a4a"
-    default_state: str = ""
-    states: list[str] = []
-    state_rules: dict[str, StateRule] = {}
+    category: str = Field("other", description="its home category: where it sits in the tree, and the first "
+                                               "place its shared attributes come from")
+    also: list[str] = Field([], description="more categories it takes attributes from: a candle's home is "
+                                            '"lighting", and it\'s also "consumable"')
+    consumable: bool = Field(False, description="it can be finished, by its finishing uses (the \"consumable\" "
+                                                "category sets this)")
+    leaves: str | None = Field(None, description="don't use: say what's left in the finishing use's finish")
+    aliases: list[str] = Field([], description='other names for it: "couch" for a sofa')
+    size: tuple[int, int] = Field((1, 1), description="default size in tiles")
+    letter: str = Field("", description="its letter on the builder's text map")
+    solid: bool = Field(False, description="people can't walk through it")
+    seat: bool = Field(False, description="people can end a walk on it and sit")
+    see_through: bool = Field(False, description="it doesn't block sight")
+    color: str = Field("#8a6a4a", description="one colour for it: the builder's picture and the palette chip")
+    default_state: str = Field("", description='the state of one with no state set (doors: "open")')
+    states: list[str] = Field([], description="the states it can be in")
+    state_rules: dict[str, StateRule] = Field({}, description="how a state changes its behaviour: a closed door is "
+                                                              "solid")
     blocks_sound: bool = False
-    surface: bool = False
-    on_top: bool = False
-    portable: bool = False
-    contains: dict[str, int] = {}
-    in_wall: bool = False
-    look: list[Shape] | dict[str, list[Shape]] = []
+    surface: bool = Field(False, description="things with on_top can stand on it: tables, desks, counters, shelves")
+    on_top: bool = Field(False, description="small: it can stand on a surface, sharing its tile (a mug, a fruit "
+                                            "bowl); never solid")
+    portable: bool = Field(False, description="people can pick it up and carry it in their hands (an apple, a mug, "
+                                              "a lighter)")
+    contains: dict[str, int] = Field({}, description='what\'s in a new one, by kind and count: a fruit bowl '
+                                                     '{"apple": 3, "banana": 2}')
+    in_wall: bool = Field(False, description="it stands in a wall, in place of wall tiles: doors, gates. Every tile "
+                                             "is a doorway.")
+    look: list[Shape] | dict[str, list[Shape]] = Field([], description="one look (a list of shapes), or one per "
+                                                                        "state ({state: shapes})")
     uses: list[Use] = []
-    made_in_play: bool = False
+    made_in_play: bool = Field(False, description="set by the game on kinds drawn when someone brought one out "
+                                                  "mid-scene; leave it false")
 
     @field_validator("color")
     @classmethod
@@ -316,7 +346,7 @@ Cover.model_rebuild()
 class TileKind(BaseModel):
     """A kind of floor. Maps store a tile's floor as this name, or (older maps) as its colour."""
     color: str
-    stripe: str = ""
+    stripe: str = Field("", description="every other row in this colour: mowing stripes")
     aliases: list[str] = []
 
     @field_validator("color", "stripe")

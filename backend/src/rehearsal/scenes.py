@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, uses
 from rehearsal.perception import perceive
@@ -20,8 +20,8 @@ from rehearsal.world_map import SEATS, area_of, where
 class SceneErrand(BaseModel):
     """Something a character sets out to do on their own after this clip ("I'll grab us some drinks")."""
 
-    character: str
-    goal: str
+    character: str = Field(description="Character id.")
+    goal: str = Field(description='What they set out to do: "get drinks from the kitchen".')
     steps: list[ErrandStep]
 
 
@@ -68,9 +68,10 @@ class ExpandDraft(BaseModel):
 
 
 class Leak(BaseModel):
-    character: str
-    line: str
-    why: str
+    character: str = Field(description="Character id.")
+    line: str = Field(description="The line or action, as written.")
+    why: str = Field(description='What they couldn\'t know, and why: "heard nothing of the talk in the kitchen; door '
+                     'was shut".')
 
 
 class LeakOut(BaseModel):

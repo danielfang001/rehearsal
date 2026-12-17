@@ -167,11 +167,12 @@ class Edit(BaseModel):
     traits: list[str]
     when_upset: str
     unsaid: str
-    lets_go: str
+    lets_go: str = Field(description="One of: " + ", ".join(json.dumps(x) for x in LETS_GO) + ".")
     habits: list[str]
     relationships: list[Relationship]
     memories: list[PastMemory]
-    reply: str
+    reply: str = Field(description="To the user: what changed, then, if something important is still empty, one "
+                       "question.")
 
 
 ASK_SYSTEM = """You edit one character in a rehearsal simulator. The character is a real person from the user's

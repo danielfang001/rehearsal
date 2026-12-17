@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable, Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from rehearsal import library, llm
 from rehearsal.catalog import KINDS, Kind, TileKind, category_list, doorways, in_wall, kind_of
@@ -259,7 +259,7 @@ def problems_left(d: Draft) -> list[str]:
 
 
 class ViewFrom(BaseModel):
-    person: str
+    person: str = Field(description="the person's id")
 
 
 @tool(ViewFrom, "What one person would perceive from where they start: where they are, who they can see and "
@@ -380,11 +380,13 @@ def set_layout(d: Draft, a: Layout) -> str:
 
 
 class DrawRoom(BaseModel):
-    name: str
-    rect: list[int]
-    floor: str = "wood"
+    name: str = Field(description="the room's name: \"kitchen\", \"back yard\"")
+    rect: list[int] = Field(description="the floor: [x, y, width, height] in map tiles; walls go around it")
+    floor: str = Field("wood", description=(
+        'a floor name (wood, carpet, tile, concrete, stone, linoleum, marble, dark wood, rug, grass) or "#rrggbb"; an'
+        ' unknown name becomes wood'))
     desc: str = ""
-    outside: bool = False
+    outside: bool = Field(False, description="a yard, patio or street: no walls, not under the roof")
 
 
 @tool(DrawRoom, "Draw a room: a rectangle of floor with walls around it (walls it shares with a room next door are "
@@ -425,12 +427,15 @@ def draw_room(d: Draft, a: DrawRoom) -> str:
 
 
 class Paint(BaseModel):
-    rect: list[int] = []
-    tiles: list[list[int]] = []
-    floor: str = ""
-    area: str | None = None
-    wall: bool | None = None
-    ground: bool = False
+    rect: list[int] = Field([], description="[x, y, width, height]")
+    tiles: list[list[int]] = Field([], description="or single tiles [[x, y], ...]")
+    floor: str = Field("", description=(
+        'a floor name (wood, carpet, tile, concrete, stone, linoleum, marble, dark wood, rug, grass) or "#rrggbb"; an'
+        ' unknown name becomes wood; "" keeps it'))
+    area: str | None = Field(None, description=(
+        'which area these tiles belong to; "" for none (open ground); leave out to keep'))
+    wall: bool | None = Field(None, description="true for wall, false for no wall; leave out to keep")
+    ground: bool = Field(False, description="true: plain grass, no area, no wall (an eraser)")
 
 
 @tool(Paint, "Change tiles directly: floor, which area they belong to, wall or not, or erase back to grass "
@@ -460,9 +465,10 @@ class AreaChange(BaseModel):
     name: str
     new_name: str = ""
     desc: str = ""
-    floor: str = ""
+    floor: str = Field("", description="repaint all its tiles with this floor")
     outside: bool | None = None
-    remove: bool = False
+    remove: bool = Field(False, description=(
+        "its tiles become plain ground and its furniture goes; the walls around it stay"))
 
 
 @tool(AreaChange, "Rename an area, describe it, give it a new floor, mark it outside or inside, or remove it.")
@@ -502,12 +508,13 @@ def _rename_starts(d: Draft, old: str, new: str) -> None:
 
 
 class AddDoor(BaseModel):
-    tile: list[int] = []
-    between: list[str] = []
+    tile: list[int] = Field([], description="a wall tile [x, y] with floor on both sides")
+    between: list[str] = Field([], description=(
+        "or: two areas; the door goes in the middle of the wall they share"))
     id: str = ""
-    label: str = ""
-    state: str = "closed"
-    kind: str = "door"
+    label: str = Field("", description='"the front door"')
+    state: str = Field("closed", description="open or closed")
+    kind: str = Field("door", description='anything that goes in a wall: "door", "double door"')
 
 
 @tool(AddDoor, "Put a door in a wall: at a wall tile, or in the middle of the wall two areas share.")
@@ -569,9 +576,9 @@ def add_door(d: Draft, a: AddDoor) -> str:
 
 class DoorChange(BaseModel):
     id: str
-    state: str = ""
+    state: str = Field("", description='open or closed; "" keeps it')
     label: str = ""
-    remove: bool = False
+    remove: bool = Field(False, description="the wall stays")
 
 
 @tool(DoorChange, "Open, close, relabel or remove a door (removing it leaves plain wall).")
@@ -591,16 +598,18 @@ def change_door(d: Draft, a: DoorChange) -> str:
 
 
 class PlaceFurniture(BaseModel):
-    kind: str
-    tile: list[int] = []
-    room: str = ""
-    place: str = "center"
-    count: int = 1
-    size: list[int] = []
-    label: str = ""
+    kind: str = Field(description=(
+        "a kind from the catalog: desk, table, chair, counter, sofa, bed, shelf, tv, plant, bench, window, car, "
+        "tree..."))
+    tile: list[int] = Field([], description="its north-west corner on the map [x, y]")
+    room: str = Field("", description="or: an area, with `place`")
+    place: str = Field("center", description="north/south/east/west wall, center, corner, rows")
+    count: int = Field(1, description="how many, with room and place")
+    size: list[int] = Field([], description="[width, height] in tiles; [] for the usual size")
+    label: str = Field("", description="\"Priya's desk\"; \"\" for plain pieces")
     id: str = ""
-    chairs: int = 0
-    landmark: str = ""
+    chairs: int = Field(0, description="chairs beside each piece (desks, tables)")
+    landmark: str = Field("", description='name for the spot beside it that people can walk to ("coffee_machine")')
     state: str = ""
 
 
@@ -649,13 +658,14 @@ def place_furniture(d: Draft, a: PlaceFurniture) -> str:
 
 class FurnChange(BaseModel):
     id: str
-    tile: list[int] = []
-    turn: bool = False
-    size: list[int] = []
+    tile: list[int] = Field([], description="move it: its new north-west corner [x, y]")
+    turn: bool = Field(False, description="turn it 90 degrees")
+    size: list[int] = Field([], description="[width, height]")
     label: str = ""
     landmark: str = ""
     state: str = ""
-    contains: dict[str, int] | None = None
+    contains: dict[str, int] | None = Field(None, description=(
+        "a container's starting contents, by kind: {} for empty; leave out to keep"))
     remove: bool = False
 
 
@@ -708,9 +718,10 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
 
 
 class AddFloor(BaseModel):
-    name: str
-    level: int = 1
-    over: list[int] = []
+    name: str = Field(description='"upstairs", "second floor", "basement"')
+    level: int = Field(1, description="1 is above the ground floor, 2 above that, -1 a basement")
+    over: list[int] = Field([], description=(
+        "[x, y, width, height] of the ground floor it covers; [] for the whole building"))
 
 
 @tool(AddFloor, "Add a floor above (or below) the ground floor: a house with an upstairs, an office on the third "
@@ -737,8 +748,8 @@ def add_floor(d: Draft, a: AddFloor) -> str:
 
 
 class AddStairs(BaseModel):
-    at: list[int]
-    to: str
+    at: list[int] = Field(description="[x, y]: where the stairs start (they're 1 wide, 2 long, going south)")
+    to: str = Field(description="the floor they lead to: a floor's name, or \"ground\"")
     label: str = "the stairs"
 
 
@@ -768,7 +779,7 @@ def add_stairs(d: Draft, a: AddStairs) -> str:
 
 
 class Resize(BaseModel):
-    west: int = 0
+    west: int = Field(0, description="tiles to add on the west edge (negative removes)")
     east: int = 0
     north: int = 0
     south: int = 0
@@ -816,13 +827,20 @@ class PersonChange(BaseModel):
     base_mood: int = 0
     activity: str = ""
     start: str = ""
-    looks: Looks | None = None
-    profile: str = ""
-    holding: list[str] = []
-    when_upset: str = ""
-    unsaid: str = ""
-    conditions: list[Condition] = []
-    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = []
+    looks: Looks | None = Field(None, description='only the parts given change: {"hair": "bun"}, {"glasses": true}')
+    profile: str = Field("", description="link this person to a character in the library (its id)")
+    holding: list[str] = Field([], description=(
+        'what they have in their hands at the start, each a kind: ["a phone"]. A set-up can leave something they need'
+        ' elsewhere on the map instead (the lighter on the counter, so they go back for it)'))
+    when_upset: str = Field("", description=(
+        "for someone with no character file: what they do when upset, a little and a lot"))
+    unsaid: str = Field("", description="for someone with no character file: what they never say out loud")
+    conditions: list[Condition] = Field([], description=(
+        f"what changes how they hear or see: [{{\"label\": \"hard of hearing\", \"effects\": {{\"hearing\": 0.5}}}}]. "
+        f"The label is free; each effect is a stat ({', '.join(STATS)}) times a number (1 is ordinary, 0 to 3). "
+        f"Replaces theirs."))
+    clear: list[Literal["role", "private", "activity", "traits", "holding", "when_upset", "unsaid", "conditions"]] = Field([], description=(
+        "fields to empty (an empty value above keeps the current one)"))
     remove: bool = False
 
 
@@ -874,7 +892,7 @@ def change_person(d: Draft, a: PersonChange) -> str:
 
 class RoutineWords(BaseModel):
     """A routine as the builder writes it: what they do, in words, and when. The planner makes the steps."""
-    what: str
+    what: str = Field(description="the errand, as they'd do it here: \"goes out to the back step for a smoke\"")
     needs: list[str] = []
     every: float = 0
     start: str = ""
@@ -885,8 +903,8 @@ class RoutineWords(BaseModel):
 
 
 class RoutinesSet(BaseModel):
-    person: str
-    routines: list[RoutineWords]
+    person: str = Field(description="the person's id")
+    routines: list[RoutineWords] = Field(description="replaces all of theirs; [] removes them")
 
 
 @tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
@@ -943,7 +961,9 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
 
 
 class TryScenario(BaseModel):
-    tries: list[str] = []
+    tries: list[str] = Field([], description=(
+        '3-6 things a player would do in this kind of place, in their words: "get a soda from the fridge", "sit next '
+        'to Alex on the sofa", "close the office door", "wash my hands"'))
 
 
 @tool(TryScenario, "Try the scenario before anyone plays it, without changing it: the game's planner on each "
@@ -967,7 +987,7 @@ def try_scenario(d: Draft, a: TryScenario) -> str:
 
 class BothersSet(BaseModel):
     person: str
-    bothers: list[Situation]
+    bothers: list[Situation] = Field(description="replaces all of theirs; [] removes them")
 
 
 @tool(BothersSet, "Set what around a person changes their mood while it's true (this replaces all of theirs). "
@@ -1013,7 +1033,7 @@ def set_bothers(d: Draft, a: BothersSet) -> str:
 
 class NeedsSet(BaseModel):
     person: str
-    needs: list[Need]
+    needs: list[Need] = Field(description="replaces all of theirs; [] removes them")
 
 
 @tool(NeedsSet, "Set what runs down for a person and gets filled (this replaces all of theirs): hunger, tiredness, "
@@ -1038,16 +1058,21 @@ def set_needs(d: Draft, a: NeedsSet) -> str:
 
 
 class LibrarySave(BaseModel):
-    person: str
-    about: str = ""
-    voice: str = ""
-    traits: list[str] = []
-    sayings: list[str] = []
-    when_upset: str = ""
-    unsaid: str = ""
-    lets_go: str = ""
-    habits: list[str] = []
-    relationships: list[library.Relationship] = []
+    person: str = Field(description="the person's id in this draft")
+    about: str = Field("", description="who they are, beyond this scene: personality, background, what matters to them")
+    voice: str = Field("", description="how they talk")
+    traits: list[str] = Field([], description=(
+        "lasting traits (moods for this scene only stay on the person)"))
+    sayings: list[str] = Field([], description=(
+        "things they really say, word for word (the user's exact quotes)"))
+    when_upset: str = Field("", description='what they usually do when upset: "goes quiet and starts cleaning"')
+    unsaid: str = Field("", description="what they never say out loud")
+    lets_go: str = Field("", description=(
+        'exactly "in minutes", "in a few days" or "holds on for years"; anything else keeps what the file has'))
+    habits: list[str] = Field([], description=(
+        'what they do on their own: "smokes on the back step after dinner"'))
+    relationships: list[library.Relationship] = Field([], description=(
+        'replaces the list when given; `who` is "you" or a library id'))
 
 
 @tool(LibrarySave, "Save a person to the character library, or update their file if they're already linked. Put "
@@ -1143,12 +1168,14 @@ def log_gap(d: Draft, entry: dict) -> None:
 
 
 class Gap(BaseModel):
-    asked: str
-    blocked_by: str
-    did_instead: str
+    asked: str = Field(description="what the user wanted, in their words")
+    blocked_by: str = Field(description="what the game or a tool couldn't do, or what got in the way, concretely")
+    did_instead: str = Field(description='what you did instead ("" if nothing)')
     severity: Literal["blocked", "worked around"]
-    fix: str = ""
-    other_uses: list[str] = []
+    fix: str = Field("", description=(
+        "optional: a general fix (a building block or tool change for many requests), never a one-off"))
+    other_uses: list[str] = Field([], description=(
+        "required with a fix: at least two other cases it would help, besides this one"))
 
 
 @tool(Gap, "Report something the game or your tools couldn't do, or that got in your way (a missing ability, a tool "
@@ -1166,10 +1193,14 @@ def report_gap(d: Draft, a: Gap) -> str:
 
 
 class MakeObject(BaseModel):
-    name: str
-    category: str
-    entry: Kind
-    new_category: str = ""
+    name: str = Field(description="what it's called, lower case: \"lawn mower\"")
+    category: str = Field(description=(
+        "its home category, the most specific that fits: \"tools/yard\"; \"other\" only if none does. More categories"
+        " go in the entry's `also`"))
+    entry: Kind = Field(description=(
+        "how it looks, behaves and what people can do with it; its own `category` is ignored (the one above is used)"))
+    new_category: str = Field("", description=(
+        'only with "other": the category it would need ("musical instruments"); it goes in the gap log'))
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
@@ -1235,8 +1266,8 @@ def make_object(d: Draft, a: MakeObject) -> str:
 
 
 class MakeTile(BaseModel):
-    name: str
-    entry: TileKind
+    name: str = Field(description='"long grass"')
+    entry: TileKind = Field(description="its colour, and a stripe colour for every other row")
 
 
 @tool(MakeTile, "Make a new kind of floor (\"long grass\", \"wet sand\"), saved to the catalog. Paint it with "
@@ -1249,7 +1280,7 @@ def make_tile(d: Draft, a: MakeTile) -> str:
 
 
 class ShowEntry(BaseModel):
-    name: str
+    name: str = Field(description='a kind of object or floor: "lawn cart", "sofa", "cut grass"')
 
 
 @tool(ShowEntry, "Read a catalog entry exactly as saved (an object or a floor, built in or made with make_object), "

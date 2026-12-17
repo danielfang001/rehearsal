@@ -27,27 +27,30 @@ class Situation(BaseModel):
     writes these per person; engine.situations checks them whenever the clock moves, with no model call. Every
     condition given must hold."""
 
-    label: str
+    label: str = Field(description='The thought, as they\'d feel it: "TV blaring during dinner".')
     mood: int
-    near: str = ""
-    state: str = ""
-    person: str = ""
-    area: str = ""
-    crowd: int = 0
-    alone: bool = False
+    near: str = Field("", description='An object id or kind within 5 tiles of them, or in their area: "tv", "kettle_2". '
+                      'Empty if no object is needed.')
+    state: str = Field("", description='With `near`: that object must be in this state, e.g. "on". Empty for any state.')
+    person: str = Field("", description="A character id: that person must be where they can see or hear each other. "
+                        "Empty if no one in particular.")
+    area: str = Field("", description='They must be in this area: "garden". Empty for anywhere.')
+    crowd: int = Field(0, description="At least this many other people must be in their area. 0 for no minimum.")
+    alone: bool = Field(False, description="True if nobody else may be able to see or hear them.")
 
 
 class Need(BaseModel):
     """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
     `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
 
-    name: str
-    level: float = 80
-    per_hour: float = 10
-    low: float = 30
-    feeling: str = ""
+    name: str = Field(description='What it is: "hunger".')
+    level: float = Field(80, description="Where it starts in this scenario, 0 empty to 100 full: skipped lunch is 30.")
+    per_hour: float = Field(10, description="How much it drops each game hour.")
+    low: float = Field(30, description="Below this level they feel it.")
+    feeling: str = Field("", description='The thought while it\'s low: "Starving".')
     mood: int = -4
-    filled_by: list[str] = []
+    filled_by: list[str] = Field([],
+                                 description='Words in the labels of the uses that fill it: ["Eat", "Drink"].')
 
 
 class Break(BaseModel):
@@ -75,8 +78,9 @@ STATS = {
 
 class Condition(BaseModel):
     """Something about a person's body or situation that changes a stat: "hard of hearing" {"hearing": 0.5}."""
-    label: str
-    effects: dict[str, float]
+    label: str = Field(description='Free text: "hard of hearing".')
+    effects: dict[str, float] = Field(description="Stat name to multiplier. The stats: "
+                                      + "; ".join(f"{k}: {v}" for k, v in STATS.items()) + ".")
 
 
 class Character(BaseModel):
@@ -149,17 +153,25 @@ def sense(c: Character | None, stat: str) -> float:
         v *= cond.effects.get(stat, 1.0)
     return max(0.0, min(3.0, v))
 
+CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
+          "state:<object id>:<state>")
+
+
 class ErrandStep(BaseModel):
     """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
 
-    text: str
-    move_to: str = ""
-    use: str = ""
-    door: str = ""
-    minutes: float = 0
-    say: str = ""
-    take: str = ""
-    checks: list[str] = []
+    text: str = Field(description='What it looks like to others: "goes out to the back step".')
+    move_to: str = Field("", description='Where to go first, in the same forms as a plan step: "at:bench", "near:sam", '
+                         '"area:kitchen". Empty to stay.')
+    use: str = Field("", description='An object use, as in a plan step: "bowl:Take a piece of fruit from {the}". Empty '
+                     'for none.')
+    door: str = Field("", description='A door to set on the way: "d1:open". Empty for none.')
+    minutes: float = Field(0, description="Time spent on the step once there.")
+    say: str = Field("", description="A line said on the way, to nobody in particular. Empty for none.")
+    take: str = Field("", description="An object (furniture id) to pick up: it goes into their hands and off the map.")
+    checks: list[str] = Field([],
+                              description="Conditions that must hold before the step, each one of: "
+                              + ", ".join(f'"{c}"' for c in CHECKS) + '. E.g. "here:sam". If one fails, they give up the errand.')
 
 
 class Errand(BaseModel):
@@ -494,7 +506,7 @@ class ObjectChange(BaseModel):
 
 
 class Moment(BaseModel):
-    at: float
+    at: float = Field(description="Seconds from the start of the clip.")
     text: str
 
 
@@ -502,8 +514,8 @@ class ThingCondition(BaseModel):
     """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
     "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
 
-    thing: str
-    condition: str
+    thing: str = Field(description="Object id.")
+    condition: str = Field(description='"half-eaten", "gone cold", "crumpled", "gone".')
 
 
 class Beat(BaseModel):
@@ -514,22 +526,25 @@ class Beat(BaseModel):
     says: str
     action: str
     move_to: str
-    door: str = ""
-    use: str = ""
-    conditions: list[ThingCondition] = []
-    causes: list[str]
+    door: str = Field("", description='"<door id>:open" or "<door id>:closed", or "".')
+    use: str = Field("", description='If they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), '
+                     'else "".')
+    conditions: list[ThingCondition] = Field([],
+                                             description='Objects whose condition changes in this beat ("half-eaten", '
+                                             '"gone").')
+    causes: list[str] = Field(description="Ids of the clip's outcome items that this beat brings about.")
     problem: SkipJsonSchema[str] = ""
 
 
 class ClipEffect(BaseModel):
-    id: str
+    id: str = Field(description='"t1", "o2": beats point at these.')
     character: str
     kind: Literal["thought", "opinion"]
-    label: str
-    delta: int
-    minutes: float = 0
-    about: str = ""
-    repeats: str = ""
+    label: str = Field(description="The thought's label, or the reason for an opinion change.")
+    delta: int = Field(description="Mood change for a thought, opinion change for an opinion.")
+    minutes: float = Field(0, description="Thoughts only.")
+    about: str = Field("", description="Opinions only.")
+    repeats: str = Field("", description="Thoughts only: the label of an existing thought this is another case of.")
 
 
 class ClipEnd(BaseModel):

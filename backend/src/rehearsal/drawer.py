@@ -4,7 +4,7 @@ import json
 import logging
 import threading
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, things
 from rehearsal.state import World
@@ -17,10 +17,14 @@ _lock = threading.Lock()
 
 
 class Drawn(BaseModel):
-    same_as: str = ""
-    category: str = ""
-    new_category: str = ""
-    entry: str = ""  # JSON text: the entry's own schema has tuples, which claude -p can't take
+    same_as: str = Field("", description='a carried thing already in the catalog that this is (a "bread roll" when '
+                                         "there's a \"dinner roll\"); then leave the rest empty")
+    category: str = Field("", description='a new entry\'s home category, the most specific that fits; "other" only '
+                                          "if none does")
+    new_category: str = Field("", description='only with "other": the category it would need ("musical '
+                                              'instruments")')
+    # text, not a model: the entry's own schema has tuples, which claude -p can't take
+    entry: str = Field("", description="the catalog entry, as JSON text")
 
 
 def _system() -> str:

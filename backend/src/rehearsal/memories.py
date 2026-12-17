@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import library
 from rehearsal.perception import as_witnessed
@@ -14,8 +14,8 @@ MAX_LINES = 80
 
 
 class PersonMemories(BaseModel):
-    character: str
-    memories: list[str]
+    character: str = Field(description="The character id in this scenario.")
+    memories: list[str] = Field(description="0 to 3 memories, first person, one or two sentences each.")
 
 
 class MemoriesOut(BaseModel):
