@@ -47,3 +47,20 @@ What the model hands in is checked at the door. If it's wrong (a step with no us
 send it back with the reason and let the model fix it; after a few tries, run it with a visible warning. Never
 fill in or repair the model's output ourselves, and never let a bad value into the world, where it corrupts
 later turns.
+
+## Comments
+
+Code and tests decide what's true. A comment is at most a hint: if it disagrees with the code, the comment is wrong.
+
+Only three kinds of comment are allowed:
+- **Why** the code looks odd, when reading it won't tell you ("the API returns rows sorted, so we don't sort").
+- **A pointer** to the doc that explains it ("see docs/SENSES.md").
+- **One line** at the top of a file saying what it is for.
+
+Nothing else: no rules ("never...", "must..."), no description of what the code does, no history ("used to...",
+"fixed after..."; git keeps that). A rule about how the game works goes in the doc it belongs to (MECHANISMS,
+SENSES, ...), and if it can be checked, in a test. Before adding it to a doc, read the doc for anything it
+contradicts and fix that too.
+
+Text the model reads is not a comment: docstrings on pydantic models (they become the schema's descriptions),
+`Field(description=...)`, tool descriptions and prompts. Keep those, and write them as prompts.
