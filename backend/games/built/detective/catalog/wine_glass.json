@@ -1,0 +1,55 @@
+{
+  "objects": {
+    "wine glass": {
+      "category": "consumable/drink/alcohol",
+      "aliases": [
+        "glass of wine",
+        "wine",
+        "drink"
+      ],
+      "color": "#7a1f2b",
+      "look": [
+        {
+          "ellipse": [
+            "T/2",
+            "T/2",
+            14.0,
+            14.0
+          ],
+          "fill": "#e9eef2",
+          "stroke": "#9aa3ab"
+        },
+        {
+          "ellipse": [
+            "T/2",
+            "T/2",
+            9.0,
+            9.0
+          ],
+          "fill": "#7a1f2b"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Sip {the}",
+          "effects": [
+            {
+              "wait": 1.0
+            }
+          ]
+        },
+        {
+          "label": "Finish {the}",
+          "effects": [
+            {
+              "wait": 2.0
+            },
+            {
+              "finish": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "objects": {
+    "fireplace": {
+      "category": "appliances/climate",
+      "aliases": [
+        "fire",
+        "hearth"
+      ],
+      "size": [
+        1,
+        2
+      ],
+      "solid": true,
+      "color": "#5a4a42",
+      "default_state": "lit",
+      "states": [
+        "lit",
+        "out"
+      ],
+      "state_rules": {
+        "lit": {
+          "noise": "the fire crackling",
+          "reach": 4
+        }
+      },
+      "look": {
+        "lit": [
+          {
+            "rect": [
+              2.0,
+              2.0,
+              "w-4",
+              "h-4"
+            ],
+            "fill": "#5a4a42",
+            "stroke": "#3a2e28",
+            "width": 2.0
+          },
+          {
+            "rect": [
+              10.0,
+              10.0,
+              "w-14",
+              "h-20"
+            ],
+            "fill": "#1e1612"
+          },
+          {
+            "ellipse": [
+              "w/2+2",
+              "h/2",
+              14.0,
+              26.0
+            ],
+            "fill": "#e07b2a"
+          },
+          {
+            "ellipse": [
+              "w/2+2",
+              "h/2+3",
+              8.0,
+              14.0
+            ],
+            "fill": "#f6c445"
+          }
+        ],
+        "out": [
+          {
+            "rect": [
+              2.0,
+              2.0,
+              "w-4",
+              "h-4"
+            ],
+            "fill": "#5a4a42",
+            "stroke": "#3a2e28",
+            "width": 2.0
+          },
+          {
+            "rect": [
+              10.0,
+              10.0,
+              "w-14",
+              "h-20"
+            ],
+            "fill": "#1e1612"
+          }
+        ]
+      },
+      "uses": [
+        {
+          "label": "Poke {the}",
+          "if_state": "lit",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 1.0
+            }
+          ]
+        },
+        {
+          "label": "Light {the}",
+          "if_state": "out",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 3.0
+            },
+            {
+              "state": "lit"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

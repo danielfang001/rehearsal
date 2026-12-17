@@ -1,0 +1,70 @@
+{
+  "objects": {
+    "winter coat": {
+      "category": "containers",
+      "aliases": [
+        "coat",
+        "overcoat",
+        "coat pocket"
+      ],
+      "color": "#3b4a5a",
+      "on_top": true,
+      "portable": true,
+      "look": [
+        {
+          "rrect": [
+            12.0,
+            6.0,
+            24.0,
+            36.0
+          ],
+          "r": 6.0,
+          "fill": "#3b4a5a",
+          "stroke": "#222a33",
+          "width": 2.0
+        },
+        {
+          "line": [
+            24.0,
+            10.0,
+            24.0,
+            40.0
+          ],
+          "stroke": "#222a33",
+          "width": 2.0
+        },
+        {
+          "rect": [
+            15.0,
+            28.0,
+            6.0,
+            5.0
+          ],
+          "fill": "#2a3540"
+        },
+        {
+          "rect": [
+            27.0,
+            28.0,
+            6.0,
+            5.0
+          ],
+          "fill": "#2a3540"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Search the pockets of {the}",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 1.0
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
