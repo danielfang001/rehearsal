@@ -124,6 +124,7 @@ KIND_VALUES = {"add", "becomes", "make", "take_out"}
 class BlockDraft(BaseModel):
     block: Literal[tuple(BLOCKS)]  # type: ignore[valid-type]
     value: str
+    on_held: bool  # the block acts on the thing in hand the use needs (if_holding), not the object the use is on
 
 
 class UseDraft(BaseModel):
@@ -187,6 +188,10 @@ where it's true in general, not for one object. The label is a short action, "{t
 "Peel {the}". A use usually starts with a `go` "here" (walk to it) unless it's done to something in hand. Use
 if_holding for what must be in hand ("lighter", or a category like "consumable/drink"); then "{held}" in the
 label names it: "Pour {held} on {the}" on electronics. A use done to the object you hold has no `go`.
+A use changes two objects with `on_held`: a block with on_held true acts on the thing in hand (the one
+if_holding names), not the object the use is on. "Pour {held} on {the}" on electronics, if_holding
+"consumable/drink": go here; state "wet" (the TV); finish "" with on_held (the drink is used up). "Throw {held} at
+{the}": the thing thrown ends up by the target (put, on_held). if_holding may be a kind or a category.
 Every kind you name in add / becomes / make / take_out / finish must exist, or be in `kinds`.
 
 A REACTION is what happens by itself, without anyone choosing it: "water near electronics breaks them". It
@@ -211,18 +216,21 @@ def _kind_or_category(x: str, new: set[str]) -> bool:
 
 def _effect(b: BlockDraft) -> tuple[Effect | None, str]:
     v = b.value.strip()
+    held = {"on_held": True} if b.on_held else {}
     try:
         if b.block == "wait":
-            return Effect(wait=float(v)), ""
+            return Effect(wait=float(v), **held), ""
         if b.block == "noise":
-            return Effect(noise=Noise(sound=v)), ""
+            return Effect(noise=Noise(sound=v), **held), ""
         if b.block in ("take", "put", "hand_to", "gone", "remove", "take_along"):
             if v not in ("true", "false"):
                 return None, f'block {b.block} takes "true" or "false", not {v!r}'
-            return Effect(**{b.block: v == "true"}), ""
-        return Effect(**{b.block: v}), ""
-    except (ValidationError, ValueError) as e:
-        return None, f"block {b.block}={v!r}: {str(e).splitlines()[-1]}"
+            return Effect(**{b.block: v == "true"}, **held), ""
+        return Effect(**{b.block: v}, **held), ""
+    except ValidationError as e:
+        return None, f"block {b.block}={v!r}: {e.errors()[0]['msg']}"
+    except ValueError as e:
+        return None, f"block {b.block}={v!r}: {e}"
 
 
 def _use(d: UseDraft) -> tuple[Use | None, list[str]]:
@@ -237,7 +245,7 @@ def _use(d: UseDraft) -> tuple[Use | None, list[str]]:
         return Use(label=d.label, for_each_person=d.for_each_person, if_state=d.if_state, if_holding=d.if_holding,
                    effects=effects), []
     except ValidationError as e:
-        return None, [f"use {d.label!r}: {str(e).splitlines()[-1]}"]
+        return None, [f"use {d.label!r}: {e.errors()[0]['msg']}"]
 
 
 def _targets(d: str) -> list[str]:
@@ -282,6 +290,8 @@ def check_rules(r: Rules) -> list[str]:
         if not x.blocks:
             out.append(f"reaction {x.label!r} has no blocks.")
         for b in x.blocks:
+            if b.on_held:
+                out.append(f"reaction {x.label!r}: on_held isn't allowed in a reaction.")
             if b.block not in OBJECT_BLOCKS:
                 out.append(f"reaction {x.label!r}: {b.block} isn't allowed in a reaction (only {sorted(OBJECT_BLOCKS)}).")
             e, err = _effect(b)
@@ -312,12 +322,15 @@ def install(r: Rules) -> None:
                        f"{[b.block + ':' + b.value for b in x.blocks]}")
 
 
-def write_rules(backend: str, w: World, words: str, why_not: str) -> tuple[Rules, list[str]]:
+def write_rules(backend: str, w: World, words: str, why_not: str, asked: list[str]) -> tuple[Rules, list[str]]:
     kinds = "; ".join(f"{k} ({v.category})" for k, v in sorted(KINDS.items()))
     cats = ", ".join(sorted(catalog.load().categories))
     reacts = "; ".join(r.label for r in REACTIONS) or "(none)"
     prompt = (place_description(w) + f"\n\nKINDS: {kinds}\nCATEGORIES: {cats}\nREACTIONS THERE ALREADY: {reacts}"
-              + f'\n\nTHE PLAYER ASKED: "{words}"\nTHE PLANNER SAID NO USE DOES IT: {why_not}')
+              + f'\n\nTHE PLAYER ASKED: "{words}"'
+              + (f"\nTHE PLANNER SAID IT CAN'T: {why_not}" if why_not else "")
+              + ("\nTHE PLANNER ASKED FOR USES NOBODY HAS WRITTEN (object or kind: what the step does):\n"
+                 + "\n".join(f"- {a}" for a in asked) if asked else ""))
     return llm.ask_checked(backend, WRITER_SYSTEM, prompt, Rules, check_rules, effort="medium")
 
 
@@ -496,6 +509,12 @@ def judge(backend: str, words: str, before_text: str, told: str, changes: list[s
     prompt = (f"WORLD BEFORE:\n{before_text}\n\nTHE PLAYER TYPED: \"{words}\"\n\nTHE GAME TOLD THE PLAYER:\n{told}"
               f"\n\nOBJECT CHANGES:\n" + ("\n".join(changes) or "(none)"))
     return llm.ask_json(backend, JUDGE_SYSTEM, prompt, Verdict, effort="medium")
+
+
+def judge_in_game(backend: str, words: str, before_text: str, told: str, changes: list[str], earlier: list[str]) -> Verdict:
+    if earlier:
+        before_text = "EARLIER IN THIS GAME (judge only the newest action, but the world must agree with these):\n" + "\n".join(earlier) + "\n\n" + before_text
+    return judge(backend, words, before_text, told, changes)
 
 
 def dump(x) -> str:
