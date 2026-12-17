@@ -51,15 +51,16 @@ def held(u: Use, who: Character | None) -> str:
     return next((h for h in who.holding if want == bare(h) or want in bare(h)), "")
 
 
-def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) -> list[Use]:
+def uses_of(f: Furniture, who: Character | None = None, w: World | None = None, every_state: bool = False) -> list[Use]:
     """The uses this object has right now (by its label, shape and state). With `who`, only those they can do
     (uses that need something in hand need them to hold it); without, every use whatever anyone holds.
+    With `every_state`, also the uses of its other states: a plan can open the oven, then close it.
     Something in someone's hands has uses only for them; something inside a container has none of its own."""
     k = KINDS.get(f.kind)
     if not k or f.inside or (who is not None and f.held_by and f.held_by != who.id):
         return []
     st = state_of(f)
-    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (not u.if_state or u.if_state == st)
+    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (every_state or not u.if_state or u.if_state == st)
             and (who is None or not u.if_holding or held(u, who))
             and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
 
@@ -178,7 +179,8 @@ def valid_held(w: World, r: str, who: Character) -> bool:
     label = label.partition("@")[0]
     for kd, k in KINDS.items():
         if k.portable and (kd == want or in_category(kd, want)):
-            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)):
+            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w,
+                                                         every_state=True)):
                 return True
     return False
 
@@ -233,8 +235,11 @@ def held_listing(w: World, who: Character) -> str:
         if not k or not k.portable:
             continue
         kinds += [left for u in k.uses if (left := leftover(u)) and left not in kinds]
-        us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
-        names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
+        f = Furniture(id="", kind=kd, x=0, y=0, held_by=who.id)
+        us = uses_of(f, w=w, every_state=True)
+        names = [u.label + ("@<person id>" if u.for_each_person else "")
+                 + (f" (when {u.if_state})" if u.if_state and u.if_state != state_of(f) else "")
+                 for u in us if u.effects]
         if names:
             out.append(f"{kd} ({k.category}): " + " | ".join(names))
     return "; ".join(out)
@@ -503,12 +508,14 @@ def listing(w: World, things: list[Furniture]) -> str:
     'tv12 (the TV, off): Turn the TV on'; uses for a person end in @<person id>."""
     out = []
     for f in things:
-        us = [u for u in uses_of(f, w=w) if u.effects]
+        us = [u for u in uses_of(f, w=w, every_state=True) if u.effects]
         if not us:
             continue
         from rehearsal import things as _t
-        st = ", ".join(x for x in (state_of(f), _t.contents(w, f) if f.filled else "", f.condition) if x)
+        now = state_of(f)
+        st = ", ".join(x for x in (now, _t.contents(w, f) if f.filled else "", f.condition) if x)
         names = [u.label + ("@<person id>" if u.for_each_person else "")
+                 + (f" (when {u.if_state})" if u.if_state and u.if_state != now else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
                  + ("" if leftover(u) is None else f" (finishes it, leaves {leftover(u)})" if leftover(u) else " (finishes it, nothing left)")

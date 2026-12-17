@@ -2611,6 +2611,18 @@ def test_the_planner_sees_which_seat_spots_are_beside_whom():
     assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1
 
 
+def test_the_planner_sees_uses_of_other_states_so_a_plan_can_open_then_close():
+    """A scene is planned all at once, before any of it runs: Mom opens the oven in one beat and closes it in the
+    next. So the planner sees every state's uses, marked with when they work."""
+    from rehearsal import uses
+    w = server.load_scenario("thanksgiving")
+    oven = next(f for f in w.room.furniture if f.kind == "oven")
+    assert uses.state_of(oven) == "closed"
+    line = next(l for l in actions.place_description(w).splitlines() if l.startswith("OBJECT USES"))
+    mine = next(p for p in line.split("; ") if p.startswith(oven.id + " "))
+    assert "Open {the}" in mine and "Close {the} (when open)" in mine and "Open {the} (when" not in mine
+
+
 def test_another_persons_planned_step_says_how_others_see_it():
     """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
     the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""

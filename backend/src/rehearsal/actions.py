@@ -213,8 +213,8 @@ def place_description(w: World) -> str:
               for f in w.room.furniture if f.kind not in ("wall", "glass", "tree") and not catalog.in_wall(f)]
     lines.append("OBJECTS: " + ", ".join(things))
     lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
-                 "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
-                 "works): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
+                 "done for someone: put their id there. \"(if holding ...)\" and \"(when <state>)\" are not part of the name: "
+                 "they say when the use works, so a \"(when open)\" use needs an earlier step that opens it): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
     lines.append("HELD USES (what each kind here can be used for once the player holds it, with its category; name one "
                  "as held:<kind or category>:<use>): " + uses.held_listing(w, w.player()))
     seats = []
