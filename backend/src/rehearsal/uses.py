@@ -392,7 +392,9 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
             _effect(w, who, f, e, item, other, done)
     from rehearsal.engine import fill_needs
     fill_needs(who, fill(u.label, f))  # "Eat the apple" fills hunger
-    return "; ".join(done)
+    from rehearsal.reactions import react
+    more = react(w, who)  # what follows by itself (wet electronics short out)
+    return "; ".join(done + ([more] if more else []))
 
 
 def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Character | None, done: list[str]) -> None:

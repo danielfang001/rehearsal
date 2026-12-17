@@ -57,6 +57,19 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### The writer saves uses that change nothing anyone reads
+- **Seen:** 2026-12-17, eval/lab sequences with the writer in the game: it saved "Click {held} at {the}, but nothing
+  happens" on the TV (only a noise) and "Nudge {the} out of sight with your foot" on trash (a state "pushed out of
+  sight" that nothing reads). They're saved for good, so they pile up in every kind's list.
+- **Tags:** invented world
+- **Cause:** `writer.problems` checks that kinds exist and nothing comes from nothing, not whether a use is worth
+  keeping; the prompt asks for uses that change the world, but nothing checks it.
+- **Proposed fix:** a second model reviews each new use before it's saved ("does this change something people or
+  rules care about, and is it true in general?"); a page to see and remove what was written.
+- **Check:** to write: run eval/lab/sequences_lab.py 2 and list `played.json`; no use whose only effects are wait,
+  noise, or a state nothing reads.
+- **Status:** open. Waits: they don't break play, only clutter the lists.
+
 ### Nothing puts a thing on top of another object: the pot on the stove, the note on the counter
 - **Seen:** 2026-12-17, eval/lab: "set the pot on the stove" left the pot where it was; "leave the note on the
   counter" put it on the floor beside the counter.

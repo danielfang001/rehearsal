@@ -17,9 +17,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "freedom"))
 
+RUN = HERE / "runs" / os.environ.get("LAB_RUN", time.strftime("%Y-%m-%d_%H%M"))
+os.environ.setdefault("REHEARSAL_PLAYED", str(RUN / "played.json"))  # what the writer makes stays with the run
 import lab  # noqa: E402
 from game import Game  # noqa: E402
-from rehearsal import actions, uses  # noqa: E402
+from rehearsal import actions, catalog, uses, writer  # noqa: E402
 from rehearsal.actions import PlayerAction  # noqa: E402
 from rehearsal.scenes import MockDirector  # noqa: E402
 
@@ -76,22 +78,18 @@ def play(g: Game, p) -> None:
 
 
 def act(arm: int, g: Game, words: str) -> tuple[list[str], dict | None]:
-    """Do one action in this arm. Returns what the game told the player, and what arm 2's writer answered."""
-    told, rules = [], None
+    """Do one action in this arm. Returns what the game told the player, and what the writer added (arm 2)."""
     if arm == 3:
         o = lab.freestyle(g.backend, g.w, words)
         return [o.log if o.happens else f"(can't: {o.why_not})"], None
+    writer.ON = arm == 2
+    n = len(catalog.PLAYED_USES) + len(catalog.REACTIONS)
     p = actions.plan(g.backend, g.w, words)
-    if arm == 2 and (not p.feasible or asked(p)):
-        r, problems = lab.write_rules(g.backend, g.w, words, "" if p.feasible else p.why_not, asked(p))
-        rules = {"asked": asked(p), "answer": r.model_dump(), "problems": problems}
-        if r.possible and not problems:
-            lab.install(r)
-            p = actions.plan(g.backend, g.w, words)
     play(g, p)
-    told.append(f"plan: {p.summary}" if p.feasible else f"(can't: {p.why_not})")
+    told = [f"plan: {p.summary}" if p.feasible else f"(can't: {p.why_not})"]
     told += [f"step: {s.text} [{s.use}]" + (f" (won't happen: {s.problem})" if s.problem else "") for s in p.steps]
-    return told, rules
+    added = len(catalog.PLAYED_USES) + len(catalog.REACTIONS) - n
+    return told, ({"added": added} if arm == 2 else None)
 
 
 def one(arm: int, case: list[str]) -> list[dict]:
@@ -116,14 +114,12 @@ def main() -> None:
     arm = int(sys.argv[1])
     out = HERE / "runs" / os.environ.get("LAB_RUN", time.strftime("%Y-%m-%d_%H%M"))
     out.mkdir(parents=True, exist_ok=True)
-    if arm == 2:
-        lab.reactions_on()
     result = {"arm": arm, "passes": []}
     for n in (1, 2):
         with ThreadPoolExecutor(int(os.environ.get("LAB_WORKERS", "3"))) as ex:
             rows = [r for rs in ex.map(lambda c: one(arm, c), CASES) for r in rs]
         result["passes"].append(rows)
-        result[f"learned_after_pass{n}"] = list(lab.LEARNED)
+        result[f"learned_after_pass{n}"] = lab.learned()
         (out / f"arm{arm}.json").write_text(lab.dump(result))
         print(f"arm {arm} pass {n}: " + ", ".join(r["verdict"]["outcome"] + ("" if r["verdict"]["world_right"] else "!") for r in rows), flush=True)
 

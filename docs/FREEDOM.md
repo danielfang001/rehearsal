@@ -104,8 +104,13 @@ What it took for blocks to work, all now in the game:
 - the planner asks for a use nobody wrote (`new:<object>:<what>`) instead of stretching a close one;
 - a block can act on the thing in hand (`on_held`), so one use changes two objects;
 - `if_holding` matches a category ("any drink");
-- nothing comes from nothing: a use that makes an object uses up or changes something (checked in the lab's
-  writer); taking out something new is `brings_out`, judged by a model, not a condition.
+- nothing comes from nothing: a use that makes an object uses up or changes something (checked by the writer);
+  taking out something new is `brings_out`, judged by a model, not a condition.
+
+So blocks are in the game (2026-12-17): `writer.py` writes uses, kinds and reactions when the planner asks for a
+use (`new:`), checks them, and saves them to `catalog/mine/_played.json`; the planner then plans again.
+`reactions.py` runs reactions after every use, once per object. `REHEARSAL_WRITER=off` turns the writer off
+(arm 1 in the lab). Freestyle stays in the lab only, as the thing to compare against.
 
 Still open: a block that puts a thing onto an object (the pot on the stove), and a second model reviewing new uses
 for "plausible but wrong" (water used up to make a note).
@@ -122,5 +127,6 @@ for "plausible but wrong" (water used up to make a note).
 
 1. Free uses (Take, Put down, Give, Throw away, Put in) move from `uses._free` into a category in `base.json`, so
    uses come from one place.
-2. Uses made during play: the lab's writer (`eval/lab/lab.py`) moves into the game, saving to the catalog.
-3. Reactions.
+2. Uses made during play: done (`writer.py`, saved to `catalog/mine/_played.json`).
+3. Reactions: done (`reactions.py`), written by the same writer. A page to see and remove what was written is
+   still to do.

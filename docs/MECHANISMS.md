@@ -426,6 +426,13 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   objects (section 16); everyone who sees them is told what they hold. `uses.apply` does these after the walk
   and any door. A block with `on_held` acts on the thing in hand the use needs (`if_holding`) instead of the
   object: pouring a drink on the TV wets the TV and empties the drink.
+- Uses written during play: when the planner asks for a use nobody wrote (`new:<object>:<what>`), `writer.py`
+  has a model write it from these blocks, on a kind or a whole category, with any new kind it needs. It's checked
+  (kinds exist, nothing comes from nothing) and saved to `catalog/mine/_played.json`; every kind in that category
+  has it from then on, and the planner plans again. `REHEARSAL_WRITER=off` turns it off.
+- Reactions: what happens by itself, written by the same model: "wet electronics short out" (in a state) or
+  "paper next to fire catches" (near something). `reactions.react` runs them after every use, once per object
+  (`World.fired`), up to 4 rounds of one setting off the next. No model call.
 - Floors are tile kinds in the catalog (`tiles` in base.json: grass, cut grass, wood...). A use's `tile` effect
   changes the floor under the person, for example grass to cut grass.
 - `take_along` makes an object follow a person (`Furniture.carried_by`), one tile behind. `cover` walks a person

@@ -59,7 +59,7 @@ EXTRA_STATES: list[Callable[[str], set[str]]] = []  # more states some rule can 
 
 
 def known_states(kind: str) -> set[str]:
-    """States some part of the game knows for this kind: its own, any use's, a rule's."""
+    """States some part of the game knows for this kind: its own, any use's, a reaction's."""
     k = catalog.KINDS.get(kind)
     if not k:
         return set()
@@ -73,6 +73,7 @@ def known_states(kind: str) -> set[str]:
                     out.add(e.state)
                 elif not e.on_held and kd == kind:
                     out.add(e.state)
+    out |= {e.state for r in catalog.REACTIONS if kind == r.on or catalog.in_category(kind, r.on) for e in r.effects if e.state}
     for more in EXTRA_STATES:
         out |= more(kind)
     return out

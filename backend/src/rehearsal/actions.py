@@ -96,7 +96,7 @@ Answer `plans`, one per item, `item` exactly as given, with:
   something else ("Throw {the} away" isn't watering a plant; "Drink {the}", which finishes it, isn't drinking
   half) and don't stand in "act" or "wait": write "new:<object id, or the kind of the thing in hand>:<what the step
   does to it, in a few words>": "new:plant23:water it with the water in hand", "new:beer:drink half of it". The
-  game may add such a use; until it does, that step won't happen.
+  game then writes that use and plans again; if it can't, that step won't happen.
   Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
   {name}@marcus" hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The
@@ -151,7 +151,7 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
     return plan_all(backend, w, [Ask(item="do", who=w.player().id, words=text)])["do"]
 
 
-def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
+def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dict[str, ActionPlan]:
     """Plan what everyone wants to do, in one call: the player's Do, or a scene's beats and errands. Each problem
     (a step with no use, a use that isn't there, an item left out) goes back to the planner to fix, in the same
     conversation (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
@@ -168,7 +168,13 @@ def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
             got[item] = ActionPlan(summary=next(a.words for a in asks if a.item == item), steps=[], feasible=False, why_not=x)
         else:
             p.steps[i].problem = x
-    for p in got.values():  # a use nobody has written yet: the step is honest about it, and doesn't run
+    wanted = [(item, st) for item, p in got.items() if p.feasible for st in p.steps if st.use.startswith(uses.NEW) and not st.problem]
+    if write and wanted:  # uses nobody has written yet: a model writes them (writer.py), then plan again with them
+        from rehearsal import writer
+        words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
+        if writer.write(backend, w, words, [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]):
+            return plan_all(backend, w, asks, write=False)
+    for p in got.values():  # still no use for it: the step is honest about it, and doesn't run
         for st in p.steps:
             if st.use.startswith(uses.NEW) and not st.problem:
                 st.problem = "no use does this yet: " + st.use[len(uses.NEW):].partition(":")[2].strip()

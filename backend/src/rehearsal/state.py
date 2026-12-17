@@ -623,6 +623,7 @@ class World(BaseModel):
     seed: int = 0
     turn: int = 0
     clock: int = 0  # seconds since start
+    fired: list[str] = []  # reactions that already happened, once per object (reactions.react)
     room: Room
     things: list[Furniture] = []  # objects off the map: in someone's hands or inside another object
     characters: list[Character]

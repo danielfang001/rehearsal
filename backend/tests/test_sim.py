@@ -2671,8 +2671,9 @@ def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
         'item "do" step 1 ("water the plant"): \'new:plant99:water it\': \'plant99\' isn\'t an object id or a kind.']
     plans.plans[0].steps = [good]
     assert plan_problems(w, asks, plans) == []
-    from rehearsal import llm
+    from rehearsal import llm, writer
     monkeypatch.setattr(llm, "ask_checked", lambda *a, **k: (plans, []))
+    monkeypatch.setattr(writer, "ON", False)  # nobody writes it
     p = plan_all("cli", w, asks)["do"]
     assert p.steps[0].problem == "no use does this yet: water it with the water in hand"
 
@@ -2721,6 +2722,76 @@ def test_a_person_knows_the_state_of_what_they_hold():
     things.refresh(w)
     assert dad.holding == ["a beer (half full)"]
     assert "In your hands: a beer (half full)" in perception.perceive(w, dad)
+
+
+def _rules(**k):
+    from rehearsal.writer import Rules
+    return Rules(**{"possible": True, "why_not": "", "missing_block": "", "kinds": [], "uses": [], "reactions": [], **k})
+
+
+def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
+    """A use made during play is checked like any answer: an object can't appear from nothing (paper must be used
+    up to make a note), kinds must exist, and a reaction only changes the one that reacts."""
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, problems
+    note = UseDraft(on="furniture/surfaces", label="Write a note on {the}", for_each_person=False, if_state="",
+                    if_holding="", blocks=[B(block="go", value="here", on_held=False), B(block="add", value="apple", on_held=False)])
+    assert any("comes from nothing" in x for x in problems(_rules(uses=[note])))
+    paper = note.model_copy(update={"if_holding": "consumable", "blocks": [*note.blocks, B(block="finish", value="", on_held=True)]})
+    assert problems(_rules(uses=[paper])) == []
+    ghost = note.model_copy(update={"blocks": [B(block="becomes", value="ghost", on_held=False)]})
+    assert any("isn't a kind" in x for x in problems(_rules(uses=[ghost])))
+    r = ReactionDraft(label="x", on="electronics", when_state="wet", near="", near_state="", radius=1,
+                      blocks=[B(block="take", value="true", on_held=False)])
+    assert any("isn't allowed in a reaction" in x for x in problems(_rules(reactions=[r])))
+
+
+def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_category():
+    """Saved once (catalog.save_played): every electronics kind gets "Pour {held} on {the}", with the states it
+    sets, and it's still there after the catalog loads again. The reaction runs after the use, with no model."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, save
+    pour = UseDraft(on="electronics", label="Pour {held} on {the}", for_each_person=False, if_state="",
+                    if_holding="consumable/drink", blocks=[B(block="go", value="here", on_held=False),
+                                                           B(block="state", value="wet", on_held=False),
+                                                           B(block="finish", value="", on_held=True)])
+    short = ReactionDraft(label="wet electronics short out", on="electronics", when_state="wet", near="", near_state="",
+                          radius=1, blocks=[B(block="state", value="broken", on_held=False)])
+    save(_rules(uses=[pour], reactions=[short]))
+    catalog.reload()
+    assert any(u.label == "Pour {held} on {the}" for u in catalog.KINDS["tv"].uses)
+    assert "wet" in catalog.KINDS["tv"].states and any(u.label == "Pour {held} on {the}" for u in catalog.KINDS["laptop"].uses)
+    w = server.load_scenario("thanksgiving")
+    me, tv = w.player(), next(f for f in w.room.furniture if f.kind == "tv")
+    water = next(t for t in w.things if t.kind == "water")
+    things.take(w, me, water)
+    uses.apply(w, me, uses.find(w, f"{tv.id}:Pour {{held}} on {{the}}"))
+    assert tv.state == "broken" and water not in w.things
+    assert any("short out" in l.text for l in w.log)
+    from rehearsal.reactions import react
+    tv.state = "wet"
+    react(w, me)
+    assert tv.state == "wet"  # each reaction fires once per object
+
+
+def test_a_step_no_use_does_gets_its_use_written_and_planned_again(monkeypatch):
+    """The planner asks for a use ("new:plant16:..."); the writer writes it, it's saved, and the planner plans again
+    with it. Everyone's plans go through here, so it works for people in scenes too."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
+    from rehearsal.writer import BlockDraft as B, Rules, UseDraft
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+
+    def answer(use):
+        st = PlanStep(text="water the plant", move_to="", door="", minutes=1, use=use)
+        return Plans(plans=[ItemPlan(item="do", summary="water the plant", feasible=True, why_not="", steps=[st])])
+
+    water = UseDraft(on="plant", label="Water {the}", for_each_person=False, if_state="", if_holding="",
+                     blocks=[B(block="go", value="here", on_held=False), B(block="state", value="watered", on_held=False)])
+    answers = [answer("new:plant16:water it"), _rules(uses=[water]), answer("plant16:Water {the}")]
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (answers.pop(0), []))
+    p = plan_all("cli", w, [Ask(item="do", who=me.id, words="water the plant")])["do"]
+    assert p.steps[0].use == "plant16:Water {the}" and not p.steps[0].problem and not answers
 
 
 def test_another_persons_planned_step_says_how_others_see_it():
