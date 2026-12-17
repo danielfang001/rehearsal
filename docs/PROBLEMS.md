@@ -170,10 +170,10 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   were gone at the start; only Dolores (listed first) held her keycard and phone. Hank's 3:55 smoke then failed
   ("no cigarette"), so the heist's main time window never opened.
 - **Tags:** game can't
-- **Cause:** `things.migrate` (things.py:245) loops over people and calls `make` for each item; `make` calls
+- **Cause:** `things.set_up` (things.py:249) loops over people and calls `make` for each item; `make` calls
   `refresh` (things.py:39), which rewrites every person's `holding` from the objects that exist. After Dolores's
   first item, everyone else's `holding` text is wiped before the loop reaches them.
-- **Proposed fix:** in `migrate`, read every person's `holding` text first, then make the objects.
+- **Proposed fix:** in `set_up`, read every person's `holding` text first, then make the objects.
 - **Check:** to write: a test in backend/tests that loads a scenario where two people hold things and both still
   hold them.
 - **Status:** open
