@@ -17,7 +17,7 @@ from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
-from rehearsal import library
+from rehearsal import library, llm
 from rehearsal.catalog import KINDS, Kind, TileKind, category_list, doorways, in_wall, kind_of
 from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
@@ -51,6 +51,8 @@ class Draft:
         self.steps: list[Step] = []
         self.undo_stack: list[dict] = []
         self.version = 0
+        self.backend = llm.choose_backend()  # for what needs the model: planning routines, trying the scenario
+        self.tried: tuple[int, list[str]] | None = None  # the last try_scenario: (draft version, its problems)
 
     # ------------------------------------------------------------ running operations
 
@@ -128,9 +130,13 @@ class Draft:
         if not any(c.get("is_player") for c in d["characters"]):
             problems.append("there's no player yet (set_story adds them)")
         try:
-            return World.model_validate(d), problems
+            w = World.model_validate(d)
         except ValidationError as e:
             return None, problems + [_plain(e)]
+        from rehearsal.errands import routine_problems
+        problems += [f"{c.name}'s routine \"{r.what}\" can't run: {why}; set it again with set_routines"
+                     for c, r, why in routine_problems(w)]
+        return w, problems
 
 
 class Tool:
@@ -213,7 +219,6 @@ def look(d: Draft) -> str:
                 f"{f.name} (level {f.level}) is the block [{f.x}, {f.y}] to [{f.x + f.w - 1}, {f.y + f.h - 1}]; its tile "
                 f"[{f.x}, {f.y}] is over ground tile [{f.over[0]}, {f.over[1]}]" for f in w.room.floors)
                 + ". STAIRS: " + (", ".join(f"{f.id} at [{f.x}, {f.y}] goes to {f.link}" for f in stairs) or "none"))
-    missing_upset = []
     for c in s.get("characters", []):
         who = "PLAYER" if c.get("is_player") else c.get("role", "")
         linked = f" [library: {c['profile']}]" if c.get("profile") else ""
@@ -226,8 +231,6 @@ def look(d: Draft) -> str:
         upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
         if not c.get("is_player"):
             out.append(f"  when upset: {upset or '(unknown)'}")
-            if not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
-                missing_upset.append(c["name"])
         for n in c.get("needs", []):
             need = Need(**n)
             fed = [r["what"] for r in c.get("routines", []) if r.get("need") == need.name]
@@ -248,11 +251,33 @@ def look(d: Draft) -> str:
     lib = library.all_profiles()
     out.append("LIBRARY (saved characters; use one with set_person profile=<id>): " + ("; ".join(
         f"{p.id}: {p.name}" + (f" ({p.about[:80]})" if p.about else "") for p in lib) or "empty"))
-    if missing_upset:
-        problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
-                    "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
+    problems = problems_left(d)
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
+
+
+def problems_left(d: Draft) -> list[str]:
+    """Everything still wrong with the draft, as look lists it: the map's and the world's problems, people with no
+    'when upset', and what the last try_scenario found (or that it hasn't been tried since the last change, when
+    there's a model to try it with). The builder can't finish while any is left (agent.BuildSession)."""
+    w, problems = d.world()
+    s = d.data
+    missing = []
+    for c in s.get("characters", []):
+        prof = library.get(c["profile"]) if c.get("profile") else None
+        upset = (prof.when_upset if prof else "") or c.get("when_upset", "")
+        if not c.get("is_player") and not upset and (c.get("looks") or {}).get("species", "") in ("", "person"):
+            missing.append(c["name"])
+    if missing:
+        problems = [*problems, "nobody knows what " + ", ".join(missing) + " do(es) when upset: ask the user, or "
+                    "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
+    if w is not None and s.get("characters") and d.backend != "mock":
+        if d.tried is None or d.tried[0] != d.version:
+            problems = [*problems, "not tried since the last change: call try_scenario (with things a player would "
+                        "try here) and fix what it finds"]
+        else:
+            problems = [*problems, *d.tried[1]]
+    return problems
 
 
 class ViewFrom(BaseModel):
@@ -299,6 +324,14 @@ def _in_map(room: Room, ts) -> None:
     bad = [t for t in ts if not (0 <= t[0] < room.width and 0 <= t[1] < room.height)]
     if bad:
         raise ValueError(f"{list(bad[0])} is off the map ({room.width}x{room.height}); grow it with resize_map")
+
+
+def _check_state(kind: str, state: str) -> None:
+    """A state given for an object must be one its kind has: anything else matches no use and no mood rule."""
+    k = KINDS.get(kind)
+    if state and k is not None and state not in k.states:
+        raise ValueError(f"a {kind} has no state {state!r}" + (f" (its states: {', '.join(k.states)})" if k.states else
+                                                                " (it has no states)"))
 
 
 def _unique_id(room: Room, base: str) -> str:
@@ -577,6 +610,7 @@ def change_door(d: Draft, a: DoorChange) -> str:
     f = _furn(room, a.id)
     if not in_wall(f):
         raise ValueError(f"{a.id} isn't a door")
+    _check_state(f.kind, a.state)
     if a.remove:
         room.furniture.remove(f)
     else:
@@ -611,6 +645,7 @@ def place_furniture(d: Draft, a: PlaceFurniture) -> str:
     if kind not in catalog.KINDS:
         raise ValueError(f"there's no kind of object called {a.kind}: make it first with make_object, or use one of "
                          + ", ".join(sorted(catalog.KINDS)))
+    _check_state(kind, a.state)
     size = tuple(a.size[:2]) if len(a.size) >= 2 else DEFAULT_SIZE.get(kind, (1, 1))
     if a.tile:
         f = Furniture(id=_unique_id(room, a.id or a.label.removeprefix("the ") or kind), kind=kind, x=a.tile[0], y=a.tile[1],
@@ -660,6 +695,7 @@ class FurnChange(BaseModel):
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
+    _check_state(f.kind, a.state)
     riders = _on(room, f)  # things standing on it go where it goes
     if a.remove:
         for g in [f, *riders]:
@@ -679,7 +715,8 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
     f.state = a.state or f.state
     if a.contains is not None:
         k = KINDS.get(f.kind)
-        if not k or not k.contains:
+        from rehearsal.catalog import in_category
+        if not k or not (k.contains or in_category(f.kind, "containers")):
             raise ValueError(f"{a.id} isn't a container")
         bad = [kd for kd in a.contains if kd not in KINDS]
         if bad:
@@ -813,7 +850,7 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
-    holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
+    holding: list[str] = []  # what they have in their hands at the start, each a kind: ["a phone"] (a set-up can leave
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
     when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
     unsaid: str = ""  # ...and what they never say out loud
@@ -841,6 +878,12 @@ def change_person(d: Draft, a: PersonChange) -> str:
     if a.traits:
         c["traits"] = a.traits
     if a.holding:
+        from rehearsal.things import kind_for
+        unknown = [h for h in a.holding if kind_for(h)[0] == "thing"]
+        if unknown:
+            raise ValueError(f"nothing in the catalog is {', '.join(repr(h) for h in unknown)}: hold a kind the catalog "
+                             "has (\"a phone\", \"Dad's lighter\", \"a beer\"), one at a time per hand, or make it with "
+                             "make_object first")
         c["holding"] = a.holding
     if a.conditions:
         bad = sorted({s for x in a.conditions for s in x.effects if s not in STATS})
@@ -864,57 +907,98 @@ def change_person(d: Draft, a: PersonChange) -> str:
     return f"Changed {c['name']}. " + _summary(d)
 
 
+class RoutineWords(BaseModel):
+    """A routine as the builder writes it: what they do, in words, and when. The planner makes the steps."""
+    what: str  # the errand, as they'd do it here: "goes out to the back step for a smoke"
+    needs: list[str] = []
+    every: float = 0
+    start: str = ""
+    end: str = ""
+    at: str = ""
+    mood: Literal["", "low", "high"] = ""
+    need: str = ""
+
+
 class RoutinesSet(BaseModel):
     person: str  # the person's id
-    routines: list[Routine]  # replaces all of theirs; [] removes them
+    routines: list[RoutineWords]  # replaces all of theirs; [] removes them
 
 
 @tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
-      "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
-      "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
-      "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
-      "menu, or for something they'll be holding by then (taken in an earlier step) \"held:<kind or category>:<label>\" "
-      "(\"held:beer:Drink {the}\"), matched when the step runs; optional `checks`, conditions that must hold before "
-      "the step or they give up: \"here:<person id>\", \"has:<object id>:<kind or category>\", \"holding:<kind "
-      "or category>\", \"state:<object id>:<state>\"; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "of theirs). Each routine: `what`, the errand in plain words as they'd do it on this map (\"goes out to the "
+      "back step for a smoke\", \"takes a beer from the cooler and drinks it on the sofa\"). The game's planner turns "
+      "it into steps right away, using the objects and their uses on the map, the same planner everyone acts "
+      "through; if it can't (no such object, no use that does it), nothing is set and you get the reason: place "
+      "or make what it needs, or rewrite it. `needs` (things they must hold for it, \"a lighter\"), "
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
-      "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
-      "routines out by itself when the person has nothing else going on.")
+      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a "
+      "step that takes time, the game checks they hold what `needs` says; if not, they go back for it when it's on "
+      "the map (an object whose label or kind is that thing), or give up annoyed. The game carries routines out by "
+      "itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
-    from rehearsal import uses
-    from rehearsal.world_map import resolve
+    from rehearsal.actions import Ask, errand_steps, plan_all, refusal
     import re as _re
     c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
     if c is None:
         raise ValueError(f"no person {a.person}")
     if c.get("is_player"):
         raise ValueError("the player does what they choose; routines are for the other people")
-    w, _ = d.world()
     problems = []
     for r in a.routines:
         for t in (r.start, r.end, r.at):
             if t and not _re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t):
                 problems.append(f"{r.what}: {t!r} isn't a clock time like 19:30")
-        if not r.steps:
-            problems.append(f"{r.what}: no steps")
-        for s in r.steps if w else []:
-            if s.move_to and resolve(w, s.move_to, a.person) is None:
-                problems.append(f"{r.what}: can't find the place {s.move_to!r}")
-            if s.use.startswith(uses.HELD):
-                want = s.use[len(uses.HELD):].partition(":")[0]
-                if want not in KINDS and not any(k.category == want or k.category.startswith(want + "/")
-                                                         for k in KINDS.values()):
-                    problems.append(f"{r.what}: no kind or category {want!r} for {s.use!r}")
-            elif s.use and not uses.find(w, s.use):
-                problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
+        if not r.what.strip():
+            problems.append("a routine has no `what`")
     if problems:
         raise ValueError("; ".join(problems))
-    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
-    return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
+    routines = []
+    if a.routines:
+        w, _ = d.world()
+        if w is None:
+            raise ValueError("there's no place yet to plan routines on")
+        if d.backend == "mock":
+            raise ValueError("routines are planned by the model, and there's none offline")
+        plans = plan_all(d.backend, w, [Ask(item=f"errand {i + 1}", who=a.person, words=r.what)
+                                        for i, r in enumerate(a.routines)])
+        for i, r in enumerate(a.routines):
+            p = plans[f"errand {i + 1}"]
+            why = refusal(p)
+            if why:
+                problems.append(f"{r.what!r} can't be done here: {why}")
+                continue
+            routines.append(Routine(**r.model_dump(), steps=errand_steps(p)))
+    if problems:
+        raise ValueError("; ".join(problems) + ". Nothing was set.")
+    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in routines]
+    return f"{c['name']} now has {len(routines)} routine(s): " + "; ".join(
+        f"{r.what} ({' / '.join(s.text for s in r.steps)})" for r in routines)
 
+
+class TryScenario(BaseModel):
+    tries: list[str] = []  # 3-6 things a player would do in this kind of place, in their words: "get a soda from
+    # the fridge", "sit next to Alex on the sofa", "close the office door", "wash my hands"
+
+
+@tool(TryScenario, "Try the scenario before anyone plays it, without changing it: the game's planner on each "
+      "person's activity and on `tries` (3-6 things a player would do in this kind of place: \"get a soda from the "
+      "fridge\", \"sit next to Alex\", \"close the door\"), and a check that every object the setting, areas, "
+      "activities and what people hold name is on the map in the state the words say, and that whoever the text "
+      "has sitting starts on a seat. Returns PROBLEMS (fix each: place the object, make_object the kind, set its "
+      "state, move a start, or rewrite the words to what's really there) and what worked. Call it when the people "
+      "are set and after you fix things; look shows its problems until the next change.")
+def try_scenario(d: Draft, a: TryScenario) -> str:
+    from rehearsal import trial
+    w, problems = d.world()
+    if w is None:
+        raise ValueError("there's no place yet: " + "; ".join(problems))
+    if d.backend == "mock":
+        raise ValueError("trying the scenario needs the model, and there's none offline")
+    r = trial.run(d.backend, w, a.tries)
+    d.tried = (d.version, r.problems)
+    return r.text() + (f"\nMAP PROBLEMS: {'; '.join(problems)}" if problems else "")
 
 
 class BothersSet(BaseModel):
@@ -952,6 +1036,11 @@ def set_bothers(d: Draft, a: BothersSet) -> str:
             problems.append(f"{b.label}: no area {b.area!r} (areas: {', '.join(sorted(areas))})")
         if b.state and not b.near:
             problems.append(f"{b.label}: `state` needs `near`")
+        elif b.state:
+            kinds = {f.kind for f in w.room.furniture if b.near in (f.id, f.kind)}
+            if kinds and not any(b.state in KINDS[k].states for k in kinds if k in KINDS):
+                problems.append(f"{b.label}: {b.near} has no state {b.state!r} (its states: "
+                                + ", ".join(dict.fromkeys(x for k in kinds if k in KINDS for x in KINDS[k].states)) + ")")
     if problems:
         raise ValueError("; ".join(problems))
     c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
@@ -1041,6 +1130,18 @@ def set_opinion(d: Draft, a: Opinion) -> str:
 @tool(Event, "Add an event that might happen during the scene, or replace one with the same id. Ordinary things "
              "(a phone call, someone dropping by), not big drama.")
 def set_event(d: Draft, a: Event) -> str:
+    from rehearsal.storyteller import place
+    from rehearsal.world_map import resolve
+    w, _ = d.world()
+    ids = {c["id"] for c in d.data.get("characters", [])}
+    problems = [f"no person {x.character!r}" for x in [*a.thoughts, *a.moves] if x.character not in ids]
+    if w is not None:
+        if a.at and place(w, a.at) is None:
+            problems.append(f"`at` {a.at!r} isn't an object, landmark or area on the map")
+        problems += [f"{m.character} can't go to {m.place!r}: not a place on the map" for m in a.moves
+                     if m.character in ids and resolve(w, m.place, m.character) is None]
+    if problems:
+        raise ValueError("; ".join(problems))
     events = [e for e in d.data.get("events", []) if e["id"] != _slug(a.id)]
     d.data = _apply_people({**d.data, "events": []}, None, [], [], [a])
     d.data["events"] = events + d.data["events"]
@@ -1109,17 +1210,27 @@ def report_gap(d: Draft, a: Gap) -> str:
 
 class MakeObject(BaseModel):
     name: str  # what it's called, lower case: "lawn mower"
-    category: str  # what it's for, the most specific that fits: "tools/yard"; "other" only if none does
+    # its home category, the most specific that fits: "tools/yard"; "other" only if none does. Categories give
+    # their kinds shared attributes first, and sort them second. More categories go in the entry's `also`.
+    category: str
     entry: Kind  # how it looks, behaves and what people can do with it (docs/WORKSHOP.md); its own category is ignored
     new_category: str = ""  # only with "other": the category it would need ("musical instruments"); it's logged
 
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
-                  "you made before. `category` is what it's for, the most specific one that fits (\"food/fruit\", not "
-                  "\"food\"); \"other\" only if none does, and then `new_category` says what category it would need (it goes "
-                  "in the gap log, so the list can grow). A category gives its kinds what's "
-                  "in [gives ...]: don't write those again, only what's different (an orange's own \"Peel and eat\" "
-                  "replaces food's Eat; any uses of its own replace the category's). Categories: "
+                  "you made before. Categories exist to give their kinds shared attributes first, and to sort them "
+                  "second. `category` is its home, the most specific one that fits (\"consumable/food/fruit\", not "
+                  "\"consumable\"); \"other\" only if none does, and then `new_category` says what category it would "
+                  "need (it goes in the gap log, so the list can grow). In the entry, `also` lists more categories it "
+                  "takes attributes from (a candle: home \"lighting\", also [\"consumable\"]). Each category, and every "
+                  "level above it, gives its kinds what's in [gives ...]: don't write those again, only what's "
+                  "different (an orange's own \"Peel and eat\" replaces food's Eat; any uses of its own replace the "
+                  "categories'). What's in [requires ...] the kind must write itself. `finish`: a consumable needs at "
+                  "least one use of its own that finishes it, and which ones is yours to say (Drink, Eat, Smoke; not "
+                  "Roll it on the floor). Put {\"finish\": \"<what's left>\"} in that use's effects: \"empty bottle\" "
+                  "(make that kind first), or \"\" for nothing. Different uses can leave different things (Eat leaves "
+                  "an apple core, Eat it whole leaves nothing). Only a consumable can have a finishing use. `gone` takes "
+                  "a thing away without finishing it. Every kind needs a `look`. Categories: "
                   + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
                   "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
                   "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
@@ -1146,7 +1257,7 @@ class MakeObject(BaseModel):
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png
-    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_none=True), "category": a.category.strip()},
+    k = catalog.check_entry(a.name, kind={**a.entry.model_dump(exclude_unset=True), "category": a.category.strip()},  # only what it wrote: unwritten fields come from its categories
                             new_category=a.new_category)
     name = a.name.lower().strip()
     missing = [x for x in k.contains if x not in catalog.KINDS]

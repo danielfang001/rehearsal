@@ -422,17 +422,6 @@ def test_you_can_sit_on_a_sofa_next_to_someone():
     assert "sitting on the den couch" in perceive(w2, w2.char("alex"))
 
 
-def test_planner_check_sends_you_to_the_person_not_another_sofa():
-    from rehearsal.actions import check_plan
-    w = server.load_scenario("party")
-    w.char("alex").pos = (28, 18)
-    w.player().pos = (27, 17)
-    p = check_plan(w, plan("sit next to Alex on the couch", ("sit next to Alex on the couch", "big_sofa", "", 0.1)))
-    assert p.steps[0].move_to == "near:alex"
-    q = check_plan(w, plan("go out back with Theo", ("go out to the backyard with Theo", "backyard", "", 0)))
-    assert q.steps[0].move_to == "backyard"
-
-
 def test_repeated_thoughts_count_less_and_stack_to_three():
     from rehearsal.engine import add_thought
     c = world().char("marcus")
@@ -839,8 +828,8 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
     note saying what leaked. With it off, there's no extra call."""
     from rehearsal import llm, scenes
     w = world()
-    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[])])
-    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[])])
+    leaky = scene_out(beats=[Beat(at=1, character="marcus", says="So you're leaving for that new job?", action="", move_to="", causes=[], use="say")])
+    clean = scene_out(beats=[Beat(at=1, character="marcus", says="Hey. What's up?", action="", move_to="", causes=[], use="say")])
     calls = []
 
     def fake(backend, system, prompt, schema, effort="low"):
@@ -848,16 +837,17 @@ def test_leak_check_rewrites_a_scene_once_when_someone_knows_too_much(monkeypatc
         if schema is scenes.LeakOut:
             return scenes.LeakOut(leaks=[scenes.Leak(character="marcus", line="So you're leaving for that new job?",
                                                     why="nobody told him about the job")])
-        return leaky if len([c for c in calls if c[0] == "SceneOut"]) == 1 else clean
+        return leaky if len([c for c in calls if c[0] == "SceneDraft"]) == 1 else clean
 
     monkeypatch.setattr(llm, "ask_json", fake)
     d = scenes.LLMDirector("api")
     import random as r
-    assert d.scene(w, ["you", "marcus"], True, r.Random(1)) is leaky and len(calls) == 1  # off: no check
+    said = lambda o: [b.says for b in o.beats]
+    assert said(d.scene(w, ["you", "marcus"], True, r.Random(1))) == said(leaky) and len(calls) == 1  # off: no check
     calls.clear()
     d.leak_check = True
     out = d.scene(w, ["you", "marcus"], True, r.Random(1))
-    assert out is clean and [c[0] for c in calls] == ["SceneOut", "LeakOut", "SceneOut"]
+    assert said(out) == said(clean) and [c[0] for c in calls] == ["SceneDraft", "LeakOut", "SceneDraft"]
     assert "nobody told him about the job" in calls[2][1] and "Marcus's lines in the draft" in calls[1][1]
     assert d.leaks_fixed[0].character == "marcus"
     # the catch is saved, with what Marcus was shown, so the cause can be found later
@@ -1110,7 +1100,7 @@ def test_the_workshop_makes_new_objects_and_floors():
     assert "the name sofa is built in" in d.run("make_object", {"name": "sofa", "category": "furniture/seating", "entry": {"color": "#ffffff"}})[0]
     out, ok = d.run("show_entry", {"name": "toaster"})  # not made yet: an answer, not a failure for the gap log
     assert ok and out.endswith("Yours: none yet")
-    bad = {**MOWER, "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
+    bad = {**MOWER, "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}], "uses": [{**MOWER["uses"][0], "effects": [{"tile": {"to": "moss"}}]}]}
     msg, ok = d.run("make_object", {"name": "mossifier", "category": "tools/yard", "entry": bad})
     assert not ok and "make_tile" in msg and not list(catalog.MINE.glob("*.json"))
     msg, ok = d.run("make_object", {"name": "blob", "category": "other", "new_category": "test blobs", "entry": {"color": "#ffffff", "look": [{"rect": [0, 0, "w/0", 4], "fill": "#000000"}]}})
@@ -1210,9 +1200,9 @@ def test_the_builder_cant_place_an_object_the_catalog_doesnt_have():
     from rehearsal import draft
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
-    out, ok = d.run("place_furniture", {"kind": "toilet", "tile": [5, 5]})
-    assert not ok and "no kind of object called toilet" in out
-    d.data["room"]["furniture"].append({"id": "toilet", "kind": "toilet", "x": 5, "y": 5})
+    out, ok = d.run("place_furniture", {"kind": "jacuzzi", "tile": [5, 5]})
+    assert not ok and "no kind of object called jacuzzi" in out
+    d.data["room"]["furniture"].append({"id": "jacuzzi", "kind": "jacuzzi", "x": 5, "y": 5})
     assert "isn't in the catalog" in d.run("look", {})[0]
 
 
@@ -1406,15 +1396,9 @@ def test_idle_people_start_their_routines():
     w3.char("jordan").routines = [Routine(what="take out the trash", at=later, steps=[ErrandStep(text="takes out the trash")])]
     w3.clock += 31 * 60; tick(w3, 31 * 60)
     assert [l.time for l in w3.log if l.speaker == "jordan"] == [30 * 60]
-    # the builder checks places and uses against the map
+    # a set-up's starting point: what someone holds at the start
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
-    ok, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "x", "steps": [{"text": "goes", "move_to": "at:nowhere"}]}]})[:2]
-    assert not good and "can't find the place" in ok
-    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretch", "every": 20, "steps": [{"text": "stretches", "minutes": 2}]}]})[:2]
-    assert good and next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretch"
-    assert "routine: stretch (every 20 min): stretches" in d.run("look", {})[0]
-    # a set-up's starting point: what someone holds at the start
     assert d.run("change_person", {"id": "sam", "holding": ["a lighter"]})[1]
     assert d.world()[0].char("sam").holding == ["a lighter"] and "holding a lighter" in d.run("look", {})[0]
     assert d.run("change_person", {"id": "sam", "clear": ["holding"]})[1] and not d.world()[0].char("sam").holding
@@ -1637,65 +1621,75 @@ def test_the_builder_makes_containers_and_what_goes_in_them():
     msg, ok = d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[:2]
     assert not ok and "make what goes in it first (chocolate)" in msg
     assert d.run("make_object", {"name": "chocolate", "category": "food/snacks", "entry": {"size": [1, 1], "on_top": True, "portable": True,
-        "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
+        "uses": [{"label": "Eat {the}", "effects": [{"finish": ""}]}], "look": [{"circle": [24, 24, 5], "fill": "#4a2c1a"}]}})[1]
     assert d.run("make_object", {"name": "chocolate box", "category": "containers", "entry": box})[1]
     desk = next(f for f in d.room().furniture if f.kind == "desk")
     assert d.run("place_furniture", {"kind": "chocolate box", "tile": [desk.x, desk.y], "id": "choc"})[1]
     assert "choc: chocolate box at" in d.run("look", {})[0] and "holding 6 chocolates" in d.run("look", {})[0]
 
 
-def test_the_thing_check_fixes_unrecorded_changes(monkeypatch):
-    """A line that says Sam finished his apple but records nothing gets the missing condition from the check,
-    and the gap log says so. Scenes where nobody holds anything and nothing is used aren't checked."""
-    from rehearsal import draft, llm, scenes, things
-    from rehearsal.state import ThingCondition
+def test_what_people_do_in_a_scene_is_planned_like_the_players_do(monkeypatch):
+    """The scene's model writes only words ("finishes his apple") and errand goals; the same planner as the
+    player's Do turns them into steps, in one call for the scene. A beat the planner splits plays as one beat per
+    step; one it can't plan keeps only its line; an errand gets its steps."""
+    from rehearsal import actions, scenes, things
+    from rehearsal.actions import ActionPlan
     w = server.load_scenario("roommates")
     sam = w.char("sam")
-    out = scene_out(beats=[Beat(at=1, character="sam", says="", action="finishes his apple", move_to="", door="", causes=[])])
-    calls = []
-
-    def fake(backend, system, prompt, model):
-        calls.append(prompt)
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", conditions=[ThingCondition(thing=apple.id, condition="gone")],
-                                                         why="says he finished it; nothing recorded it")])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "sam"], out) == [] and not calls  # nobody holds anything
     hold(w, sam, "an apple")
     apple = things.held(w, sam)[0]
-    stir = scene_out(beats=[Beat(at=1, character="sam", says="", action="stirs the pasta", move_to="", door="", causes=[])])
-    assert scenes.check_things("cli", w, ["you", "sam"], stir) == [] and not calls  # no line names the apple
-    fixed = scenes.check_things("cli", w, ["you", "sam"], out)
-    assert len(fixed) == 1 and f"{apple.id} (an apple, held by sam)" in calls[0]
-    clip = make_clip(w, ["you", "sam"], out, 0, 0)
-    apply_clip(w, clip)
-    assert sam.holding == []
-    gap = json.loads((draft.GAPS_DIR / "gaps.jsonl").read_text().splitlines()[-1])
-    assert gap["kind"] == "mismatch" and "finished" in gap["blocked_by"]
+    draft = scenes.SceneDraft(**scene_out().model_dump(exclude={"beats", "errands"}), beats=[
+        scenes.DraftBeat(at=1, character="sam", says="Done.", action="finishes his apple", causes=[]),
+        scenes.DraftBeat(at=3, character="sam", says="", action="juggles three knives", causes=[]),
+        scenes.DraftBeat(at=5, character="sam", says="Anyway.", action="", causes=[])],
+        errands=[scenes.DraftErrand(character="sam", goal="go wash up in the bathroom")])
+    asked = []
 
+    def fake_plan_all(backend, w_, asks):
+        asked.append([(a.item, a.who, a.words) for a in asks])
+        return {"beat 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("eat the apple", f"{apple.id}:Eat {{the}}")]),
+                "beat 2": ActionPlan(summary="", feasible=False, why_not="no use juggles knives", steps=[]),
+                "errand 1": ActionPlan(summary="", feasible=True, why_not="", steps=[_step("go to the bathroom", "go")])}
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    out = scenes.carry_out("cli", w, draft)
+    assert asked == [[("beat 1", "sam", "finishes his apple"), ("beat 2", "sam", "juggles three knives"),
+                      ("errand 1", "sam", "go wash up in the bathroom")]]  # one call; the line-only beat isn't asked
+    assert out.beats[0].use == f"{apple.id}:Eat {{the}}" and out.beats[0].says == "Done."
+    assert out.beats[1].problem and out.beats[2].use == "say"
+    assert out.errands[0].steps[0].use == "go"
+    apply_clip(w, make_clip(w, ["you", "sam"], out, 0, 0))
+    assert sam.holding == ["an apple core"]  # eaten: the planner's use did it
+    assert not any("juggles" in l.text for l in w.log)  # refused: only words, and there were none
+
+
+def test_the_planners_answer_is_checked_for_every_item():
+    """Every item planned once, every step one use that exists; problems name the item and step."""
+    from rehearsal import actions
+    from rehearsal.actions import Ask, ItemPlan, Plans
+    w = server.load_scenario("thanksgiving")
+    asks = [Ask(item="beat 1", who="leo", words="grabs a beer"), Ask(item="errand 1", who="mom", words="check the oven")]
+    answer = Plans(plans=[ItemPlan(item="beat 1", summary="", feasible=True, why_not="", steps=[_step("grab a beer")]),
+                          ItemPlan(item="beat 9", summary="", feasible=True, why_not="", steps=[])])
+    probs = [x for *_, x in actions.plan_problems(w, asks, answer)]
+    assert any('"beat 1" step 1' in x and "names no use" in x for x in probs)
+    assert any('no item "beat 9"' in x for x in probs) and any('"errand 1" has no plan' in x for x in probs)
 
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
-    """Leo "whips a dinner roll behind his back": nothing in the game was a roll, so it used to be just words.
-    The action now triggers the check, which adds {thing: "new:a dinner roll"}, and the roll is in his hands;
-    a later beat that eats it takes it away."""
+    """Leo "whips a dinner roll behind his back": nothing in the game was a roll. The scene's model records it
+    with {thing: "new:a dinner roll"}, and the roll is in his hands; a later beat that eats it takes it away."""
     from rehearsal import llm, scenes, things
     from rehearsal.state import ThingCondition
     w = server.load_scenario("thanksgiving")
     leo = w.char("leo")
     out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
-                                door="", causes=[])])
-
-    def fake(backend, system, prompt, model):
-        return scenes.ThingFixes(fixes=[scenes.ThingFix(beat=0, use="", why="brings out a roll nobody holds",
-                                                         conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
-    monkeypatch.setattr(llm, "ask_json", fake)
-    assert scenes.check_things("cli", w, ["you", "leo"], out)
+                                door="", causes=[], use="act",
+                                conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
     apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
     roll = things.find_held(w, leo, "dinner roll")
     assert roll and leo.holding
     eat = scene_out(beats=[Beat(at=1, character="leo", says="", action="stuffs the rest in his mouth", move_to="", door="",
                                 causes=[], conditions=[ThingCondition(thing=roll.id, condition="gone")])])
-    monkeypatch.setattr(llm, "ask_json", lambda *a: scenes.ThingFixes(fixes=[]))
     apply_clip(w, make_clip(w, ["you", "leo"], eat, 0, 0))
     assert not things.held(w, leo)
 
@@ -1819,7 +1813,7 @@ def _draw_a_roll(monkeypatch, w, leo):
     assert "dinner roll" not in catalog.KINDS  # offline: stays a lump
     prompts = []
     good = {"category": "food/baked", "color": "#d9a95b", "portable": True, "look": [{"ellipse": ["T/2", "T/2", 22, 16], "fill": "#d9a95b"}],
-            "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"gone": True}]}]}
+            "uses": [{"label": "Eat", "say": "eat the roll", "effects": [{"finish": ""}]}]}
 
     def fake(backend, system, prompt, model, effort="low"):
         prompts.append(prompt)
@@ -1836,21 +1830,25 @@ def _draw_a_roll(monkeypatch, w, leo):
 
 
 def test_a_thing_that_is_already_in_the_catalog_is_not_drawn_again(monkeypatch):
-    """The drawer is shown the carried things already in the catalog; "a cold beer" is the beer, so the model
+    """The drawer is shown the carried things already in the catalog; "a brewski" is the beer, so the model
     answers same_as and the name becomes one of the beer's aliases, drawn as a beer, with no new entry."""
     from rehearsal import catalog, drawer, llm, things
     old = catalog.KINDS["beer"]
     seen = []
     monkeypatch.setattr(llm, "ask_json", lambda b, system, p, m, effort="low": seen.append(system) or drawer.Drawn(same_as="beer"))
+    from rehearsal import pick
+    monkeypatch.setattr(pick, "pick", lambda q, words, options, backend=None: "beer" if "beer" in options and words == "a cold beer" else "")
     w = server.load_scenario("thanksgiving")
-    things.make(w, w.char("leo"), "a cold beer")
+    assert things.kind_for("a cold beer") == ("beer", "cold beer")  # the small model says it's a beer: no drawing
+    assert things.kind_for("beer") == ("beer", "")  # a kind's own name needs no model
+    things.make(w, w.char("leo"), "a brewski")
     try:
-        assert drawer.unknown(w) == ["cold beer"] and drawer.draw("cli", "cold beer")
+        assert drawer.unknown(w) == ["brewski"] and drawer.draw("cli", "brewski")
         assert "beer" in seen[0].split("CARRIED THINGS IN THE CATALOG:")[1]
         drawer.settle(w)
-        assert things.held(w, w.char("leo"))[0].kind == "beer" and "cold beer" not in catalog.KINDS
+        assert things.held(w, w.char("leo"))[0].kind == "beer" and "brewski" not in catalog.KINDS
         catalog.reload()  # a restart keeps it
-        assert "cold beer" in catalog.KINDS["beer"].aliases
+        assert "brewski" in catalog.KINDS["beer"].aliases
     finally:
         catalog.KINDS["beer"] = old
 
@@ -1860,12 +1858,12 @@ def test_every_kind_has_a_category_and_other_is_logged():
     "other" goes in the gap log; a saved entry whose category no longer exists loads as "other"."""
     from rehearsal import catalog, draft
     assert all(k.category in catalog.CATEGORIES for k in catalog.CATALOG.objects.values())
-    assert catalog.CATALOG.objects["apple"].category == "food/fruit" and "other" in catalog.CATEGORIES
+    assert catalog.CATALOG.objects["apple"].category == "consumable/food/fruit" and "other" in catalog.CATEGORIES
     with pytest.raises(ValueError, match="no category"):
-        catalog.check_entry("croissant", kind={"category": "pastry", "look": []})
+        catalog.check_entry("croissant", kind={"category": "pastry", "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}]})
     try:
         look = {"look": [{"circle": ["T/2", "T/2", 6], "fill": "#888888"}]}
-        with pytest.raises(ValueError, match="give it a category"):
+        with pytest.raises(ValueError, match="give it a home category"):
             catalog.check_entry("gizmo", kind=look)
         with pytest.raises(ValueError, match="new_category"):
             catalog.check_entry("gizmo", kind={**look, "category": "other"})
@@ -1888,37 +1886,38 @@ def test_the_objects_tab_lists_kinds_and_sorts_them(tmp_path):
     client = TestClient(server.app)
     d = client.get("/api/objects").json()
     apple = next(o for o in d["objects"] if o["name"] == "apple")
-    assert apple["category"] == "food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
-    assert "carried" in apple["traits"] and d["categories"]["food/fruit"]["label"]
+    assert apple["category"] == "consumable/food/fruit" and apple["source"] == "built in" and "Eat {the}" in apple["uses"]
+    assert "carried" in apple["traits"] and d["categories"]["consumable/food/fruit"]["label"] and apple["finishes"] == {"Eat {the}": "apple core"}
     try:
-        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200
+        assert client.post("/api/objects/apple/category", json={"category": "food/snacks"}).status_code == 200  # an old path still works
         assert client.post("/api/objects/apple/category", json={"category": "nope"}).status_code == 400
         catalog.reload()
-        assert catalog.KINDS["apple"].category == "food/snacks"
+        assert catalog.KINDS["apple"].category == "consumable/food/snacks"
     finally:
         (catalog.MINE / "_sorted.json").unlink(missing_ok=True)
         catalog.reload()
-    assert catalog.KINDS["apple"].category == "food/fruit"
+    assert catalog.KINDS["apple"].category == "consumable/food/fruit"
 
 
 def test_a_category_gives_its_kinds_defaults():
-    """A croissant written as just {category: food/baked, look} is carried, stands on tables and can be eaten,
-    from food's defaults; its saved file has only what was written. A kind with uses of its own keeps only
-    those (the orange's Peel and eat, no plain Eat); its own fields win over the category's."""
+    """A croissant written with just its category, look and Eat is carried and stands on tables, from food's
+    defaults, and consumable, from consumable's; its saved file has only what was written. Its own fields win over
+    the category's. (Food has no default Eat: what eating leaves is each kind's to say.)"""
     from rehearsal import catalog
     try:
-        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
+        eat = [{"label": "Eat {the}", "effects": [{"wait": 2}, {"finish": ""}]}]
+        raw = catalog.check_entry("croissant", kind={"category": "food/baked", "uses": eat, "look": [{"circle": ["T/2", "T/2", 8], "fill": "#d9a95b"}]})
         catalog.save_entry("croissant", raw)
         k = catalog.KINDS["croissant"]
         assert k.portable and k.on_top and [u.label for u in k.uses] == ["Eat {the}"]
         saved = json.loads((catalog.MINE / "croissant.json").read_text())["objects"]["croissant"]
-        assert "uses" not in saved and "portable" not in saved
+        assert "portable" not in saved and "consumable" not in saved
         assert [u.label for u in catalog.KINDS["orange"].uses] == ["Peel and eat {the}"]
-        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "portable": False,
+        fake = catalog.check_entry("fake apple", kind={"category": "food/fruit", "uses": eat, "portable": False,
                                                        "look": [{"circle": ["T/2", "T/2", 8], "fill": "#cc0000"}]})
         assert not catalog.resolve(fake).portable
         tab = next(o for o in catalog.listing() if o["name"] == "croissant")
-        assert set(tab["from_category"]) == {"portable", "on_top", "uses"}
+        assert set(tab["from_category"]) == {"consumable", "portable", "on_top"}  # from consumable and food
     finally:
         catalog.KINDS.pop("croissant", None), catalog.RAW.pop("croissant", None)
 def test_breaks_come_by_chance_and_tier():
@@ -2186,7 +2185,7 @@ def test_the_planner_is_shown_what_held_things_can_do():
     from rehearsal.actions import place_description
     d = place_description(server.load_scenario("thanksgiving"))
     line = next(l for l in d.splitlines() if l.startswith("HELD USES"))
-    assert "beer (drink" in line and "Give {the} to {name}@<person id>" in line
+    assert "beer (consumable/drink" in line and "Give {the} to {name}@<person id>" in line
 
 
 def test_a_check_that_fails_stops_the_plan_with_the_reason():
@@ -2244,16 +2243,56 @@ def test_a_scene_beat_naming_what_is_in_hand_gets_the_one_held_now():
     assert _fill_from_use(w, nothing, w.char("nani")) is None
 
 
-def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
-    from rehearsal import draft
+def test_the_builder_writes_routines_in_words_and_the_planner_makes_their_steps(monkeypatch):
+    """set_routines takes words; the planner makes the steps, as for everyone (BUILDER_PROBLEMS.md "Routines are
+    checked for a valid use only when one is given"). One it can't plan sets nothing and says why."""
+    from rehearsal import actions, draft
+    from rehearsal.actions import ActionPlan
     d = draft.Draft()
-    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
-    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
-        {"text": "drinks", "use": "held:drink:Drink {the}", "checks": ["has:cooler:beer"]}]}]})[:2]
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in d.data["characters"]:
+        c["routines"] = []
+    d.backend = "cli"
+    asked = []
+
+    def fake_plan_all(backend, w, asks):
+        asked.append([(a.item, a.who, a.words) for a in asks])
+        return {a.item: ActionPlan(summary="", feasible=False, why_not="there's no oven", steps=[]) if "turkey" in a.words
+                else ActionPlan(summary="", feasible=True, why_not="", steps=[_step("stretches", "act")]) for a in asks}
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches by the window", "every": 20}]})[:2]
     assert good, msg
-    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
-        {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
-    assert not good and "no kind or category 'moonshine'" in msg
+    assert asked == [[("errand 1", "sam", "stretches by the window")]]
+    sam = next(c for c in d.data["characters"] if c["id"] == "sam")
+    assert sam["routines"][0]["steps"][0]["use"] == "act" and sam["routines"][0]["every"] == 20
+    assert "routine: stretches by the window (every 20 min): stretches" in d.run("look", {})[0]
+    # one that can't be planned: nothing changes, and the builder hears why
+    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches"}, {"what": "bastes the turkey"}]})[:2]
+    assert not good and "there's no oven" in msg and "Nothing was set" in msg
+    assert next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretches by the window"
+    # offline there's no planner: it says so instead of making steps up
+    d.backend = "mock"
+    assert not d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches"}]})[1]
+
+
+def test_a_routine_written_by_hand_that_cant_run_is_left_out_with_a_warning():
+    """An older scenario file's routine with a step that names no use is left out when it loads, with a line the
+    player sees; in the builder it's a problem, so it can't be saved until it's set again."""
+    from rehearsal import draft
+    from rehearsal.state import ErrandStep, Routine
+    from rehearsal.errands import drop_bad_routines, routine_problems
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    sam.routines = [Routine(what="stir the pasta", steps=[ErrandStep(text="stirs the pasta", move_to="")]),
+                    Routine(what="stretch", steps=[ErrandStep(text="stretches", use="act", minutes=1)])]
+    assert [r.what for _, r, _ in routine_problems(w)] == ["stir the pasta"]
+    assert drop_bad_routines(w) == ['Sam\'s routine "stir the pasta" was left out: step 1 ("stirs the pasta") names no use. '
+                                    'Every one does exactly one: one of the OBJECT USES, a HELD USE, or go / say / wait / act.']
+    assert [r.what for r in sam.routines] == ["stretch"]
+    d = draft.Draft(json.loads(json.dumps(w.model_dump(mode="json"))))
+    d.data["characters"][[c["id"] for c in d.data["characters"]].index("sam")]["routines"].append(
+        {"what": "stir the pasta", "steps": [{"text": "stirs the pasta"}]})
+    assert any("stir the pasta" in p for p in d.world()[1])
 
 
 # ---------------------------------------------------------------- senses (docs/SENSES.md)
@@ -2347,3 +2386,418 @@ def test_walls_and_floors_both_add_distance_to_a_sound():
     w = server.load_scenario("thanksgiving")
     stove, me = (26, 7), (12, 6)
     assert sound_distance(w, stove, me) == dist(stove, me) + THROUGH_WALL
+
+
+# ---------------------------------------------------------------- categories share attributes (docs/CATEGORIES.md)
+
+def test_categories_of_any_depth_pass_down_defaults_and_requirements():
+    """consumable -> consumable/drink -> consumable/drink/alcohol: the beer is consumable (from the top) and
+    carried (from drink), and must have a use of its own that finishes it (consumable requires one)."""
+    from rehearsal import catalog
+    assert catalog.ancestors("consumable/drink/alcohol") == ["consumable", "consumable/drink", "consumable/drink/alcohol"]
+    beer = catalog.KINDS["beer"]
+    assert beer.consumable and beer.portable and catalog.leftover(catalog.finishing(beer)[0]) == "empty bottle"
+    assert catalog.in_category("beer", "drink") and catalog.in_category("beer", "consumable")
+    assert not catalog.in_category("empty bottle", "consumable")  # what's left isn't consumable: it's trash
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    drink = lambda left: [{"label": "Drink {the}", "effects": [{"wait": 2}, {"finish": left}]}]
+    with pytest.raises(ValueError, match="needs finish"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "look": look,
+                                           "uses": [{"label": "Sip {the}", "effects": [{"wait": 1}]}]})
+    with pytest.raises(ValueError, match="needs look"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "uses": drink("")})
+    with pytest.raises(ValueError, match="isn't a kind yet"):
+        catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "uses": drink("cider can"), "look": look})
+    assert catalog.check_entry("cider", kind={"category": "consumable/drink/alcohol", "uses": drink(""), "look": look})
+
+
+def test_a_kind_takes_attributes_from_every_category_it_is_in():
+    """A candle's home is lighting, and it's also consumable: it gets consumable's attribute and requirement,
+    and its home wins where two disagree."""
+    from rehearsal import catalog
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    with pytest.raises(ValueError, match="needs finish"):
+        catalog.check_entry("candle", kind={"category": "lighting", "also": ["consumable"], "look": look})
+    burn = [{"label": "Let {the} burn down", "effects": [{"wait": 60}, {"finish": ""}]}]
+    k = catalog.resolve(catalog.check_entry("candle", kind={"category": "lighting", "also": ["consumable"], "uses": burn, "look": look}))
+    assert k.consumable and k.category == "lighting"
+    assert catalog.chain("lighting", ["consumable"]) == ["consumable", "lighting"]  # home last: it wins
+
+
+def test_old_category_paths_still_work():
+    """food moved under consumable: an entry, a sort or a saved kind naming "food/fruit" lands in
+    consumable/food/fruit."""
+    from rehearsal import catalog
+    assert catalog.current("food/fruit") == "consumable/food/fruit" and catalog.current("drink") == "consumable/drink"
+    assert catalog.current("furniture/seating") == "furniture/seating"
+    k = catalog.check_entry("plum", kind={"category": "food/fruit", "look": [{"rect": [0, 0, 4, 4], "fill": "#000000"}],
+                                          "uses": [{"label": "Eat {the}", "effects": [{"finish": ""}]}]})
+    assert k.category == "consumable/food/fruit"
+
+
+def test_old_entries_with_leaves_on_the_kind_still_finish_right():
+    """Written before uses said what's left: `leaves` on the kind with {"finish": true}, or older, {"gone": true}.
+    Both are read as the use finishing it and leaving that."""
+    from rehearsal import catalog
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    try:
+        catalog.add_entries({"cola": {"category": "consumable/drink/soft", "leaves": "empty bottle", "look": look,
+                                      "uses": [{"label": "Drink {the}", "effects": [{"finish": True}]}]},
+                             "pear": {"category": "food/fruit", "leaves": "apple core", "look": look,
+                                      "uses": [{"label": "Eat {the}", "effects": [{"gone": True}]}]}})
+        assert catalog.leftover(catalog.finishing(catalog.KINDS["cola"])[0]) == "empty bottle"
+        assert catalog.leftover(catalog.finishing(catalog.KINDS["pear"])[0]) == "apple core"
+    finally:
+        for n in ("cola", "pear"):
+            catalog.KINDS.pop(n, None), catalog.RAW.pop(n, None)
+
+
+def test_finishing_is_one_path_and_leaves_what_the_use_says():
+    """The beer that vanished: a scene saying Marcus finished it now leaves an empty bottle in his hand, as its
+    Drink use says. Something not consumable can't be finished (refused, nothing changes); a thing not drawn yet
+    just goes; partly used stays words."""
+    from rehearsal import things
+    from rehearsal.engine import _conditions
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    marcus = w.char("marcus")
+    beer = things.held(w, marcus)[0]
+    _conditions(w, [ThingCondition(thing=beer.id, condition="a few sips taken")], marcus)
+    assert marcus.holding == ["a beer (a few sips taken)"]
+    _conditions(w, [ThingCondition(thing=beer.id, condition="gone")], marcus)
+    assert marcus.holding == ["an empty bottle"]
+    assert not things.finish(w, things.held(w, marcus)[0], "") and marcus.holding == ["an empty bottle"]
+    sofa = next(f for f in w.room.furniture if f.kind == "sofa")
+    assert not things.finish(w, sofa, "") and sofa in w.room.furniture
+    roll = things.make(w, w.char("leo"), "a dinner roll")
+    roll.kind, roll.label = "thing", "dinner roll"  # a stand-in, not drawn yet
+    assert things.finish(w, roll, "") and w.char("leo").holding == []
+
+
+def test_which_uses_finish_a_thing_is_its_authors_choice():
+    """A use finishes a thing only if its author marked it {"finish": true}: rolling a can of soda on the floor
+    doesn't finish it, drinking it does. A scene saying "gone" finishes something only if its kind has such a use;
+    a use marked finish on something not consumable is refused. Entries written when "gone" meant "used up" are
+    read that way."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.engine import _conditions
+    from rehearsal.state import ThingCondition
+    look = [{"rect": [0, 0, 4, 4], "fill": "#000000"}]
+    soda = {"category": "consumable/drink/soft", "look": look, "uses": [
+        {"label": "Roll {the} on the floor", "effects": [{"wait": 0.1}]},
+        {"label": "Drink {the}", "effects": [{"wait": 2}, {"finish": "empty bottle"}]},
+        {"label": "Shake and spray {the}", "effects": [{"wait": 1}, {"finish": ""}]}]}
+    try:
+        catalog.add_entries({"soda": soda})
+        w = server.load_scenario("thanksgiving")
+        me = w.player()
+        can = things.make(w, me, "a soda")
+        uses.apply(w, me, uses.find(w, f"{can.id}:Roll {{the}} on the floor"), f"{can.id}:Roll {{the}} on the floor")
+        assert me.holding == ["a soda"]
+        uses.apply(w, me, uses.find(w, f"{can.id}:Drink {{the}}"), f"{can.id}:Drink {{the}}")
+        assert me.holding == ["an empty bottle"]
+        menu = uses.listing(w, [things.make(w, me, "a soda")])
+        assert "(finishes it, leaves empty bottle)" in menu and "(finishes it, nothing left)" in menu
+        can2 = things.held(w, me)[-1]  # another use leaves something else: nothing
+        uses.apply(w, me, uses.find(w, f"{can2.id}:Shake and spray {{the}}"), f"{can2.id}:Shake and spray {{the}}")
+        assert me.holding == ["an empty bottle"]
+        # no finishing use: a scene's "gone" changes nothing
+        catalog.add_entries({"marble": {"category": "consumable/food/snacks", "look": look,
+                                        "uses": [{"label": "Roll {the}", "effects": [{"wait": 0.1}]}]}})
+        m = things.make(w, me, "a marble")
+        _conditions(w, [ThingCondition(thing=m.id, condition="gone")], me)
+        assert "a marble" in me.holding
+    finally:
+        for n in ("soda", "marble"):
+            catalog.KINDS.pop(n, None)
+            catalog.RAW.pop(n, None)
+    with pytest.raises(ValueError, match="isn't consumable"):
+        catalog.check_entry("pillow", kind={"category": "furniture", "look": look,
+                                            "uses": [{"label": "Eat {the}", "effects": [{"finish": True}]}]})
+    roll = catalog.KINDS.get("dinner roll")  # yours, written with "gone": read as finishing
+    if roll:
+        assert catalog.finishing(roll)
+
+
+def test_each_line_says_which_objects_it_changed():
+    """The map plays a turn's changes line by line: taking a beer shows it in your hand at that line, giving it
+    moves it to Marcus's at the next. Before, hands were drawn only at the start or end of a turn, so a beer taken
+    and given in one turn never showed in yours."""
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    p = ActionPlan(summary="grab a beer and hand it to Marcus", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand the beer to Marcus", "held:beer:Give {the} to {name}@marcus")])
+    w2 = take_turn(w, MockDirector(), PlayerAction(plan=p))
+    mine = [l for l in w2.log if l.turn == w2.turn and l.speaker == "you"]
+    take, give = mine[0], mine[1]
+    got = [c for c in take.changes if c.after and c.after["held_by"] == "you"]
+    assert len(got) == 1 and got[0].before["inside"] == "cooler"
+    beer = got[0].id
+    handed = [c for c in give.changes if c.id == beer]
+    assert handed and handed[0].before["held_by"] == "you" and handed[0].after["held_by"] == "marcus"
+    assert not any(c.id == beer for l in w2.log if l.turn == w2.turn and l not in (take, give) for c in l.changes)
+
+
+def test_a_plan_with_a_step_that_does_nothing_goes_back_to_the_planner(monkeypatch):
+    """"Hand Grandpa his phone" with no use would only be words. The planner's answer is checked, and each problem
+    goes back to it in the same conversation; we never fill in a use ourselves. What's still wrong after 3 answers
+    is marked on its step, and that step doesn't run."""
+    from rehearsal import actions, llm
+    from rehearsal.actions import ActionPlan
+    w = server.load_scenario("thanksgiving")
+    bad = ActionPlan(summary="bring Dad his lighter", feasible=True, why_not="", steps=[
+        _step("hand Dad his lighter"), _step("juggle it", "held:lighter:Juggle {the}"), _step("go there", "go")])
+    good = ActionPlan(summary="hand Dad a beer", feasible=True, why_not="", steps=[
+        _step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+        _step("hand it to Dad", "held:beer:Give {the} to {name}@dad"),
+        _step("tell him it's cold", "say"), _step("watch the game", "wait")])
+    good.steps[2].say = "It's cold."
+    asks = [actions.Ask(item="do", who="you", words="bring Dad his lighter")]
+    wrap = lambda p: actions.Plans(plans=[actions.ItemPlan(item="do", **p.model_dump())])
+    check = lambda a: [x for *_, x in actions.plan_problems(w, asks, a)]
+    problems = check(wrap(bad))
+    assert len(problems) == 3 and "names no use" in problems[0] and "HELD USES" in problems[1] and "move_to" in problems[2]
+    assert check(wrap(good)) == []
+
+    sent = []
+    answers = iter([wrap(bad), wrap(good)])
+    out = llm.converse(lambda t: (sent.append(t), next(answers))[1], "PROMPT", check, 3)
+    assert out[1] == [] and sent[0] == "PROMPT" and "names no use" in sent[1]  # sent back once, then fixed
+
+    def stubborn(backend, system, prompt, schema, check, effort="low", tries=3):
+        return wrap(bad), check(wrap(bad))
+    monkeypatch.setattr(llm, "ask_checked", stubborn)
+    p = actions.plan("cli", w, "bring Dad his lighter")
+    assert p.steps[0].problem and p.steps[1].problem and not p.steps[0].use  # nothing filled in
+    w2, left = _thanksgiving_steps(*p.steps)
+    assert not any("hand Dad his lighter." == l.text for l in w2.log)  # it didn't "happen"
+    assert any("can't be done here" in l.text for l in w2.log)
+
+
+def test_a_use_that_walks_goes_where_the_use_says():
+    """"Sit next to Nani": the step says near Nani and uses the sofa's Sit. The use's walk wins (onto the sofa),
+    and the step's target picks the spot: the free seat beside her. Before, the step walked next to her and you
+    stood."""
+    from rehearsal.world_map import dist
+    step = _step("sit down on the sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "near:nani"
+    w, left = _thanksgiving_steps(step)
+    me, nani = w.player(), w.char("nani")
+    sofa = next(f for f in w.room.furniture if f.id == "sofa14")
+    assert sofa.y == me.pos[1] and sofa.x <= me.pos[0] < sofa.x + sofa.w, me.pos  # on the sofa
+    assert dist(tuple(me.pos), tuple(nani.pos)) <= 1, (me.pos, nani.pos)  # beside her
+
+
+def test_what_you_hold_can_go_back_in_a_container():
+    """"Put the beer back in the cooler": anything held can go into any container here (not only the bin)."""
+    from rehearsal import things
+    w, left = _thanksgiving_steps(_step("take a beer from the cooler", "cooler:Take a beer from {the}"),
+                                  _step("put the beer back in the cooler", "held:beer:Put {the} in the beer cooler"))
+    assert w.player().holding == [] and len(things.inside(w, things.find(w, "cooler"))) == 6 and left == []
+
+
+def test_the_planner_sees_which_seat_spots_are_beside_whom():
+    """The planner works out "next to Nani" itself: SEATS lists each spot and who it's beside, and a Sit use with
+    move_to "tile:x,y" sits you on that spot."""
+    from rehearsal import actions
+    from rehearsal.world_map import dist
+    w = server.load_scenario("thanksgiving")
+    seats = next(l for l in actions.place_description(w).splitlines() if l.startswith("SEATS"))
+    assert "6,7 free beside Nani; 7,7 Nani;" in seats
+    step = _step("sit on the big sofa next to Nani", "sofa14:Sit on {the}")
+    step.move_to = "tile:6,7"
+    w2, left = _thanksgiving_steps(step)
+    assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1
+
+
+def test_another_persons_planned_step_says_how_others_see_it():
+    """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
+    the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""
+    from rehearsal.actions import ActionPlan, Ask, ItemPlan, Plans, PlanStep, errand_steps, plan_problems
+    w = server.load_scenario("roommates")
+    step = PlanStep(text="take a water from the fridge", move_to="", door="", minutes=0.5, use="wait")
+    plans = Plans(plans=[ItemPlan(item="errand 1", summary="", feasible=True, why_not="", steps=[step]),
+                         ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[step])])
+    asks = [Ask(item="errand 1", who="jordan", words="get a water"), Ask(item="do", who=w.player().id, words="get a water")]
+    assert [(i, x) for i, _, x in plan_problems(w, asks, plans)] == [
+        ("errand 1", 'item "errand 1" step 1 ("take a water from the fridge") has no others_see.')]
+    seen = step.model_copy(update={"others_see": "takes a water from the fridge"})
+    assert errand_steps(ActionPlan(summary="", feasible=True, why_not="", steps=[seen]))[0].text == "takes a water from the fridge"
+
+
+def test_an_alias_never_hides_a_kind_of_that_name():
+    """A kind made later (the workshop, make_object) wins over another kind's alias with the same name."""
+    from rehearsal import catalog
+    catalog.add_entries({"jacuzzi tub": {"category": "plumbing", "aliases": ["spa"], "size": [2, 2],
+                                         "look": [{"rect": [0, 0, "w", "h"], "fill": "#85c1e9"}]}})
+    assert catalog.ALIASES.get("spa") == "jacuzzi tub"
+    catalog.add_entries({"spa": {"category": "plumbing", "size": [1, 1], "look": [{"rect": [0, 0, "w", "h"], "fill": "#85c1e9"}]}})
+    assert "spa" not in catalog.ALIASES and "spa" in catalog.KINDS
+
+
+def test_try_scenario_finds_what_people_cant_do_here(monkeypatch):
+    """try_scenario (trial.py): the text check's objects looked up on the map (missing, wrong state), sitters who
+    start standing, and the planner on activities and player tries. look shows its problems until the next change."""
+    from rehearsal import actions, draft, llm, trial
+    from rehearsal.actions import ActionPlan
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    d.backend = "cli"
+    assert "not tried since the last change" in d.run("look", {})[0]
+    w = d.world()[0]
+    standing = next(c for c in w.characters if c.id == "priya")  # at the island, not on a seat
+
+    def fake_ask_json(backend, system, prompt, model):
+        assert model is trial.TextCheck and "tv15" in prompt and "PERSON mom" in prompt
+        return trial.TextCheck(named=[
+            trial.Named(source="activity mom", words="the turkey", thing="turkey", object_id="oven", state=""),
+            trial.Named(source="activity priya", words="cheese on a platter", thing="platter", object_id="", state=""),
+            trial.Named(source="activity dad", words="watching football", thing="TV", object_id="tv15", state="off")],
+            seated=[trial.Seated(who="priya", words="sitting on the sofa", on="sofa14"),
+                    trial.Seated(who="biscuit", words="lying on the kitchen floor", on="")])
+    monkeypatch.setattr(llm, "ask_json", fake_ask_json)
+    asked = []
+
+    def fake_plan_all(backend, w_, asks):
+        asked.extend(a.item for a in asks)
+        plan = lambda use: ActionPlan(summary="", feasible=True, why_not="", steps=[_step("x", use)])
+        out = {a.item: plan("sofa14:Sit on {the}") for a in asks}
+        out["activity mom"] = plan("wait")
+        out["try 1"] = ActionPlan(summary="", feasible=False, why_not="there's no dishwasher", steps=[])
+        return out
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    msg, ok = d.run("try_scenario", {"tries": ["load the dishwasher", "sit with Nani"]})[:2]
+    assert ok, msg
+    assert {"activity mom", "activity dad", "try 1", "try 2"} <= set(asked)
+    assert "no platter on the map" in msg and "tv15 is on (the text needs off)" in msg
+    assert f"Priya is \"sitting on the sofa\" but starts standing at {list(standing.pos)}, not on sofa14" in msg
+    assert "Biscuit" not in msg.split("CHECK")[0]  # the floor needs no seat
+    assert "the player: \"load the dishwasher\" can't be done here: there's no dishwasher" in msg
+    assert "Mom: \"fussing over the turkey at the stove\" was planned only as wait" in msg
+    assert "no turkey" not in msg  # the turkey is in the oven: found
+    look = d.run("look", {})[0]
+    assert "no platter on the map" in look and "not tried since" not in look
+    d.run("change_furniture", {"id": "tv15", "state": "off"})
+    assert "not tried since the last change" in d.run("look", {})[0]
+    d.backend = "mock"
+    assert not d.run("try_scenario", {"tries": []})[1]
+
+
+def test_a_map_with_no_landmarks_can_be_planned_on():
+    """PROBLEMS.md "A map with no landmarks crashes the first Do": the place description and what someone
+    perceives don't need a landmark."""
+    from rehearsal.actions import place_description
+    from rehearsal.perception import perceive
+    w = server.load_scenario("roommates")
+    w.room.spots = {}
+    assert "near nothing in particular" in place_description(w)
+    assert "standing." in perceive(w, w.char("jordan")) or "sitting on" in perceive(w, w.char("jordan"))
+
+
+def test_the_builder_cant_finish_with_problems_left(monkeypatch):
+    """A builder run that changed the draft and stopped with problems left is sent back with them, out of the
+    user's sight, up to 3 times, the last time to tell the user what won't work; what's still left goes in the gap
+    log. Save and play still works: only a scenario that can't be built at all is refused."""
+    from rehearsal import agent, draft
+    s = agent.BuildSession("cli")
+    s.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in s.draft.data["characters"]:
+        c["when_upset"] = "goes quiet"
+    prompts = []
+
+    def fake_claude(prompt):
+        prompts.append(prompt)
+        if len(prompts) == 1:  # the request: it edits, and stops without trying
+            s.draft.run("change_furniture", {"id": "pasta_pot", "label": "the big pot"})
+            s._say("agent", "Done: Sam's pasta pot is the big pot now.")
+        elif len(prompts) == 2:  # sent back: it tries, and the try finds something
+            s.draft.tried = (s.draft.version, ["Sam is \"cooking pasta\" but stove is off"])
+        else:  # sent back again: it fixes that and tries again
+            s.draft.run("change_furniture", {"id": "stove", "state": "on"})
+            s.draft.tried = (s.draft.version, [])
+            s._say("agent", "I also turned the stove on, since Sam's cooking.")
+    monkeypatch.setattr(s, "_claude", fake_claude)
+    s.running = True
+    s._run("make the pasta pot bigger")
+    assert len(prompts) == 3
+    assert "not tried since the last change" in prompts[1] and "stove is off" in prompts[2]
+    assert "YOU STOPPED, BUT THESE PROBLEMS ARE LEFT" in prompts[1]
+    chat = [m.text for m in s.chat]
+    assert chat == ["Done: Sam's pasta pot is the big pot now.", "I also turned the stove on, since Sam's cooking."]
+    # never fixed: twice back, then the gap log has it and the chat doesn't
+    s2 = agent.BuildSession("cli")
+    s2.draft.data = s.draft.data
+    calls = []
+    monkeypatch.setattr(s2, "_claude", lambda p: calls.append(p) or s2.draft.run("change_furniture", {"id": "stove", "state": "off"}))
+    s2.running = True
+    s2._run("turn the stove off")
+    assert len(calls) == 4 and "This is your last try" in calls[3] and "last try" not in calls[2]
+    log = (draft.GAPS_DIR / "gaps.jsonl").read_text()
+    assert '"kind": "left at finish"' in log and "not tried since the last change" in log
+    assert draft.problems_left(s2.draft) and s2.draft.world()[0] is not None  # problems, but it can be played
+
+
+def test_what_someone_starts_holding_is_a_real_kind():
+    """change_person `holding` takes kinds ("a phone", "Dad's lighter"); words with no kind ("two drinks") are
+    sent back, since they'd become a "thing" no use can find. "area:<name>" is a place like the plain name."""
+    from rehearsal import draft
+    from rehearsal.world_map import resolve
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    assert d.run("change_person", {"id": "marcus", "holding": ["his phone"]})[1]
+    msg, ok = d.run("change_person", {"id": "priya", "holding": ["two drinks"]})[:2]
+    assert not ok and "'two drinks'" in msg
+    w = server.load_scenario("thanksgiving")
+    assert resolve(w, "area:kitchen", "mom") == resolve(w, "kitchen", "mom") is not None
+
+
+def test_the_builder_keeps_one_conversation_per_build(monkeypatch):
+    """The first request starts a claude conversation, later ones resume it (it remembers what it did and why);
+    one that can't be resumed starts again with the recent chat. Later prompts say the draft exists."""
+    from rehearsal import agent
+    s = agent.BuildSession("cli")
+    s.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in s.draft.data["characters"]:
+        c["when_upset"] = "goes quiet"
+    runs = []
+    gone = {"fail": False}
+
+    def fake_run(prompt, session):
+        runs.append((prompt, session))
+        if gone["fail"] and session[0] == "--resume":
+            raise RuntimeError("No conversation found")
+        s._say("agent", "ok")
+    monkeypatch.setattr(s, "_claude_run", fake_run)
+    s.running = True
+    s.chat.append(agent.Message(who="you", text="make it a Friday"))
+    s._run("make it a Friday")
+    s.chat.append(agent.Message(who="you", text="add a plant"))
+    s._run("add a plant")
+    (p1, s1), (p2, s2) = runs
+    assert s1[0] == "--session-id" and s2 == ["--resume", s1[1]]
+    assert "THE DRAFT NOW" in p2 and "There's no draft yet" not in p2 and "EARLIER IN THIS CONVERSATION" not in p2
+    gone["fail"] = True
+    s.chat.append(agent.Message(who="you", text="add a lamp"))
+    s._run("add a lamp")
+    assert runs[-2][1][0] == "--resume" and runs[-1][1][0] == "--session-id" and runs[-1][1][1] != s1[1]
+    assert "EARLIER IN THIS CONVERSATION" in runs[-1][0] and "add a plant" in runs[-1][0]
+
+
+def test_the_builder_cant_set_states_or_event_places_that_dont_exist():
+    """A state an object's kind doesn't have, a mood rule's state likewise, and an event at or moving someone to
+    a place that isn't on the map are sent back, never saved."""
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, ok = d.run("change_furniture", {"id": "tv15", "state": "playing"})[:2]
+    assert not ok and "no state 'playing'" in msg and "off, on" in msg
+    assert d.run("change_furniture", {"id": "tv15", "state": "off"})[1]
+    msg, ok = d.run("set_bothers", {"person": "nani", "bothers": [{"label": "TV blaring", "mood": -3, "near": "tv", "state": "loud"}]})[:2]
+    assert not ok and "no state 'loud'" in msg
+    ev = {"id": "timer", "earliest_minute": 5, "text": "The oven timer goes off.", "everyone": False, "thoughts": [], "moves": [], "needs": []}
+    msg, ok = d.run("set_event", {**ev, "at": "the_garage"})[:2]
+    assert not ok and "'the_garage'" in msg
+    msg, ok = d.run("set_event", {**ev, "at": "oven", "moves": [{"character": "mom", "place": "the moon"}]})[:2]
+    assert not ok and "can't go to 'the moon'" in msg
+    assert d.run("set_event", {**ev, "at": "oven", "moves": [{"character": "mom", "place": "at:oven"}]})[1]

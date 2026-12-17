@@ -24,7 +24,7 @@ from rehearsal import catalog, errands, storyteller, uses
 from rehearsal.actions import ActionPlan, PlanStep, PlayerAction
 from rehearsal.perception import scenes, update_last_seen, visible_people, witnesses, worth_a_call
 from rehearsal.scenes import Director, SceneOut
-from rehearsal.state import (BREAKS, RELIEF, Beat, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
+from rehearsal.state import (BREAKS, RELIEF, Beat, ObjectChange, Break, Character, Clip, ClipEffect, Commitment, LogLine, Memory,
                              Moment, Situation, Suggestion, Thought, World, sense)
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
@@ -45,10 +45,22 @@ def clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
+def objects(w: World) -> dict:
+    """Every object, on the map or off it (held, inside something), as it is now. Pushed ones are left out: the
+    map already moves them along with whoever pushes them."""
+    return {f.id: f.model_dump(exclude={"since"}) for f in [*w.room.furniture, *w.things] if not f.carried_by}
+
+
 def log(w: World, kind: str, text: str, speaker: str | None = None, *, about: list[str] | None = None,
         everyone: bool = False, time: float | None = None, clip: str = "") -> LogLine:
     line = LogLine(turn=w.turn, time=int(w.clock if time is None else time), kind=kind, speaker=speaker, text=text,
                    witnesses=witnesses(w, kind, speaker, about, everyone), clip=clip)
+    # what changed since the last line (every change is made just before the line that tells it)
+    now = objects(w)
+    was = now if w._objects is None else w._objects
+    line.changes = [ObjectChange(id=i, before=was.get(i), after=now.get(i))
+                    for i in sorted(set(was) | set(now)) if was.get(i) != now.get(i)]
+    w._objects = now
     w.log.append(line)
     return line
 
@@ -106,10 +118,13 @@ def watchers(w: World) -> set[str]:
 
 
 def _fill_from_use(w: World, x, who) -> tuple | None:
-    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog,
-    unless it already says. Returns the use, looked up now (before a door it opens changes what applies), for
-    uses.apply after the walk. Unknown uses are ignored: the free text still happens."""
-    if not getattr(x, "use", ""):
+    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog.
+    When the use walks somewhere (to the cooler, onto the sofa), its walk wins: a use done from the wrong spot
+    isn't done. The step's own `move_to` then only picks which part: on a seat, the free spot nearest it ("sit next
+    to Nani" sits on the sofa beside her). A use that doesn't walk (drinking what you hold) keeps the step's walk.
+    Returns the use, looked up now (before a door it opens changes what applies), for uses.apply after the walk.
+    Unknown uses are ignored: the free text still happens."""
+    if not getattr(x, "use", "") or x.use in uses.OWN:  # go, say and wait need no object: move_to, say, minutes do them
         return None
     if x.use.startswith(uses.HELD):  # a scene's beat or an errand naming what's in hand by kind: the one held now
         bound, _ = uses.bind(w, x.use, who)
@@ -122,8 +137,10 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
         log_.warning("unknown use %r", x.use)
         return None
     p = uses.plan_of(w, x.use, who)
-    if not x.move_to and not x.door:
-        x.move_to = p.move_to
+    if p.move_to and not x.door and x.move_to != p.move_to and not x.move_to.startswith(p.move_to + "|"):
+        other = next((c for c in w.characters if x.move_to == f"near:{c.id}"), None)
+        toward = tuple(other.pos) if other else resolve(w, x.move_to, who.id) if x.move_to else None
+        x.move_to = p.move_to + (f"|toward:{toward[0]},{toward[1]}" if toward and p.move_to.startswith("at:") else "")
     if not x.door and p.door:
         x.door = p.door
     return found
@@ -151,7 +168,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     p = w.player()
     steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
-        why = uses.first_failed(w, step.checks, p)
+        why = "that can't be done here" if getattr(step, "problem", "") else uses.first_failed(w, step.checks, p)
         if not why and step.use.startswith(uses.HELD):  # what's in hand is matched now, not when the plan was written
             bound, lacking = uses.bind(w, step.use, p)
             if bound:
@@ -179,7 +196,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
-        if step.use and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
+        if step.use and step.use not in uses.OWN and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
             text = errands.missing(w, p, step.use)[0]
             text = re.sub(r"^(reaches|goes)\b", lambda m: {"reaches": "reach", "goes": "go"}[m.group(1)], text)  # "You reach..."
             p.action = text
@@ -347,8 +364,6 @@ ANIMAL_SOUND = re.compile(
     r"[\s*.,!?~-]*((wo+f|ar+f|ru+f|bo+rk|ba+rk|yi+p|ya+p|gr+|hu+ff|whi+ne|aw+o+|a+r+o+o+|me+o+w|mi+a+o+w|mr+p|mr+o+w|pu+rr+|"
     r"hi+ss+|chi+rp|twee+t|squa+wk|cheep|cau+|ca+w|coo+|hoo+t|nei+gh|whi+nn+y|mo+o+|ba+a+|qua+ck|oi+nk|squee+k|snort|"
     r"cluck|bleat|mm+|hm+)[\s*.,!?~-]*)+", re.I)
-MOVE_WORDS = re.compile(r"\b(walks?|steps? (?:out|into|back|away|over|inside|outside)|heads?|leaves?|goes|sits? down|sits? on|"
-                        r"moves? (?:to|over|away)|crosses (?:to|the room)|wanders|follows)\b", re.I)
 log_ = logging.getLogger("rehearsal")
 
 
@@ -377,6 +392,8 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
+            if b.problem:  # the model couldn't get it right (scenes.refuse): what's said was said, nothing else happens
+                b = b.model_copy(update={"use": "", "move_to": "", "door": "", "conditions": [], "action": ""})
             used = _fill_from_use(w, b, c)
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
                 # using a door: stop beside it, not in the doorway it's about to close
@@ -390,8 +407,6 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 if walk(w, c, b.move_to, keep_path=True):
                     walked[c.id] = walked.get(c.id) or [start]
                     walked[c.id] += c.path[n:] if n else c.path[1:]
-            elif b.action and MOVE_WORDS.search(b.action):
-                log_.warning("move with no move_to: %s: %r (clip %s)", c.id, b.action, clip.id)
             if b.door:
                 set_door(w, b.door)
             if used:
@@ -450,6 +465,7 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
     w = world.model_copy(deep=True)
     w.turn += 1
     w.pause_reason = ""
+    w._objects = objects(w)  # this turn's lines say what changed from here
     rng = random.Random(f"{w.seed}-{w.turn}")
     for c in w.characters:
         c.action, c.path, c.hears = errands.doing(c), [], ""

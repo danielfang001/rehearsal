@@ -7,6 +7,7 @@ the map has to skip them. Every change to what someone holds goes through this m
 Character.holding (the words: "an apple (half-eaten)") up to date.
 """
 
+import logging
 import re
 
 from rehearsal.state import Character, Furniture, World
@@ -75,7 +76,15 @@ def kind_for(what: str) -> tuple[str, str]:
     for k, v in catalog.KINDS.items():
         if bare(k) == b or b in (bare(a) for a in v.aliases):
             return k, ""
-    return "thing", re.sub(r"^(a|an|some)\s+", "", what.strip())
+    label = re.sub(r"^(a|an|some)\s+", "", what.strip())
+    # otherwise a small model says which carried kind it is, by meaning ("Dad's lighter" is a lighter, "a pint" a
+    # beer, "a coffee machine" none of them), keeping the words as its label. Nothing fits: a plain "thing" the
+    # drawer can make a kind for (drawer.py)
+    from rehearsal.pick import pick
+    carried = {k: v.category for k, v in catalog.KINDS.items() if v.portable and k != "thing"}
+    k = pick("A person is holding this. Which kind of carried thing is it? The kind is what the thing itself is, "
+             "not what it holds or is used with.", what, carried)
+    return (k, label) if k else ("thing", label)
 
 
 def _free_hand(w: World, c: Character) -> None:
@@ -146,9 +155,18 @@ def hand(w: World, giver: Character, t: Furniture, to: Character) -> bool:
 
 
 def set_condition(w: World, t: Furniture, words: str) -> None:
-    """The model's words for how it is now; "gone" (eaten, drunk, used up) takes it away."""
+    """The model's words for how it is now ("a few sips taken", "gone cold"). "gone" (eaten, drunk, used up) is
+    only allowed when its kind's author gave it a finishing use: then it's finished as the first one would, leaving
+    what that use leaves. Otherwise nothing changes (a sofa isn't "gone" because a scene says so)."""
     if bare(words).rstrip(".") in GONE:
-        gone(w, t)
+        from rehearsal import catalog
+        k = catalog.KINDS.get(t.kind)
+        if t.kind == "thing" and t.label:
+            finish(w, t, "")
+        elif k and catalog.finishing(k):
+            finish(w, t, catalog.leftover(catalog.finishing(k)[0]))
+        else:
+            logging.getLogger("rehearsal").warning("%s (%s) can't be finished: its kind has no use that finishes it", t.id, t.kind)
         return
     t.condition = words.strip()
     refresh(w)
@@ -161,6 +179,26 @@ def gone(w: World, t: Furniture) -> None:
     for inner in [x for x in w.things if x.inside == t.id]:  # what was in it goes too
         gone(w, inner)
     refresh(w)
+
+
+def finish(w: World, t: Furniture, leaves: str) -> bool:
+    """The one way anything is finished, by one of its finishing uses (a scene's "gone" picks the first): a
+    consumable becomes what that use `leaves` ("empty bottle"), or is gone if it leaves nothing (""). Something
+    that isn't consumable can't be finished (a sofa): refused, so the log doesn't say it happened. Removing a thing
+    for other reasons is gone()."""
+    from rehearsal import catalog
+    k = catalog.KINDS.get(t.kind)
+    if t.kind == "thing" and t.label:  # a stand-in not drawn yet (drawer.py): its kind is unknown, so it just goes
+        gone(w, t)
+        return True
+    if not k or not k.consumable:
+        logging.getLogger("rehearsal").warning("can't finish %s (%s): not consumable", t.id, t.kind)
+        return False
+    if leaves and leaves in catalog.KINDS:
+        become(w, t, leaves)
+    else:
+        gone(w, t)
+    return True
 
 
 def become(w: World, t: Furniture, kind: str) -> None:
@@ -190,7 +228,7 @@ def fill(w: World) -> None:
     for f in w.room.furniture:
         k = catalog.KINDS.get(f.kind)
         start = f.contains if f.contains is not None else (k.contains if k else None)
-        if k and k.contains and not f.filled:
+        if k and start and not f.filled:  # the kind's contents, or this one's (an oven with the turkey in it)
             for kind, n in (start or {}).items():
                 for _ in range(max(0, min(n, 50))):
                     w.things.append(Furniture(id=_new_id(w, kind), kind=kind, x=f.x, y=f.y, inside=f.id))

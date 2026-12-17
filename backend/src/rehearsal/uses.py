@@ -8,7 +8,7 @@ now, what one means as a walk, a door and minutes (`plan`), and the rest of its 
 import logging
 from dataclasses import dataclass
 
-from rehearsal.catalog import KINDS, Use, When, tile_kind, tiles
+from rehearsal.catalog import in_category, leftover, KINDS, Use, When, tile_kind, tiles
 from rehearsal.catalog import state as catalog_state
 from rehearsal.state import Character, Furniture, World, sense
 
@@ -65,7 +65,8 @@ def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) 
 
 
 def _free(f: Furniture, k, w: World | None) -> list[Use]:
-    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it."""
+    """Uses every portable thing gets without writing them: take it; in hand, put it down, give it, bin it, or put
+    it in any container here (the beer back in the cooler, an apple in the bowl)."""
     from rehearsal.catalog import Effect
     if f.filled and w is not None:  # a container: take one of each kind that's in it
         from rehearsal import things
@@ -76,9 +77,17 @@ def _free(f: Furniture, k, w: World | None) -> list[Use]:
         return []
     if not f.held_by:
         return [Use(label="Take {the}", effects=[Effect(go="here"), Effect(take=True)])]
-    return [Use(label="Put {the} down", effects=[Effect(put=True)]),
-            Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
-            Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    out = [Use(label="Put {the} down", effects=[Effect(put=True)]),
+           Use(label="Give {the} to {name}", for_each_person=True, effects=[Effect(go="person"), Effect(hand_to=True)]),
+           Use(label="Throw {the} away", effects=[Effect(put_in="bin")])]
+    if w is not None:  # one for each container here but bins (Throw away), by name: "Put the beer in the beer cooler"
+        from rehearsal.catalog import in_category
+        seen = set()
+        for c in w.room.furniture:
+            if in_category(c.kind, "containers") and c.kind != "bin" and the(c) not in seen:
+                seen.add(the(c))
+                out.append(Use(label=f"Put {{the}} in {the(c)}", effects=[Effect(put_in=c.id)]))
+    return out
 
 
 def fill(text: str, f: Furniture, name: str = "", item: str = "") -> str:
@@ -141,11 +150,11 @@ HELD = "held:"  # a reference to something in hand by kind or category: "held:be
 
 
 def matches(t: Furniture, want: str) -> bool:
-    """Is this object what a plan described: its kind, its name, or its category (or one under it)?"""
+    """Is this object what a plan described: its kind, its name, or one of its categories at any level ("drink",
+    "consumable/drink", "consumable")?"""
+    from rehearsal.catalog import in_category
     from rehearsal.things import bare, name
-    k = KINDS.get(t.kind)
-    cat = k.category if k else ""
-    return t.kind == want or bare(name(t)) == bare(want) or cat == want or cat.startswith(want + "/")
+    return t.kind == want or bare(name(t)) == bare(want) or in_category(t.kind, want)
 
 
 def bind(w: World, r: str, who: Character) -> tuple[str, str]:
@@ -158,6 +167,20 @@ def bind(w: World, r: str, who: Character) -> tuple[str, str]:
     from rehearsal import things
     t = next((t for t in things.held(w, who) if matches(t, want)), None)
     return (f"{t.id}:{rest}", "") if t else ("", want)
+
+
+def valid_held(w: World, r: str, who: Character) -> bool:
+    """Whether "held:<kind or category>:<use>" names a use that some carried kind in that category has once held:
+    checked when a plan is written, though the thing may not be in hand yet (bind matches it when the step runs)."""
+    if not r.startswith(HELD):
+        return False
+    want, _, label = r[len(HELD):].partition(":")
+    label = label.partition("@")[0]
+    for kd, k in KINDS.items():
+        if k.portable and (kd == want or in_category(kd, want)):
+            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)):
+                return True
+    return False
 
 
 CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
@@ -201,13 +224,15 @@ def first_failed(w: World, conds: list[str], who: Character | None = None) -> st
 def held_listing(w: World, who: Character) -> str:
     """For the planner: what each kind the person could pick up here can be used for once in hand, by kind
     ("beer: Drink {the} | Give {the} to {name}@<person id> | ..."), with each kind's category."""
-    kinds = list(dict.fromkeys(t.kind for t in w.things if t.inside or not t.held_by))
-    kinds += [t.kind for t in w.things if t.held_by == who.id and t.kind not in kinds]
+    kinds = list(dict.fromkeys([t.kind for t in w.things if t.inside or not t.held_by]
+                               + [f.kind for f in w.room.furniture if f.kind in KINDS and KINDS[f.kind].portable]))
+    kinds += [t.kind for t in w.things if t.held_by and t.kind not in kinds]  # anyone's: plans are for everyone
     out = []
-    for kd in kinds:
+    for kd in kinds:  # grows as it goes: what finishing a use leaves (a banana's peel) can be used later in the plan
         k = KINDS.get(kd)
         if not k or not k.portable:
             continue
+        kinds += [left for u in k.uses if (left := leftover(u)) and left not in kinds]
         us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
         names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
         if names:
@@ -239,6 +264,56 @@ def find(w: World, r: str) -> tuple[Furniture, Use, str] | None:
     names = {"", p.name} if p else {""}  # "Make a coffee for {name}" or, filled in, "Make a coffee for Marcus"
     u = next((u for u in uses_of(f, w=w) if u.label == label or any(fill(u.label, f, n) == label for n in names)), None)
     return (f, u, person) if u else None
+
+
+OWN = ("go", "say", "wait", "act")  # uses everyone always has, with no object: walk somewhere, only talk, let time
+# pass, or do something with your own body that changes no object (nod, laugh, cross your arms)
+OWN_RULE = ('one of your own: "go" (walk to `move_to`), "say" (only talk: the words), "wait" (let time pass: '
+            'watch, listen, think), "act" (something with your own body that changes no object: nod, laugh, '
+            'stretch, cross your arms). Handing, taking, eating, opening are never "act": they are the object\'s use')
+
+
+def problems(w: World, who: Character, name: str, use: str, move_to: str = "", says: str = "", door: str = "") -> list[str]:
+    """What's wrong with one step or beat, in words for the model that wrote it: every one does exactly one use
+    that exists (CLAUDE.md, "Reject, don't patch"). Empty if it's fine."""
+    from rehearsal.catalog import in_wall
+    from rehearsal.world_map import resolve
+    u = use.strip()
+    out = []
+    if not u:
+        out.append(f"{name} names no use. Every one does exactly one: one of the OBJECT USES, a HELD USE, or "
+                   "go / say / wait / act.")
+    elif u == "go" and not move_to:
+        out.append(f'{name} is "go" but has no move_to.')
+    elif u == "say" and not says.strip():
+        out.append(f'{name} is "say" but says nothing: write the words.')
+    elif u.startswith(HELD) and not valid_held(w, u, who):
+        out.append(f"{name}: {u!r} isn't one of the HELD USES.")
+    elif u not in OWN and not u.startswith(HELD) and not known(w, u):
+        out.append(f"{name}: {u!r} isn't one of the OBJECT USES.")
+    if move_to and resolve(w, move_to, who.id) is None:
+        out.append(f"{name}: move_to {move_to!r} isn't a place here, or has no free spot.")
+    if door and door.partition(":")[0] not in {f.id for f in w.room.furniture if in_wall(f)}:
+        out.append(f"{name}: door {door!r} isn't one of the doors.")
+    return out
+
+
+def known(w: World, r: str) -> bool:
+    """Whether a reference names a use its object has now or in another state: "Close the door" after a step that
+    opens it. For checking a plan when it's written; whether it can happen is decided when the step runs."""
+    if find(w, r):
+        return True
+    base = r.rpartition("#")[0] if part_of(r) else r
+    base, _, person = base.partition("@")
+    fid, _, label = base.partition(":")
+    f = next((x for x in [*w.room.furniture, *w.things] if x.id == fid), None)
+    k = KINDS.get(f.kind) if f else None
+    if not k or (person and not any(c.id == person for c in w.characters)):
+        return False
+    p = next((c for c in w.characters if c.id == person), None)
+    names = {"", p.name} if p else {""}
+    return any(_applies(u.when, f) and (u.label == label or any(fill(u.label, f, n) == label for n in names))
+               for u in k.uses)
 
 
 def plan_of(w: World, r: str, who: Character | None = None) -> Plan | None:
@@ -335,6 +410,10 @@ def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Charact
     if e.hand_to and other and f.held_by == who.id:
         if things.hand(w, who, f, other):
             done.append(f"{other.name} holds {things.name(f)}")
+    if isinstance(e.finish, str):  # its author marked this use as finishing it, and said what's left
+        was = things.name(f)
+        if things.finish(w, f, e.finish):
+            done.append(f"{was} is finished" + (f", leaving {things.name(f)}" if f in w.things or f in w.room.furniture else ""))
     if e.gone:
         things.gone(w, f)
         done.append(f"{things.name(f)} is gone")
@@ -432,6 +511,7 @@ def listing(w: World, things: list[Furniture]) -> str:
         names = [u.label + ("@<person id>" if u.for_each_person else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
+                 + ("" if leftover(u) is None else f" (finishes it, leaves {leftover(u)})" if leftover(u) else " (finishes it, nothing left)")
                  for u in us]
         if f.held_by:  # only the one holding it can do these
             holder = next((c for c in w.characters if c.id == f.held_by), None)

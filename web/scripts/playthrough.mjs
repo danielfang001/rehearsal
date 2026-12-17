@@ -99,6 +99,9 @@ try {
   await page.keyboard.press("Enter");
   check(await until(() => !document.getElementById("preview").hidden && !!document.querySelector("#preview .how"), 10000)
         && (await text("#preview .how")).includes("if it fails: stop"), "Plan detail Full shows how each step runs");
+  const how = await text("#preview .how");
+  check(how.includes("stays put") && how.includes("min") && how.includes("uses wait"),
+        `Full shows where the step walks, its minutes and its use (${how})`);
   await shot("plan-full");
   await page.evaluate(() => { const el = document.getElementById("planDetail"); el.value = "summary"; el.dispatchEvent(new Event("change")); });
   check(await until(() => !document.querySelector("#preview ol"), 3000), "Plan detail Summary hides the steps");
@@ -129,6 +132,27 @@ try {
   });
   const holding = await page.evaluate(() => fetch("/api/state").then((r) => r.json()).then((s) => s.world.characters.find((c) => c.is_player).holding));
   check(holding.includes("an apple") && hand.n === 1, `the apple is in your hand and drawn there (${holding.join(", ")})`);
+  // 4d. what's taken and given in one turn shows in between: take another apple and hand it to Sam; while the turn
+  // plays, your hands hold two, and at the end one again
+  const gave = await page.evaluate(async () => {
+    const items = await fetch("/api/menu?x=21&y=9").then((r) => r.json());
+    const it = items.find((i) => i.label.startsWith("Take an apple"));
+    if (!it) return "no Take an apple";
+    const plan = { ...it.plan, summary: "take an apple and hand it to Sam", steps: [...it.plan.steps,
+      { text: "hand the apple to Sam", move_to: "", door: "", minutes: 0, use: "held:apple:Give {the} to {name}@sam", if_fails: "stop" }] };
+    window.__most = 0;
+    window.__watch = setInterval(() => { window.__most = Math.max(window.__most, window.scene.pawns.get("you").hands.list.length); }, 50);
+    window.act({ plan }, "take an apple and hand it to Sam"); // as the page does it: the turn plays on the map
+    return "";
+  });
+  check(!gave, `a second apple can be taken ${gave}`);
+  const t5 = await text("#turn");
+  await until((t) => document.getElementById("turn").textContent !== t, 20000, t5);
+  await until(() => !window.scene.timers?.length, 30000);
+  await wait(500);
+  const most = await page.evaluate(() => { clearInterval(window.__watch); return window.__most; });
+  const after = await page.evaluate(() => window.scene.pawns.get("you").hands.list.length);
+  check(most === 2 && after === 1, `an apple taken and given in one turn shows in your hand in between (most ${most}, after ${after})`);
   await page.screenshot({ path: `${OUT}/${String(++step).padStart(2, "0")}-in-hand.png`,
     clip: { x: Math.max(0, hand.x - 90), y: Math.max(0, hand.y - 90), width: 180, height: 180 } });
 
@@ -310,12 +334,16 @@ try {
   // the Objects tab: an inventory. A category rail, a grid of slots; arrow keys move through them
   await page.click('.st-tabs button[data-tab="objects"]');
   check(await until(() => !!document.querySelector('#startList .slot[data-id="apple"]'), 5000), "the Objects tab lists the apple");
-  await page.click('#startList .rcat[data-cat="food"]');
-  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="food/fruit"]'), 3000), "picking Food opens its sub-categories");
+  await page.click('#startList .rcat[data-cat="consumable"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="consumable/food"]'), 3000), "picking Consumables opens its sub-categories");
+  await page.click('#startList .rcat[data-cat="consumable/food"]');
+  check(await until(() => !!document.querySelector('#startList .rcat.sub[data-cat="consumable/food/fruit"]'), 3000), "a third level opens under Food");
   const inFood = await page.$$eval("#startList .slot", (els) => els.map((e) => e.dataset.id));
-  check(inFood.includes("apple") && !inFood.includes("sofa"), `Food shows only food (${inFood.join(", ")})`);
+  check(inFood.includes("apple") && !inFood.includes("sofa") && !inFood.includes("beer"), `Food shows only food (${inFood.join(", ")})`);
   await page.click('#startList .slot[data-id="apple"]');
-  check(await until(() => document.querySelector("#oCat")?.value === "food/fruit", 5000), "the apple shows its category, fruit");
+  check(await until(() => document.querySelector("#oCat")?.value === "consumable/food/fruit", 5000), "the apple shows its home category, fruit");
+  check((await text("#startDetail")).includes("(finishes it, leaves apple core)"), "the apple's Eat says it finishes it and leaves a core");
+  await shot("objects-apple");
   check(await until(() => (document.querySelector("#startDetail .opic img")?.naturalWidth ?? 0) > 50, 5000), "the picked object is drawn, large");
   await page.keyboard.press("ArrowRight");
   check(await until(() => document.querySelector("#startList .slot.sel")?.dataset.id !== "apple", 2000), "the arrow keys move to the next slot");
@@ -324,6 +352,8 @@ try {
   await shot("objects");
   await page.click('#startList .chip[data-f="other"]');
   check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Not sorted hides sorted objects");
+  await page.click('#startList .chip[data-f="needs"]');
+  check(await until(() => !document.querySelector('#startList .slot[data-id="apple"]'), 3000), "Missing something hides complete kinds");
   await page.click('#startList .chip[data-f="all"]');
   await page.click('.st-tabs button[data-tab="scenarios"]');
 } catch (e) {

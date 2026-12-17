@@ -145,7 +145,7 @@ def perceive(w: World, c: Character) -> str:
     desc = next((a.desc for a in w.room.areas if a.name == area and a.desc), "")
     seat = sitting_on(w, c)
     lines = [f"Where: in {where(w.room, pos)}{' (' + desc + ')' if desc else ''}, "
-             + (f"sitting on {seat}." if seat else f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}.")]
+             + (f"sitting on {seat}." if seat else (f"standing near {nearest_landmark(w.room, pos).replace('_', ' ')}." if nearest_landmark(w.room, pos) else "standing."))]
     if c.holding:
         lines.append("In your hands: " + ", ".join(c.holding))
     if c.errand:

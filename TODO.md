@@ -2,6 +2,8 @@ The order of items says nothing about priority.
 
 ## From me
 
+- Drawer leftovers: when the drawer makes a consumable whose leftover doesn't exist yet (a cigarette's butt, a soda's empty can), it must say it leaves nothing, because it can make only one kind at a time. Let it make the leftover too (docs/CATEGORIES.md).
+- Floors and walls as kinds with categories, states and changes: mowing's "becomes cut grass" still sits on the mower's use, not on the grass; walls are a true/false flag, so how much sound they let through is one number for all (docs/CATEGORIES.md).
 - Moving as a stat: a condition could change how fast someone walks (on crutches, a toddler, carrying something heavy), like hearing and sight do now (docs/SENSES.md).
 - Work more on character spec (mood...): current one is good enough but worth look more into
 
@@ -19,7 +21,8 @@ The order of items says nothing about priority.
   summaries), and decide how to switch between the two as the player moves. This was the hard part in
   world-substrate.
 
-- Storyteller: nathan fielder?
+- Storyteller: something that watches the whole run and changes it to help the player, modelled on how Nathan
+  runs rehearsals in The Rehearsal (from the season 1 transcripts): docs/STORYTELLER.md.
 
 - Self-evolution: the platform should be able to change its own code to make a request happen. Example: "add
   my golden retriever" needed a new kind of character (animals), new drawing code and new prompt rules. Today a
@@ -38,11 +41,17 @@ The order of items says nothing about priority.
 
 - More advanced object system: object can have attributes like thickness, this would affect how sound can penetrate (e.g. if I say I my room is not very sound proofed, this would mean building giving the walls a low thickness and then our hearing scope should have some sort of algo). I think this is more like physical attributes that we haven't been thinking about.
 
+- Group plans (from RimWorld's Lords, docs/RIMWORLD.md section 11): moments that are group activities, like
+  dinner (gather at the table, eat, clear up), a party (arrive, mingle, cake, leave) or a family meeting. Each
+  stage says where people are and what they're doing; stages move on by time, an object's state (the food is
+  gone), someone leaving, or the scene saying so. The builder writes the stages; code runs them; the model still
+  writes what people say. Today nothing makes Thanksgiving dinner start or end. Write a fuller design first.
+
 ## From Claude
 
-- Map size in prompts: the builder's `look` has the whole map as ASCII, one character per tile (a 100x70 map is
-  about 7,000 characters), and scene prompts list every place on the map ("at:sofa14 (the big sofa)"). Fine for
-  now. Watch both as maps grow; if turns get slow, show each scene only the places near the people in it.
+- Bigger maps, up to a town: what breaks (the map runs out of tile letters past ~28 houses; scene prompts and
+  `look` list the whole map), what we measured, and the ideas (a tree of maps, many builder agents and one to
+  join them, partial scene prompts): docs/SCALE.md.
 
 - Rotate objects: Turn only swaps width and height, so a 1x1 toilet doesn't change and a sofa's back stays on
   top. Each object on the map needs a direction (up, right, down, left); Turn steps through them; the browser

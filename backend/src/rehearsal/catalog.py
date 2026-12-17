@@ -202,7 +202,11 @@ class Effect(BaseModel):
     put: bool | None = None  # the object (in their hands) goes onto a surface beside them, or the floor
     put_in: str | None = None  # the object goes into the nearest object of this kind or id (they walk there): "bin"
     hand_to: bool | None = None  # the object goes into the hands of the person the use is for (with for_each_person)
-    gone: bool | None = None  # the object is used up: eaten, drunk to nothing
+    gone: bool | None = None  # the object is taken away (not finished: see finish)
+    # this use finishes the object, and what's left: "empty bottle", or "" for nothing. The kind's author decides
+    # which uses finish it (Drink, Eat; not "Roll it on the floor") and what each leaves. Consumables only
+    # (docs/CATEGORIES.md). `true` is the old form: it reads the kind's old `leaves`.
+    finish: str | bool | None = None
     becomes: str | None = None  # the object turns into this kind where it is: an apple into an apple core
     make: str | None = None  # a new object of this kind (or named thing) into the person's hands: a coffee
     take_out: str | None = None  # one object of this kind from inside the object, into the person's hands
@@ -241,15 +245,25 @@ class Use(BaseModel):
 
 
 class Category(BaseModel):
-    """A group in the catalog's category tree (docs/CATEGORIES.md): "food", or "food/fruit" under it."""
+    """A category exists first to give its kinds shared attributes, and second to sort them for browsing
+    (docs/CATEGORIES.md). A path of any depth: "consumable", "consumable/drink", "consumable/drink/alcohol".
+    Each level passes its defaults and requirements down."""
     label: str
     desc: str = ""
-    # what every kind in it is unless the kind says otherwise: food is carried and has Eat (docs/CATEGORIES.md)
+    # what every kind in it is unless the kind says otherwise: food is carried and has Eat
     defaults: dict = {}
+    # what every kind in it must write itself (no default can stand in): a consumable needs a use that finishes
+    # it ("finish")
+    requires: list[str] = []
 
 
 class Kind(BaseModel):
-    category: str = "other"  # one of the catalog's categories, by what it's for: "food/fruit", "furniture/seating"
+    # its home category: where it sits in the tree, and the first place its shared attributes come from
+    category: str = "other"
+    # more categories it takes attributes from: a candle's home is "lighting", and it's also "consumable"
+    also: list[str] = []
+    consumable: bool = False  # it can be finished (given by the "consumable" category), by its finishing uses
+    leaves: str | None = None  # old: what's left, before uses said it. Read into its finishing uses on load
     aliases: list[str] = []  # other names for it: "couch" for a sofa
     size: tuple[int, int] = (1, 1)  # default size in tiles
     letter: str = ""  # on the builder's text map
@@ -284,7 +298,23 @@ class Kind(BaseModel):
         named |= {r.after.to for r in self.state_rules.values() if r.after}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
+        for u in self.uses:  # the old form, finish true with `leaves` on the kind: the leftover moves onto the use
+            for e in u.effects:
+                if e.finish is True:
+                    e.finish = self.leaves or ""
+                elif e.finish is False:
+                    e.finish = None
         return self
+
+
+def finishing(k: Kind) -> list:
+    """The uses its author marked as finishing it ("Drink {the}")."""
+    return [u for u in k.uses if leftover(u) is not None]
+
+
+def leftover(u) -> str | None:
+    """What this use leaves when it finishes the thing ("empty bottle", "" nothing); None if it doesn't finish it."""
+    return next((e.finish for e in u.effects if isinstance(e.finish, str)), None)
 
 
 def _check_adds(kinds: dict) -> None:
@@ -319,6 +349,8 @@ class TileKind(BaseModel):
 
 class Catalog(BaseModel):
     categories: dict[str, Category] = {}
+    requires: list[str] = []  # fields every kind must give itself: "category", "look"
+    moved: dict[str, str] = {}  # old category path -> new ("food" -> "consumable/food"), applied to paths under it too
     objects: dict[str, Kind]
     tiles: dict[str, TileKind] = {}
     palette: list[PaletteItem] = []
@@ -327,11 +359,20 @@ class Catalog(BaseModel):
     def _known(self):
         _check_adds(self.objects)
         for c in self.categories:
-            if "/" in c and c.split("/")[0] not in self.categories:
-                raise ValueError(f"category {c}: no {c.split('/')[0]} above it")
+            up = next((a for a in ancestors(c)[:-1] if a not in self.categories), None)
+            if up:
+                raise ValueError(f"category {c}: no {up} above it")
         for name, k in self.objects.items():
-            if self.categories and k.category not in self.categories:
-                raise ValueError(f"{name}: no category {k.category!r}")
+            for c in [k.category, *k.also] if self.categories else []:
+                if c not in self.categories:
+                    raise ValueError(f"{name}: no category {c!r}")
+            if self.categories:
+                gaps = _missing(k, self.categories, self.requires)
+                if gaps:
+                    raise ValueError(f"{name}: needs {', '.join(gaps)}")
+            for u in finishing(k):
+                if leftover(u) and leftover(u) not in self.objects:
+                    raise ValueError(f"{name}: {u.label!r} leaves {leftover(u)!r}, which isn't a kind")
             for u in k.uses:
                 for e in u.effects + [x for e in u.effects if e.cover for x in e.cover.each_tile]:
                     for t in ([e.tile.to] + ([e.tile.only] if e.tile.only else []) if e.tile else []):
@@ -343,6 +384,28 @@ class Catalog(BaseModel):
         return self
 
 
+def ancestors(category: str) -> list[str]:
+    """A category and every one above it, top first: "consumable/drink/alcohol" -> consumable, consumable/drink,
+    consumable/drink/alcohol."""
+    parts = category.split("/")
+    return ["/".join(parts[: i + 1]) for i in range(len(parts))]
+
+
+def chain(category: str, also: list[str] = ()) -> list[str]:
+    """Every category a kind takes attributes from, weakest first: its extra categories (the first listed
+    strongest), then its home category from the top down. The kind's own fields beat all of them."""
+    order = [c for extra in reversed(list(also)) for c in ancestors(extra)] + ancestors(category)
+    return list(reversed(dict.fromkeys(reversed(order))))  # a category reached twice counts where it's strongest
+
+
+def _missing(k: "Kind", categories: dict, root: list[str]) -> list[str]:
+    """Required fields this kind doesn't give itself: the catalog's own (`requires`), then each category's."""
+    own = k.model_dump(exclude_unset=True)
+    need = list(root) + [f for c in chain(k.category, k.also) if c in categories for f in categories[c].requires]
+    # "finish": one of its own uses finishes it (a default use doesn't count: what's left is the author's to say)
+    return [f for f in dict.fromkeys(need) if (not finishing(k) if f == "finish" else own.get(f) in (None, "", [], {}))]
+
+
 def load(path: Path = FILE) -> Catalog:
     return Catalog.model_validate(json.loads(path.read_text()))
 
@@ -352,6 +415,8 @@ MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
 
 CATALOG = load()
 CATEGORIES = CATALOG.categories
+MOVED = CATALOG.moved
+REQUIRES = CATALOG.requires
 BASE = set(CATALOG.objects) | set(CATALOG.tiles)  # built-in names: the workshop can't replace these
 RAW: dict[str, Kind] = {}  # each kind as written, which is what gets saved
 KINDS: dict[str, Kind] = {}  # each kind with its category's defaults filled in: what the game reads
@@ -366,14 +431,26 @@ LETTERS: dict[str, str] = {}
 VERSION = [0]  # goes up whenever the catalog changes, so the browser knows to fetch it again
 
 
+def current(category: str) -> str:
+    """A category path after renames (MOVED): "food/fruit" is "consumable/food/fruit" now."""
+    for old, new in MOVED.items():
+        if category == old or category.startswith(old + "/"):
+            return new + category[len(old):]
+    return category
+
+
+def missing(k: Kind) -> list[str]:
+    """Required fields this kind doesn't give itself (the catalog's and its categories' `requires`)."""
+    return _missing(k, CATEGORIES, REQUIRES)
+
+
 def resolve(k: Kind) -> Kind:
-    """A kind with its category's defaults filled in: the top category's, then the sub-category's, then its own
-    fields. A kind with uses of its own keeps only those; one with none gets the category's."""
+    """A kind with its categories' defaults filled in (`chain`: extra categories, then home from the top down),
+    then its own fields. A kind with uses of its own keeps only those; one with none gets its categories'."""
     if not CATEGORIES:
         return k
-    top = k.category.split("/")[0]
     base: dict = {}
-    for c in dict.fromkeys([top, k.category]):  # top first, then the sub-category (once if they're the same)
+    for c in chain(k.category, k.also):
         base.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
     if not base:
         return k
@@ -388,12 +465,34 @@ def _put(name: str, raw: Kind) -> None:
     KINDS[name] = resolve(raw)
 
 
-def defaults_of(category: str) -> dict:
-    """The defaults a kind in this category gets (for the objects tab and the builder)."""
+def defaults_of(category: str, also: list[str] = ()) -> dict:
+    """The defaults a kind in these categories gets (for the objects tab and the builder)."""
     out: dict = {}
-    for c in dict.fromkeys([category.split("/")[0], category]):
+    for c in chain(category, also):
         out.update(CATEGORIES[c].defaults if c in CATEGORIES else {})
     return out
+
+
+def finish_problems(name: str, k: Kind) -> list[str]:
+    """A use marked `finish` on something that isn't consumable can't work (a sofa can't be finished)."""
+    if k.consumable:
+        return []
+    return [f"{name}: use {u.label!r} finishes it, but it isn't consumable (put it in a consumable category, or "
+            f"add \"consumable\" to `also`)" for u in finishing(k)]
+
+
+def in_category(kind: str, want: str) -> bool:
+    """Is this kind in that category, at any level, home or extra? `want` is a path ("consumable/drink") or
+    its last part ("drink")."""
+    k = KINDS.get(kind)
+    if not k:
+        return False
+    cats = chain(k.category, k.also)
+    return want in cats or any(c.rsplit("/", 1)[-1] == want for c in cats)
+
+
+def is_category(want: str) -> bool:
+    return want in CATEGORIES or any(c.rsplit("/", 1)[-1] == want for c in CATEGORIES)
 
 
 def _derive() -> None:
@@ -403,7 +502,7 @@ def _derive() -> None:
     BLOCKING.update(k for k, v in KINDS.items() if v.solid)
     SEATS.update(k for k, v in KINDS.items() if v.seat)
     SEE_THROUGH.update(k for k, v in KINDS.items() if v.see_through)
-    ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases})
+    ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases if a not in KINDS})  # a kind is never hidden by another's alias
     DEFAULT_SIZE.update({k: v.size for k, v in KINDS.items()})
     LETTERS.update({k: v.letter for k, v in KINDS.items() if v.letter})
     for k in sorted(KINDS):  # no letter of its own: one from its name that nothing else uses
@@ -422,9 +521,17 @@ def add_entries(objects: dict | None = None, tiles: dict | None = None) -> None:
     TILES.update(tiles)
     objs = {n: Kind.model_validate(k) for n, k in (objects or {}).items() if n not in KINDS}
     for n, k in objs.items():
-        if k.category not in CATEGORIES:  # a category since renamed or removed: unsorted until someone sorts it
+        k.category, k.also = current(k.category), [current(c) for c in k.also if current(c) in CATEGORIES]
+        if k.category not in CATEGORIES:  # a category since removed: unsorted until someone sorts it
             logging.getLogger("rehearsal").warning("catalog: %s has no category %r; put in other", n, k.category)
             k.category = "other"
+        if resolve(k).consumable and k.uses and not finishing(k):
+            # written when `gone` meant "used up": read it as finishing, its meaning then (the file stays as it is)
+            k.uses = [u.model_copy(update={"effects": [x.model_copy(update={"gone": None, "finish": k.leaves or ""})
+                                                       if x.gone else x for x in u.effects]}) for u in k.uses]
+        gaps = [f for f in missing(k) if f != "category"]
+        if gaps:  # made before the requirement: kept, and listed in the objects tab until someone fills it in
+            logging.getLogger("rehearsal").warning("catalog: %s needs %s", n, ", ".join(gaps))
     for n, k in objs.items():
         _put(n, k)
     if objs or tiles:
@@ -438,12 +545,16 @@ def reload() -> None:
     TILES.clear()
     for n, k in CATALOG.objects.items():
         _put(n, k)
+        bad = finish_problems(n, KINDS[n])
+        if bad:
+            raise ValueError("; ".join(bad))
     TILES.update(CATALOG.tiles)
     for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
         try:
             d = json.loads(p.read_text())
             add_entries(d.get("objects"), d.get("tiles"))
             for kind, cat in (d.get("sorted") or {}).items():  # sorted in the objects tab (sort())
+                cat = current(cat)
                 if kind in RAW and cat in CATEGORIES:
                     _put(kind, RAW[kind].model_copy(update={"category": cat}))
             for other, kind in (d.get("aliases") or {}).items():  # "cold beer" is drawn as the beer (drawer.py)
@@ -468,10 +579,26 @@ def check_entry(name: str, kind: dict | None = None, tile: dict | None = None, n
     if tile is not None:
         return TileKind.model_validate(tile)
     if not (kind or {}).get("category"):
-        raise ValueError(f"give it a category, the most specific that fits: {category_list()}")
-    k = Kind.model_validate(kind or {})
-    if k.category not in CATEGORIES:
-        raise ValueError(f"no category {k.category!r}; pick one of: {category_list()}")
+        raise ValueError(f"give it a home category, the most specific that fits (categories give their kinds "
+                         f"shared attributes): {category_list()}")
+    k = Kind.model_validate({**(kind or {}), "category": current(kind["category"]),
+                             "also": [current(c) for c in (kind or {}).get("also", [])]})
+    for c in [k.category, *k.also]:
+        if c not in CATEGORIES:
+            raise ValueError(f"no category {c!r}; pick from: {category_list()}")
+    gaps = missing(k)
+    if gaps:
+        why = {"finish": "it's consumable: give it a use that finishes it, with what that leaves, {\"finish\": "
+                         "\"empty bottle\"} in its effects, or {\"finish\": \"\"} for nothing",
+               "look": "write its shapes in `look`"}
+        raise ValueError(f"{name} needs " + "; ".join(f"{f} ({why[f]})" if f in why else f for f in gaps))
+    bad = finish_problems(name, resolve(k))
+    if bad:
+        raise ValueError("; ".join(bad))
+    for u in finishing(k):
+        if leftover(u) and leftover(u) not in KINDS:
+            raise ValueError(f"{u.label!r} leaves {leftover(u)!r}, which isn't a kind yet: make that first, or "
+                             f"finish with \"\"")
     if k.category == "other" and not new_category.strip():
         raise ValueError("it's in \"other\": say in new_category what category it would need (\"musical "
                          "instruments\"), or pick one that fits")
@@ -506,20 +633,17 @@ def save_entry(name: str, entry: Kind | TileKind, new_category: str = "") -> Pat
 
 
 def category_list() -> str:
-    """The categories, one line, for prompts: "food (Food): fruit, baked, ...; other (...)"."""
+    """The categories for prompts, one per path, with what each gives its kinds and requires of them:
+    "consumable [gives consumable] [requires finish]; consumable/drink (...) [gives portable, Drink {the}]; ..."."""
     def gives(c: str) -> str:
-        d = CATEGORIES[c].defaults
-        if not d:
-            return ""
-        parts = [x for x in d if x != "uses"] + [u["label"] for u in d.get("uses", [])]
-        return " [gives " + ", ".join(parts) + "]"
-    tops = [c for c in CATEGORIES if "/" not in c]
-    out = []
-    for t in tops:
-        subs = [c for c in CATEGORIES if c.startswith(t + "/")]
-        d = CATEGORIES[t].desc
-        out.append(t + (f" ({d})" if d else "") + gives(t) + (": " + ", ".join(s + gives(s) for s in subs) if subs else ""))
-    return "; ".join(out)
+        d, out = CATEGORIES[c].defaults, ""
+        if d:
+            parts = [x for x in d if x != "uses"] + [u["label"] for u in d.get("uses", [])]
+            out += " [gives " + ", ".join(parts) + "]"
+        if CATEGORIES[c].requires:
+            out += " [requires " + ", ".join(CATEGORIES[c].requires) + "]"
+        return out
+    return "; ".join(c + (f" ({CATEGORIES[c].desc})" if CATEGORIES[c].desc else "") + gives(c) for c in CATEGORIES)
 
 
 def _unsorted(name: str, idea: str = "") -> None:
@@ -543,6 +667,7 @@ def sort(kind: str, category: str) -> None:
     built-in kinds too, and loaded after every entry."""
     if kind not in KINDS:
         raise ValueError(f"no kind of object called {kind}")
+    category = current(category)
     if category not in CATEGORIES:
         raise ValueError(f"no category {category!r}")
     path = MINE / "_sorted.json"
@@ -558,13 +683,17 @@ def listing() -> list[dict]:
     """Every kind, for the objects tab: what it is, where it's sorted, and where it came from."""
     out = []
     for name, k in sorted(KINDS.items()):
-        out.append({"name": name, "category": k.category, "aliases": k.aliases, "size": list(k.size),
+        out.append({"name": name, "category": k.category, "also": k.also,
+                    "needs": [f for f in missing(RAW.get(name, k)) if f != "category"],
+                    "aliases": k.aliases, "size": list(k.size),
                     "source": "made during play" if k.made_in_play else "built in" if name in BASE else "yours",
                     "traits": [t for t, on in (("carried", k.portable), ("stands on tables", k.on_top),
                                                ("solid", k.solid), ("a seat", k.seat), ("a surface", k.surface),
-                                               ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound)) if on],
+                                               ("in a wall", k.in_wall), ("blocks sound", k.blocks_sound),
+                                               ("consumable", k.consumable)) if on],
                     "states": k.states, "uses": [u.label for u in k.uses], "contains": k.contains,
-                    "from_category": sorted(x for x in defaults_of(k.category)
+                    "finishes": {u.label: leftover(u) for u in finishing(k)},  # use -> what it leaves
+                    "from_category": sorted(x for x in defaults_of(k.category, k.also)
                                             if x not in RAW.get(name, k).model_dump(exclude_unset=True)
                                             and not (x == "uses" and RAW.get(name, k).uses))})
     return out

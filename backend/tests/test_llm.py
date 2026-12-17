@@ -50,13 +50,38 @@ def test_only_the_cli_backend_starts_claudes(fake):
 
 
 def test_the_first_turns_claudes_start_with_the_server(fake):
-    """The server starts claude for the scene (both kinds), the planner and the thing check, so the first turn
-    uses them; the mock and api backends start none."""
+    """The server starts claude for the scene (both kinds), the planner and the picker (Haiku), so the first
+    turn uses them; the mock and api backends start none."""
     from rehearsal import scenes
-    from rehearsal.actions import PLAN_SYSTEM, ActionPlan
+    from rehearsal.actions import PLAN_SYSTEM, Plans
     scenes.LLMDirector("api").warm_up()
     assert not llm._warm
     scenes.LLMDirector("cli").warm_up()
     assert len(llm._warm) == 4
-    waiting = llm._warm[tuple(llm._command(PLAN_SYSTEM, ActionPlan, "low"))][0][1]
+    waiting = llm._warm[tuple(llm._command(PLAN_SYSTEM, Plans, "low"))][0][1]
     assert waiting.poll() is None
+
+
+def test_a_key_used_by_several_calls_at_once_keeps_as_many_waiting(fake, monkeypatch):
+    """Three things picked at the same time: afterwards three claudes wait for that key, not one. Short on memory,
+    only the first. One left unused for its 10 minutes lowers the count again."""
+    from concurrent.futures import ThreadPoolExecutor
+    monkeypatch.setattr(llm, "_free_mb", lambda: 10_000)
+    with ThreadPoolExecutor(3) as ex:
+        list(ex.map(lambda i: llm.ask_json("cli", "pick", f"x{i}", Word, model="haiku"), range(3)))
+    key = tuple(llm._command("pick", Word, "low", "haiku"))
+    assert llm._want[key] == 3 and len(llm._warm[key]) == 3
+    assert llm._busy[key] == 0  # none left counted as running
+    llm._expire(key, llm._warm[key][0][1])
+    assert llm._want[key] == 2
+    llm.close_all()
+    monkeypatch.setattr(llm, "_free_mb", lambda: 200)  # less than a reserve and one claude
+    llm._prestart(key, list(key))
+    assert len(llm._warm[key]) == 1  # the first always starts, the second doesn't fit
+
+
+def test_registered_calls_start_with_the_server(fake):
+    llm.register("a registered prompt", Word)
+    llm.warm_up()
+    assert tuple(llm._command("a registered prompt", Word, "low")) in llm._warm
+    del llm._setups[("a registered prompt", "Word", "low", "opus")]

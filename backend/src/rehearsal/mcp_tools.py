@@ -43,10 +43,14 @@ SEE_OBJECT = {
 }
 
 
+# the game server is on this machine: never through a system proxy (a VPN app), which answers local calls with 503
+LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
 def see_map(name: str = "") -> dict:
     try:
         url = BACKEND + ("/api/build/object_picture?name=" + urllib.parse.quote(name) if name else "/api/build/picture")
-        with urllib.request.urlopen(url, timeout=30) as r:
+        with LOCAL.open(url, timeout=30) as r:
             data = json.loads(r.read())["png"]
         return {"content": [{"type": "image", "data": data, "mimeType": "image/png"}], "isError": False}
     except Exception as e:
@@ -55,7 +59,7 @@ def see_map(name: str = "") -> dict:
 
 def post(path: str, body: dict, timeout: float) -> dict:
     req = urllib.request.Request(BACKEND + path, data=json.dumps(body).encode(), headers={"content-type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with LOCAL.open(req, timeout=timeout) as r:
         return json.loads(r.read())
 
 
@@ -64,7 +68,7 @@ def call(name: str, args: dict) -> tuple[str, bool]:
         if name == "ask_user":
             out = post("/api/build/ask", {"question": args.get("question", "")}, timeout=3600)
             return out.get("answer") or "(they skipped this one: make a sensible guess and mention it at the end)", True
-        out = post("/api/build/tool", {"name": name, "args": args, "who": "agent"}, timeout=60)
+        out = post("/api/build/tool", {"name": name, "args": args, "who": "agent"}, timeout=600)  # some plan with the model
         return out["text"], out["ok"]
     except Exception as e:  # the backend restarted or isn't there
         return f"the tool didn't run: {e}", False

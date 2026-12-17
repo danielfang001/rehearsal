@@ -1,0 +1,93 @@
+# A world as free as possible
+
+The goal: a player can try almost anything a real person could do, and what they try really happens in the world,
+or honestly doesn't. This doc is the plan for objects; people and places are near the end.
+
+## Where AI games are stuck
+
+- **The model tells the story.** Free, but nothing is real: it says you handed Grandpa his phone, and nobody holds
+  it. Our "fake success" problems (docs/PROBLEMS.md) are this.
+- **The engine has fixed rules** (classic sims). Honest, but you can only do what the designers wrote.
+
+## Our way out
+
+The model doesn't say what happened. It writes rules; the engine checks them and runs them.
+
+- **Real:** every change in the world goes through blocks the engine runs, so who holds what, what's open, what's
+  left is always true.
+- **Free:** when someone needs a use or a kind that doesn't exist, the model writes it on the spot.
+- **Grows:** a rule written once works for everyone after. The more people play, the freer the world gets.
+
+## Three layers
+
+### 1. Blocks: the physics (Python, ours)
+
+A small, closed set of verbs we write and trust: `go`, `take`, `put_in`, `hand_to`, `state`, `becomes`, `finish`,
+`add`, `noise`... (`catalog.Effect`). Each block is a promise the engine keeps. The model can't add one.
+
+### 2. Uses and kinds: the vocabulary (data, anyone writes)
+
+A use is a list of blocks on a kind: "Give {the} to {name}" is `[go: person, hand_to]`. Kinds share uses through
+categories (docs/CATEGORIES.md). Most of what looks like it needs new physics is a use nobody wrote yet:
+
+| What happens | As a use |
+|---|---|
+| Drink half a glass | `state: "half full"` |
+| Spill the cup | `state: "empty"`, `add: "puddle"` |
+| Light the candle | on the candle, `if_holding: "lighter"`, `state: "lit"` |
+| Cut the bread | on the bread, `if_holding: "knife"`, `becomes: "sliced bread"` |
+
+**Made during play (next to build):** the player says "slice the bread" holding a knife, and the bread has no such
+use.
+1. The planner finds no listed use that does it, and may propose one, as blocks on an object.
+2. The engine checks it like any use: real blocks; the kinds it names exist, or go to the drawer (`drawer.py`),
+   which reuses a kind that matches or draws a new one.
+3. The use is saved to the kind, marked as made during play, and the step runs it.
+4. From then on every bread has it.
+
+Kinds already work this way: a thing someone brings out during a scene is drawn by `drawer.py` in the background.
+
+### 3. Reactions: what happens on its own (data, anyone writes)
+
+Rules for chains nobody started on purpose: "water on something electronic breaks it", "a lit candle near paper
+sets it burning". Written on categories, so one rule covers every phone, laptop and TV. When something happens that
+no reaction covers, the model may write one, checked like a use. Needs layer 2 first.
+
+## Every rule goes through the door
+
+The same as the planner (CLAUDE.md, "Reject, don't patch"; "No word-matching"): the model proposes, the engine
+checks, wrong answers go back to the model with the reason, nothing is repaired by us. What still fails is an
+honest "can't do that here".
+
+## The hard parts
+
+- **Plausible but wrong:** a use that passes the check but means something odd. Each one made during play is
+  logged where the user can see it and remove it.
+- **Contradictions:** two reactions that disagree.
+- **Cost and waiting:** a model call for each new rule, and drawing a new kind the first time it appears. Only
+  when nothing listed fits.
+- **Named states get clumsy for amounts:** "half full" works; "a third full, refilled twice" doesn't, and nothing
+  knows half plus half is full.
+- **Verbs no block does** (smell, changing two objects at once, writing that others read): the game logs "needs a
+  new block". That list is our roadmap for Python.
+
+## How we know it's working
+
+`eval/freedom`: the share of things people try that really happen as they said, with nothing faked. Each layer
+should push it up. Every "won't happen" and infeasible plan is a record of something someone wanted to do: count
+them, and the most common is the next use, reaction or block.
+
+## People and places
+
+- **People** act through the same system as the player: the scene's model writes what they do in words, and the
+  same planner turns it into steps that each do one use (`actions.plan_all`). Their freedom is in their minds
+  (what they want, feel and say); the engine checks only what they could know (docs/SENSES.md).
+- **Places are fixed by the map.** The map is the constraint: no rooms or places made during play. What the
+  player can reach is what the builder built; asking for somewhere else is an honest "not here".
+
+## Order
+
+1. Free uses (Take, Put down, Give, Throw away, Put in) move from `uses._free` into a category in `base.json`, so
+   uses come from one place.
+2. Uses made during play.
+3. Reactions.

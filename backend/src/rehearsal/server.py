@@ -47,6 +47,9 @@ def load_scenario(name: str) -> World:
         print(f"scenario {name} map problems: {problems}")
     w = World.model_validate(d)
     w.log.append(LogLine(turn=0, kind="system", text=w.premise))
+    from rehearsal.errands import drop_bad_routines
+    for warning in drop_bad_routines(w):  # an older file's routine that would only pretend to happen
+        w.log.append(LogLine(turn=0, kind="system", text=warning))
     return w
 
 
@@ -477,8 +480,8 @@ def build_save():
     global session
     b = get_builder()
     w, problems = b.draft.world()
-    if w is None or problems:
-        raise HTTPException(400, "Fix these first: " + "; ".join(problems))
+    if w is None:  # only a scenario that can't be built stops play; the builder has told them about the rest
+        raise HTTPException(400, "This scenario can't be played yet: " + "; ".join(problems))
     # everyone not yet in the character library gets a file there, so they can be reused and edited
     for c in b.draft.data.get("characters", []):
         if not c.get("is_player") and not (c.get("profile") and library.get(c["profile"])):

@@ -15,11 +15,12 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 from pydantic import BaseModel
 
 from rehearsal.builder import PEOPLE_SYSTEM, PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
-from rehearsal.draft import Draft, look
+from rehearsal.draft import Draft, log_gap, look, problems_left
 
 AGENT_SYSTEM = f"""You build and edit scenarios for a rehearsal simulator: realistic simulations of moments from
 the person's own life that they want to practice. The people in a scenario are played by a model and only know
@@ -34,7 +35,9 @@ How to work:
   Then: set_layout for the whole place in one go, look, and fix any problems with the small tools. Then
   set_story, set_person for each person, and 2-4 set_event. Then look again; use view_from for the people who
   matter to check what they can see and hear (privacy, sight lines) and fix anything that doesn't fit the
-  situation. Make sure the map has no problems.
+  situation. Then try_scenario, with 3-6 things a player would really do in this kind of place, and fix each
+  problem it finds (place or make the missing object, set its state, move a start, or rewrite the words to what's
+  really there); try again until it finds none. Make sure the map has no problems before you finish.
 - Looks: every person gets a face made up for them. In set_person, give `looks.presentation` ("masc" or
   "femme") only when you know the person's pronouns (from the user or the description), never from their name.
   When the user describes how someone looks ("grey beard", "glasses", "long black hair", "in her 60s"), set those
@@ -47,14 +50,23 @@ How to work:
   is ("the player's dog", "a stray", "the neighbour's cat"). The simulation plays it as an animal: no words,
   only sounds and actions. Give it simple wants and traits ("loves everyone", "scared of loud voices"). Animals
   can't be the player.
-- Later requests (a change): make just that change with the smallest tools, then look to confirm.
+- Later requests (a change): make just that change with the smallest tools, then look to confirm; after a change
+  to the people, their objects or the text, try_scenario again.
 - Only build what the person described. Don't add rooms, furniture or anything else they didn't mention, except
-  the ordinary basics of that kind of place. If the tools can't make something they asked for (an object with
-  no matching furniture kind, a room shape the layout can't do), don't stand in something else for it, like a
-  normal bed for a dog bed or a fake room to fill space. Leave it out and tell them plainly what you couldn't
-  make.
+  the ordinary basics of that kind of place, which people expect to use there: a kitchen has a fridge, a stove or
+  oven, a sink and a pot or pan; a bathroom a toilet and a sink; a bar a bar counter, a fridge or cooler and
+  glasses; an office desks with chairs and somewhere to make coffee; a dining room a table with chairs and
+  plates. What people are doing or holding (set_person `activity`, `holding`) and what their routines use is on
+  the map too: Mom "basting the turkey" needs the oven and the turkey, Nora "checking her phone" holds a phone,
+  Daniel "working on his laptop" has a laptop on his desk. Make what the catalog lacks with make_object, the same
+  as something the user asked for; don't leave a basic out because nobody named it, and don't stand in a counter
+  labelled "Fridge" for a fridge. If the tools can't make something they asked for (a room shape the layout
+  can't do, an object no effect can describe), don't stand in something else for it, like a normal bed for a
+  dog bed or a fake room to fill space. Leave it out and tell them plainly what you couldn't make.
 - Finish with a short plain message: what you did, and anything you guessed that they might want to correct.
-  No markdown headings.
+  No markdown headings. The user may know nothing about how the game works: never name tools, ids, fields or
+  lists of problems. When the game can't do something, say so in their words ("Our system can't make water spread
+  yet", "Leo can't start lying on his bed yet, so he's at his desk") and what you did instead.
 
 THE PLACE
 The map is a grid of tiles, one tile about a meter. Every tile has a floor (or grass), may belong to a named
@@ -131,9 +143,12 @@ opinions, activity.
 - Routines: people in a real place get on with their lives. With set_routines, give each person who isn't the
   player 1-3 routines on this map: from their habits (LIBRARY habits in look: "smokes on the back step after
   dinner") and from the situation (at a birthday party someone hands out drinks; at work someone gets coffee).
-  Use real places and object uses from the map, so they actually walk there and the object changes. If a
-  routine needs something they don't start holding (a lighter, keys), say so in `needs` and make sure it's
-  somewhere on the map. If the user wants a moment to happen at a set time ("have Sam go out for a smoke around
+  Write each as words, naming the places and objects on the map ("takes a beer from the cooler and drinks it on
+  the sofa"): the game's planner makes the steps when you set it, with the objects' uses, so they really walk
+  there and the object changes. If it can't, set_routines says why and sets nothing: put the missing object on
+  the map (make_object if the catalog lacks it) or rewrite the routine. Never rewrite it vaguer to get it past
+  ("busies herself in the kitchen" for "bastes the turkey"). If a routine needs something they don't start
+  holding (a lighter, keys), say so in `needs` and make sure it's somewhere on the map. If the user wants a moment to happen at a set time ("have Sam go out for a smoke around
   quarter to eight"), that's a routine with `at`; to set up a small mishap, give it `needs`
   and leave the thing somewhere else on the map (change_person `holding` sets what they start holding). What someone does when upset (LIBRARY when_upset) is a routine
   with `mood: "low"`, so it happens after the user upsets them. Ask about habits you don't know only for the people who matter.
@@ -146,6 +161,17 @@ opinions, activity.
   oranges and bananas. change_person `holding` takes kinds: ["lighter"].
 - In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
   from her sister"), and `voice` is how they talk if there's no library file for them yet."""
+
+FINISH_AGAIN = """Fix each one: place or make what's missing, set the state, move a start, or ask the user if only they
+know. If the game can't do something (no way to start anyone lying in bed), change the scenario to the closest
+thing it can do. The user already read your last message and doesn't see this list. Then finish with a short
+message saying only what's different from what you told them or from what they asked, in plain words for
+someone who doesn't know how the game works ("Our system can't have Leo start lying on his bed yet, so he's at
+his desk instead."). If nothing they'd notice changed, say nothing."""
+
+LAST_TRY = """This is your last try. Whatever you still can't fix, tell the user in a sentence or two, in plain words,
+what won't work when they play and why ("Our system can't start Leo lying on his bed yet, so he'll be standing
+by it."), and that they can play anyway."""
 
 TOOLS = "mcp__rehearsal"
 
@@ -160,6 +186,7 @@ class BuildSession:
     def __init__(self, backend: str, url: str = "http://127.0.0.1:8000"):
         self.backend, self.url = backend, url
         self.draft = Draft()
+        self.draft.backend = backend
         self.chat: list[Message] = []
         self.running = False
         self.error = ""
@@ -167,6 +194,8 @@ class BuildSession:
         self._answer: str | None = None
         self._answered = threading.Event()
         self._proc: subprocess.Popen | None = None
+        self.session_id = ""  # the build's claude conversation, kept across requests
+        self._fresh = ""
 
     def _say(self, who: str, text: str) -> None:
         self.chat.append(Message(who=who, text=text, after=len(self.draft.steps)))
@@ -213,7 +242,11 @@ class BuildSession:
             if self.backend == "mock":
                 self._mock(text)
             else:
-                self._claude(text)
+                version = self.draft.version
+                self._fresh = self._prompt(text, fresh=True)  # in case the conversation can't be resumed
+                self._claude(self._prompt(text))
+                if self.draft.version != version:  # it changed the scenario: it can't finish with problems left
+                    self._finish()
         except Exception as e:
             self.error = str(e)
             self._say("agent", f"Something went wrong: {e}")
@@ -221,14 +254,47 @@ class BuildSession:
             self.running = False
             self.question = ""
 
-    def _prompt(self, text: str) -> str:
-        recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1])
-        has_draft = bool(self.draft.data.get("layout"))
+    RETRIES = 3
+
+    def _finish(self) -> None:
+        """Send the builder back while the draft has problems (draft.problems_left), up to RETRIES times, out of the
+        user's sight: they see only what it says after. The last time, it tells the user in plain words what still
+        won't work; they can play anyway (Save and play refuses only a scenario that can't be built at all). What's
+        still left goes in the gap log, for us."""
+        for n in range(1, self.RETRIES + 1):
+            left = problems_left(self.draft)
+            if not left or not self.running:
+                return
+            self._claude(f"THE DRAFT NOW:\n{look(self.draft)}\n\nYOU STOPPED, BUT THESE PROBLEMS ARE LEFT:\n- "
+                         + "\n- ".join(left) + "\n\n" + FINISH_AGAIN + ("\n\n" + LAST_TRY if n == self.RETRIES else ""))
+        for p in problems_left(self.draft):
+            log_gap(self.draft, {"kind": "left at finish", "problem": p})
+
+    def _prompt(self, text: str, fresh: bool = False) -> str:
+        """A request for the builder. A new conversation (no session yet, or `fresh`) also gets the recent chat;
+        a resumed one remembers it. Both get the draft as it is now: the user may have edited it by hand."""
+        recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1]) if fresh or not self.session_id else ""
+        has_draft = bool(self.draft.data.get("room"))
         return ((f"EARLIER IN THIS CONVERSATION:\n{recent}\n\n" if recent else "")
                 + (f"THE DRAFT NOW:\n{look(self.draft)}\n\n" if has_draft else "There's no draft yet.\n\n")
                 + f"THEIR REQUEST:\n{text}")
 
-    def _claude(self, text: str) -> None:
+    def _claude(self, prompt: str) -> None:
+        """One builder run, in the build's one conversation (resumed, so it remembers what it did and why). If
+        the conversation can't be resumed (the server restarted, the session is gone), a new one starts with
+        `self._fresh`, the request with the recent chat."""
+        if self.session_id:
+            said = len(self.chat)
+            try:
+                return self._claude_run(prompt, ["--resume", self.session_id])
+            except RuntimeError:
+                if len(self.chat) != said or not self._fresh:  # it got going: a real failure
+                    raise
+                prompt = self._fresh
+        self.session_id = str(uuid.uuid4())
+        self._claude_run(prompt, ["--session-id", self.session_id])
+
+    def _claude_run(self, prompt: str, session: list[str]) -> None:
         config = {"mcpServers": {"rehearsal": {"command": sys.executable, "args": ["-m", "rehearsal.mcp_tools"],
                                                "env": {"REHEARSAL_URL": self.url, "PYTHONPATH": os.pathsep.join(sys.path)}}}}
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -236,9 +302,10 @@ class BuildSession:
         cmd = ["claude", "-p", "--model", "opus", "--effort", "medium", "--system-prompt", AGENT_SYSTEM,
                "--mcp-config", f.name, "--strict-mcp-config", "--allowedTools", TOOLS, "--tools", "",
                "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
-               "--setting-sources", "", "--no-session-persistence"]
-        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self._proc.stdin.write(self._prompt(text))
+               "--setting-sources", "", *session]
+        env = {**os.environ, "MCP_TOOL_TIMEOUT": "600000"}  # try_scenario and set_routines plan with the model
+        self._proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self._proc.stdin.write(prompt)
         self._proc.stdin.close()
         for line in self._proc.stdout:
             try:
@@ -258,7 +325,7 @@ class BuildSession:
 
     def _mock(self, text: str) -> None:
         """Offline: a fixed small office, built with the same tools (for tests and the mock backend)."""
-        if not self.draft.data.get("layout"):
+        if not self.draft.data.get("room"):
             self.draft.run("set_layout", MOCK_LAYOUT)
             self.draft.run("set_story", MOCK_PEOPLE["story"])
             for p in MOCK_PEOPLE["people"]:

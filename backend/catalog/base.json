@@ -25,17 +25,19 @@
     "decor/plants": { "label": "Plants", "desc": "indoor plants" },
     "decor/rugs": { "label": "Rugs" },
     "decor/art": { "label": "Art and display", "desc": "paintings, photos, clocks" },
-    "food": { "label": "Food", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Eat {the}", "effects": [{"wait": 2}, {"gone": true}]}]} },
-    "food/fruit": { "label": "Fruit and vegetables" },
-    "food/baked": { "label": "Bread and baked goods" },
-    "food/meals": { "label": "Meals", "desc": "cooked dishes, a turkey" },
-    "food/snacks": { "label": "Snacks and sweets" },
-    "drink": { "label": "Drinks", "defaults": {"portable": true, "on_top": true, "uses": [{"label": "Drink {the}", "effects": [{"wait": 3}, {"gone": true}]}]} },
-    "drink/alcohol": { "label": "Alcohol" },
-    "drink/hot": { "label": "Hot drinks", "desc": "coffee, tea" },
-    "drink/soft": { "label": "Soft drinks and water" },
+    "consumable": { "label": "Consumables", "desc": "can be finished: eaten, drunk, smoked, burned down. Each kind says which of its uses finish it, and what each leaves behind", "defaults": {"consumable": true}, "requires": ["finish"] },
+    "consumable/food": { "label": "Food", "defaults": {"portable": true, "on_top": true} },
+    "consumable/food/fruit": { "label": "Fruit and vegetables" },
+    "consumable/food/baked": { "label": "Bread and baked goods" },
+    "consumable/food/meals": { "label": "Meals", "desc": "cooked dishes, a turkey" },
+    "consumable/food/snacks": { "label": "Snacks and sweets" },
+    "consumable/drink": { "label": "Drinks", "defaults": {"portable": true, "on_top": true} },
+    "consumable/drink/alcohol": { "label": "Alcohol" },
+    "consumable/drink/hot": { "label": "Hot drinks", "desc": "coffee, tea" },
+    "consumable/drink/soft": { "label": "Soft drinks and water" },
+    "consumable/smoking": { "label": "Smoking", "desc": "cigarettes, cigars", "defaults": {"portable": true, "on_top": true} },
     "containers": { "label": "Containers", "desc": "hold other things: bowls, coolers, bins, boxes, bags" },
-    "personal": { "label": "Personal things", "desc": "what people carry on them: keys, wallets, lighters, cigarettes", "defaults": {"portable": true, "on_top": true} },
+    "personal": { "label": "Personal things", "desc": "what people carry on them: keys, wallets, lighters", "defaults": {"portable": true, "on_top": true} },
     "tools": { "label": "Tools" },
     "tools/kitchen": { "label": "Kitchenware", "desc": "pots, knives, plates, mugs", "defaults": {"portable": true, "on_top": true} },
     "tools/household": { "label": "Household tools", "desc": "broom, iron, toolbox" },
@@ -49,6 +51,8 @@
     "pets": { "label": "Pets", "desc": "pet beds, bowls, toys" },
     "other": { "label": "Not sorted yet", "desc": "fits none of the above. Everything here is logged so the list can grow" }
   },
+  "requires": ["category", "look"],
+  "moved": { "food": "consumable/food", "drink": "consumable/drink" },
   "objects": {
     "door": {
       "category": "structure/doors",
@@ -130,8 +134,7 @@
     },
     "counter": {
       "category": "furniture/surfaces",
-      "aliases": ["fridge", "stove", "sink"],
-      "size": [4, 1], "letter": "k", "solid": true, "surface": true, "see_through": true, "color": "#8f969e",
+            "size": [4, 1], "letter": "k", "solid": true, "surface": true, "see_through": true, "color": "#8f969e",
       "uses": [{ "label": "Make yourself a coffee", "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 2 }, { "hold": "a coffee" }] }, { "label": "Make a coffee for {name}", "say": ["make a coffee for {name}", "bring {name} the coffee"], "for_each_person": true, "when": { "label": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 3 }, { "go": "person" }, { "give": "a coffee" }] }, { "label": "Get something from {the}", "say": "grab a drink from {the}", "when": { "label_not": "Coffee" }, "effects": [{ "go": "here" }, { "wait": 1 }, { "hold": "a drink" }] }, { "label": "Put down {held}", "say": "put {held} down on {the}", "if_holding": "*", "effects": [{ "go": "here" }, { "drop": "*" }] }],
       "look": [
         { "rect": [0, 4, "w", "h-8"], "fill": "#8f969e" },
@@ -205,6 +208,130 @@
         { "rrect": [2, 6, "w-4", "h-10"], "r": 2, "fill": "#7a5c8f" },
         { "rrect": [8, 16, "w-16", "h-24"], "r": 2, "fill": "#8f6fa6" }
       ]
+    },
+    "fridge": {
+      "category": "appliances/kitchen", "also": ["containers"],
+      "aliases": ["refrigerator"],
+      "size": [1, 1], "solid": true, "color": "#e8ecef",
+      "contains": { "beer": 2, "water": 2 },
+      "look": [
+        { "rrect": [4, 2, 40, 44], "r": 3, "fill": "#e8ecef", "stroke": "#9aa3ab", "width": 2 },
+        { "line": [6, 17, 42, 17], "stroke": "#9aa3ab", "width": 2 },
+        { "rect": [35, 6, 3, 8], "fill": "#9aa3ab" },
+        { "rect": [35, 21, 3, 12], "fill": "#9aa3ab" }
+      ]
+    },
+    "stove": {
+      "category": "appliances/kitchen",
+      "aliases": ["hob", "cooktop", "range"],
+      "size": [1, 1], "solid": true, "color": "#3b3f45",
+      "states": ["off", "on"], "default_state": "off",
+      "state_rules": { "on": { "noise": "something sizzling on the stove", "reach": 4 } },
+      "uses": [{ "label": "Turn {the} on", "if_state": "off", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "on" }] }, { "label": "Turn {the} off", "if_state": "on", "effects": [{ "go": "here" }, { "wait": 0.2 }, { "state": "off" }] }],
+      "look": [
+        { "rect": [3, 3, 42, 42], "fill": "#3b3f45", "stroke": "#25282c", "width": 2 },
+        { "circle": [15, 15, 7], "stroke": "#8a8f96", "width": 2 },
+        { "circle": [33, 15, 7], "stroke": "#8a8f96", "width": 2 },
+        { "circle": [15, 33, 7], "stroke": "#8a8f96", "width": 2 },
+        { "circle": [33, 33, 7], "stroke": "#8a8f96", "width": 2 }
+      ]
+    },
+    "oven": {
+      "category": "appliances/kitchen", "also": ["containers"],
+      "size": [1, 1], "solid": true, "color": "#4a4e55",
+      "states": ["closed", "open"], "default_state": "closed",
+      "uses": [{ "label": "Open {the}", "if_state": "closed", "effects": [{ "go": "here" }, { "wait": 0.1 }, { "state": "open" }] }, { "label": "Close {the}", "if_state": "open", "effects": [{ "go": "here" }, { "wait": 0.1 }, { "state": "closed" }] }, { "label": "Check what's in {the}", "say": "open {the} and check what's in it", "if_state": "closed", "effects": [{ "go": "here" }, { "wait": 0.5 }] }],
+      "look": [
+        { "rect": [3, 3, 42, 42], "fill": "#4a4e55", "stroke": "#2c2f33", "width": 2 },
+        { "rect": [9, 14, 30, 22], "fill": "#1f2226" },
+        { "rect": [11, 8, 26, 3], "fill": "#9aa3ab" }
+      ]
+    },
+    "sink": {
+      "category": "plumbing",
+      "aliases": ["basin"],
+      "size": [1, 1], "solid": true, "see_through": true, "color": "#cfd6dc",
+      "uses": [{ "label": "Wash your hands at {the}", "say": "wash your hands at {the}", "effects": [{ "go": "here" }, { "wait": 1 }] }, { "label": "Wash up at {the}", "say": "wash the dishes at {the}", "effects": [{ "go": "here" }, { "wait": 5 }] }, { "label": "Get a glass of water at {the}", "effects": [{ "go": "here" }, { "wait": 0.5 }, { "make": "water" }] }],
+      "look": [
+        { "rrect": [4, 6, 40, 36], "r": 4, "fill": "#cfd6dc", "stroke": "#8f979e", "width": 2 },
+        { "rrect": [10, 14, 28, 22], "r": 6, "fill": "#e9eef2" },
+        { "rect": [22, 7, 4, 8], "fill": "#8f979e" }
+      ]
+    },
+    "toilet": {
+      "category": "plumbing",
+      "size": [1, 1], "see_through": true, "color": "#f2f4f5",
+      "uses": [{ "label": "Use {the}", "say": "use {the}", "effects": [{ "go": "here" }, { "wait": 3 }] }],
+      "look": [
+        { "rect": [12, 3, 24, 10], "fill": "#f2f4f5", "stroke": "#a8b0b6", "width": 2 },
+        { "ellipse": [24, 30, 26, 30], "fill": "#f2f4f5", "stroke": "#a8b0b6", "width": 2 },
+        { "ellipse": [24, 31, 14, 18], "fill": "#d8e6ee" }
+      ]
+    },
+    "pot": {
+      "category": "tools/kitchen",
+      "aliases": ["saucepan", "cooking pot"],
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#7f8c8d",
+      "uses": [{ "label": "Stir {the}", "say": "stir what's in {the}", "effects": [{ "go": "here" }, { "wait": 1 }] }, { "label": "Taste from {the}", "say": "taste what's in {the}", "effects": [{ "go": "here" }, { "wait": 0.3 }] }],
+      "look": [
+        { "circle": [24, 25, 11], "fill": "#7f8c8d", "stroke": "#4d5656", "width": 2 },
+        { "rect": [35, 23, 9, 3], "fill": "#4d5656" }
+      ]
+    },
+    "pan": {
+      "category": "tools/kitchen",
+      "aliases": ["frying pan", "skillet"],
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#2f3336",
+      "uses": [{ "label": "Cook in {the}", "say": "cook something in {the}", "effects": [{ "go": "here" }, { "wait": 3 }] }, { "label": "Flip what's in {the}", "effects": [{ "go": "here" }, { "wait": 0.2 }] }],
+      "look": [
+        { "circle": [22, 24, 11], "fill": "#2f3336" },
+        { "rect": [32, 22, 13, 4], "fill": "#5d4037" }
+      ]
+    },
+    "plate": {
+      "category": "tools/kitchen",
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#f4f1ea",
+      "look": [
+        { "circle": [24, 24, 10], "fill": "#f4f1ea", "stroke": "#b8b2a6", "width": 1 },
+        { "circle": [24, 24, 6], "stroke": "#d6d0c4", "width": 1 }
+      ]
+    },
+    "turkey": {
+      "category": "consumable/food/meals",
+      "aliases": ["roast turkey"],
+      "size": [1, 1], "color": "#b9772f",
+      "uses": [{ "label": "Baste {the}", "effects": [{ "go": "here" }, { "wait": 2 }] }, { "label": "Carve {the}", "say": "carve {the} and serve it", "effects": [{ "go": "here" }, { "wait": 8 }, { "finish": "" }] }],
+      "look": [
+        { "ellipse": [24, 26, 26, 18], "fill": "#b9772f", "stroke": "#7e4f1d", "width": 2 },
+        { "circle": [14, 20, 3], "fill": "#e8d3b0" },
+        { "circle": [34, 20, 3], "fill": "#e8d3b0" }
+      ]
+    },
+    "water": {
+      "category": "consumable/drink/soft",
+      "aliases": ["bottle of water", "glass of water"],
+      "size": [1, 1], "color": "#85c1e9",
+      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 2 }, { "finish": "" }] }],
+      "look": [{ "rrect": [20, 15, 8, 18], "r": 2, "fill": "#85c1e9", "alpha": 0.8 }]
+    },
+    "phone": {
+      "category": "electronics/devices",
+      "aliases": ["cell phone", "mobile phone", "smartphone"],
+      "size": [1, 1], "color": "#1c1f24",
+      "uses": [{ "label": "Check {the}", "say": "check messages on {the}", "effects": [{ "wait": 1 }] }, { "label": "Make a call on {the}", "say": "make a call on {the}", "effects": [{ "wait": 3 }] }],
+      "look": [{ "rrect": [19, 15, 10, 18], "r": 2, "fill": "#1c1f24" }, { "rect": [21, 17, 6, 13], "fill": "#3a5a7a" }]
+    },
+    "laptop": {
+      "category": "electronics/devices",
+      "size": [1, 1], "color": "#9aa0a6",
+      "uses": [{ "label": "Work on {the}", "say": "work on {the}", "effects": [{ "go": "here" }, { "wait": 10 }] }],
+      "look": [{ "rect": [10, 14, 28, 18], "fill": "#9aa0a6", "stroke": "#5f6368", "width": 2 }, { "rect": [13, 17, 22, 12], "fill": "#3a5a7a" }]
+    },
+    "menu": {
+      "category": "personal",
+      "size": [1, 1], "on_top": true, "portable": true, "color": "#7b241c",
+      "uses": [{ "label": "Read {the}", "say": "read {the}", "effects": [{ "wait": 1 }] }],
+      "look": [{ "rect": [16, 13, 16, 22], "fill": "#7b241c", "stroke": "#4a1510", "width": 1 }, { "rect": [19, 17, 10, 2], "fill": "#f4d03f" }]
     },
     "tv": {
       "category": "electronics/screens",
@@ -297,21 +424,21 @@
       ]
     },
     "apple": {
-      "category": "food/fruit",
+      "category": "consumable/food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#c0392b",
-      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "becomes": "apple core" }] }],
+      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "finish": "apple core" }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#c0392b" }, { "rect": [23, 17, 2, 4], "fill": "#6b4a2b" }]
     },
     "orange": {
-      "category": "food/fruit",
+      "category": "consumable/food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#e67e22",
-      "uses": [{ "label": "Peel and eat {the}", "effects": [{ "wait": 3 }, { "becomes": "orange peel" }] }],
+      "uses": [{ "label": "Peel and eat {the}", "effects": [{ "wait": 3 }, { "finish": "orange peel" }] }],
       "look": [{ "circle": [24, 25, 6], "fill": "#e67e22" }]
     },
     "banana": {
-      "category": "food/fruit",
+      "category": "consumable/food/fruit",
       "size": [1, 1], "on_top": true, "portable": true, "color": "#f1c40f",
-      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "becomes": "banana peel" }] }],
+      "uses": [{ "label": "Eat {the}", "effects": [{ "wait": 2 }, { "finish": "banana peel" }] }],
       "look": [{ "ellipse": [24, 25, 14, 5], "fill": "#f1c40f" }]
     },
     "apple core": {
@@ -340,9 +467,9 @@
       ]
     },
     "beer": {
-      "category": "drink/alcohol",
+      "category": "consumable/drink/alcohol",
       "aliases": ["bottle of beer"], "size": [1, 1], "on_top": true, "portable": true, "color": "#7e5109",
-      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "becomes": "empty bottle" }] }],
+      "uses": [{ "label": "Drink {the}", "effects": [{ "wait": 5 }, { "finish": "empty bottle" }] }],
       "look": [{ "rrect": [21, 18, 6, 14], "r": 2, "fill": "#7e5109" }, { "rect": [23, 13, 2, 6], "fill": "#7e5109" }]
     },
     "empty bottle": {

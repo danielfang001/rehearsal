@@ -126,6 +126,34 @@ def _best(w: World):
     return t, c, r
 
 
+def routine_problems(w: World) -> list[tuple[Character, Routine, str]]:
+    """Routines with a step that can't run as written (no use, a use that isn't on the map, a place that isn't
+    there), each with the first thing wrong. The builder plans routines when they're set (draft.set_routines), so
+    these come from older scenario files with steps written by hand."""
+    from rehearsal import uses
+    out = []
+    for c in w.characters:
+        for r in c.routines:
+            for i, s in enumerate(r.steps):
+                bad = uses.problems(w, c, f"step {i + 1} (\"{s.text}\")", s.use, s.move_to, s.say, s.door)
+                if bad:
+                    out.append((c, r, bad[0]))
+                    break
+    return out
+
+
+def drop_bad_routines(w: World) -> list[str]:
+    """Leave out routines that can't run (routine_problems), each in the gap log; what was left out, in words."""
+    from rehearsal import things
+    out = []
+    for c, r, why in routine_problems(w):
+        c.routines.remove(r)
+        things.log_gap(w, {"kind": "mismatch", "severity": "refused", "asked": f"routine {c.id}: {r.what}",
+                           "blocked_by": why, "did_instead": "the routine was left out"})
+        out.append(f"{c.name}'s routine \"{r.what}\" was left out: {why}")
+    return out
+
+
 def _begin(w: World, t: int, c: Character, r: Routine) -> None:
     r.last = t
     start(w, c, Errand(goal=r.what, steps=[s.model_copy() for s in r.steps], needs=list(r.needs),
@@ -162,7 +190,7 @@ def _next(w: World, c: Character) -> None:
         if why:
             _give_up(w, c, why)
             return
-        if s.use and not uses.find(w, s.use):
+        if s.use and s.use not in uses.OWN and not uses.find(w, s.use):
             _cant(w, c, s)
             return
         used = _fill_from_use(w, s, c)

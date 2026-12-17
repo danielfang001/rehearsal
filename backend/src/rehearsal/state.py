@@ -10,7 +10,8 @@ Time is a game clock in seconds. Every action takes time (a sentence ~15s, makin
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, PrivateAttr, model_validator
+from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal.looks import Looks, fill
 
@@ -508,6 +509,17 @@ class LogLine(BaseModel):
     clip: str = ""  # the clip this line belongs to, if any
     walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
     errand: str = ""  # the goal of the errand this line was a step of ("" if none)
+    # objects that changed since the line before (taken, given, put in the bin, switched on): the map shows each
+    # change when its line plays, not all at the start or end of the turn
+    changes: list["ObjectChange"] = []
+
+
+class ObjectChange(BaseModel):
+    """One object before and after a line: None = not there (made, or finished and gone). Both are whole objects,
+    so the map can play a turn forward from its start, or work out the start from the end."""
+    id: str
+    before: dict | None = None
+    after: dict | None = None
 
 
 class Moment(BaseModel):
@@ -535,6 +547,7 @@ class Beat(BaseModel):
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
+    problem: SkipJsonSchema[str] = ""  # set by the game: what the model still got wrong; the beat only says its words
 
 
 class ClipEffect(BaseModel):
@@ -591,6 +604,8 @@ class StoryEvent(BaseModel):
 
 
 class World(BaseModel):
+    # every object as it was at the last log line (engine.log): what the next line changed is the difference
+    _objects: dict | None = PrivateAttr(default=None)
     scenario_id: str
     title: str
     premise: str  # for the player only: the situation, including what they plan to do

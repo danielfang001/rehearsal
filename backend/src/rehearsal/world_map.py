@@ -109,20 +109,26 @@ def nearest_free(w: World, target: Tile, mover: str) -> Tile | None:
 
 def resolve(w: World, where: str, mover: str) -> Tile | None:
     """Turn a place name into a free tile. Accepts a landmark ("coffee_machine"), an area
-    ("kitchen"), "near:<character id>", or "tile:x,y"."""
+    ("kitchen" or "area:kitchen"), "at:<object id>", "near:<character id>", or "tile:x,y"."""
     where = where.strip()
+    if where.startswith("area:"):  # the same as the plain name; tools and prompts have offered both
+        where = where[5:]
     if not where:
         return None
+    toward = None
+    if "|toward:" in where:  # "at:sofa|toward:7,8": the part of it nearest that tile (sit next to someone)
+        where, _, t = where.partition("|toward:")
+        toward = tuple(int(v) for v in t.split(","))
     if where.startswith("tile:"):
         x, y = (int(v) for v in where[5:].split(","))
         return nearest_free(w, (x, y), mover)
     if where.startswith("at:"):
         f = next((f for f in w.room.furniture if f.id == where[3:]), None)
         if f and f.kind in SEATS:
-            seat = free_seat(w, f, mover)
+            seat = free_seat(w, f, mover, toward)
             if seat:
                 return seat
-        return nearest_free(w, (f.x + f.w // 2, f.y + f.h // 2), mover) if f else None
+        return nearest_free(w, toward or (f.x + f.w // 2, f.y + f.h // 2), mover) if f else None
     if where.startswith("near:"):
         other = next((c for c in w.characters if c.id == where[5:]), None)
         return nearest_free(w, tuple(other.pos), mover) if other else None
@@ -149,14 +155,17 @@ def resolve(w: World, where: str, mover: str) -> Tile | None:
     return None
 
 
-def free_seat(w: World, f, mover: str) -> Tile | None:
-    """A free spot on a seat: next to whoever already sits there, else the one closest to the mover."""
+def free_seat(w: World, f, mover: str, toward: Tile | None = None) -> Tile | None:
+    """A free spot on a seat: the one nearest `toward` if given (sit next to Nani), else next to whoever already
+    sits there, else the one closest to the mover."""
     others = {tuple(c.pos) for c in w.characters if c.id != mover and c.status == "present"}
     spots = [(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)]
     free = [t for t in spots if t not in others]
     if not free:
         return None
     me = next((tuple(c.pos) for c in w.characters if c.id == mover), free[0])
+    if toward:
+        return min(free, key=lambda t: (dist(t, toward), dist(t, me)))
     sitting = [t for t in spots if t in others]
     if sitting:
         return min(free, key=lambda t: (min(dist(t, s) for s in sitting), dist(t, me)))
@@ -182,8 +191,10 @@ def area_of(room: Room, t: Tile) -> str:
 
 
 def nearest_landmark(room: Room, t: Tile) -> str:
-    """The closest landmark on the same floor (any, if that floor has none)."""
+    """The closest landmark on the same floor (any, if that floor has none); "" on a map with no landmarks."""
     same = [s for s in room.spots if room.floor_at(tuple(room.spots[s])) is room.floor_at(t)] or list(room.spots)
+    if not same:
+        return ""
     return min(same, key=lambda s: hypot(room.spots[s][0] - t[0], room.spots[s][1] - t[1]))
 
 

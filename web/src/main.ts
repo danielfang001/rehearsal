@@ -196,6 +196,7 @@ const act = (a: PlayerAction, label: string) => {
   if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
   return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked, leak_check: $<HTMLInputElement>("leakCheck").checked }), label);
 };
+if (import.meta.env.DEV) (window as unknown as { act: typeof act }).act = act; // for test scripts: act as the page does, then play the turn
 
 let refocus = false; // put the cursor back in the box afterwards only if you were typing
 
@@ -307,9 +308,22 @@ function showPreview(p: ActionPlan, editing = false) {
     : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
   // Plan detail (settings): the summary only, the steps, or also how each step runs (docs/PLANS.md)
   const detail = $<HTMLSelectElement>("planDetail").value;
-  const how = (s: PlanStep) => detail !== "full" ? "" : `<div class="muted small how">${esc([
-    s.use ? `uses ${s.use}` : "", s.checks?.length ? `checks ${s.checks.join(", ")}` : "", `if it fails: ${s.if_fails ?? "stop"}`,
-  ].filter(Boolean).join(" · "))}</div>`;
+  // Full: everything about the step that runs. A step the planner couldn't get right (no use, a use that isn't
+  // there) shows why at every level: it won't run
+  const how = (s: PlanStep) => {
+    const problem = s.problem ? `<div class="problem">won't happen: ${esc(s.problem)}</div>` : "";
+    if (detail !== "full") return problem ? `<div class="muted small how">${problem}</div>` : "";
+    const parts = [
+      s.move_to ? `walks to ${s.move_to}` : "stays put",
+      s.door ? `door ${s.door}${s.through ? ", going through" : ""}` : "",
+      s.use ? `uses ${s.use}` : "",
+      s.conditions?.length ? `changes ${s.conditions.map((c) => `${c.thing}: ${c.condition}`).join(", ")}` : "",
+      `${s.minutes} min`,
+      s.checks?.length ? `checks ${s.checks.join(", ")}` : "",
+      `if it fails: ${s.if_fails ?? "stop"}`,
+    ].filter(Boolean).join(" · ");
+    return `<div class="muted small how">${esc(parts)}${problem}</div>`;
+  };
   el.innerHTML = `<div class="summary">${editing ? "Steps left: " : "You "}${esc(p.summary)}</div>
     ${detail === "summary" ? "" : `<ol>${p.steps.map((s, i) => `<li><div class="srow">${step(s, i)}${add(s, i)}${x(i)}</div>${how(s)}${says(s, i)}</li>`).join("")}</ol>`}
     <div class="meta">Takes about ${mins} plus walking. Your action might be interrupted.</div>

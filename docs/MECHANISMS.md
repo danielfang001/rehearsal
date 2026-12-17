@@ -180,9 +180,9 @@ person stays where they are, whatever the text says. If a line's action sounds l
   - `through`: true means you go through the door, and closing it leaves you on the far side
   - minutes for the step itself
 - The planner is told where each person is and what they're sitting on, and which area each object is in.
-  A step done with or next to someone goes to `near:<id>` (or their seat, for sitting). After planning,
-  `check_plan` makes sure of it: if a step says "next to Alex" but its place is more than 2 tiles from Alex,
-  it's changed to Alex.
+  A step done with or next to someone goes to `near:<id>`; to sit beside someone, the planner picks the free spot
+  beside them from SEATS. Every step does exactly one use (go, say and wait are uses too); the plan is checked
+  and sent back to the planner until it's right, never repaired by the game (docs/PLANS.md).
 - A step or line can change objects' **conditions** (`conditions`: [{thing, condition}]): "half-eaten", "gone cold";
   "gone" when it's finished. Handing over, eating or putting down is a use of the thing in hand (section 16).
 - Menu items (right-click on things) are ready-made one-step plans.
@@ -562,10 +562,14 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   it also decides which side of the doorway you end up on.
 - **The builder** makes portable things and containers with `make_object` (`portable`, `contains`; the kinds
   that go inside must exist first), and `look` lists what's in each container.
-- **The thing check** (`scenes.check_things`): after a scene is written line by line, one more call compares
-  what the lines say with what they record ("finishes his apple" but no Eat use and no condition "gone"). The
-  missing use or condition is added before the scene happens, and each catch goes in the gap log (kind
-  "mismatch"). It only runs when someone in the scene holds something or a line uses an object.
+- **What people do in a scene is planned like the player's Do** (docs/PLANS.md). The scene's model writes only
+  the story: who says what, when, and what each person does in plain words ("takes a beer from the cooler and
+  hands it to Marcus"), and errands as goals. Then the same planner as the player's turns every action in the
+  scene into steps, in one call (`scenes.carry_out`, `actions.plan_all`; none if nobody does anything). Each
+  step does one use; mistakes go back to the planner. A beat split into several steps plays as one beat per step;
+  a beat that can't be planned only says its line; an errand that can't doesn't start. Each refusal goes in the
+  gap log (kind "mismatch", severity "refused"). The game never fills in a use itself (CLAUDE.md, "Reject, don't
+  patch").
   The base catalog has a fruit bowl, and apples, oranges and bananas that leave a core or peel when eaten.
 
 ## Known gaps
