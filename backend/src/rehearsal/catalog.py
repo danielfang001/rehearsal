@@ -211,11 +211,15 @@ class Effect(BaseModel):
                                                "person's hands: a coffee")
     take_out: str | None = Field(None, description="one object of this kind comes out of the object, into the "
                                                    "person's hands")
+    on_held: bool | None = Field(None, description="Not a block: set with one block in the same effect so that "
+                                 "block acts on the thing in hand the use needs (if_holding), not on this object. "
+                                 '"Pour {held} on {the}" on a TV: {"state": "wet"} for the TV, {"finish": "", '
+                                 '"on_held": true} for the drink.')
 
     @model_validator(mode="after")
     def _one(self):
-        if len(self.model_dump(exclude_none=True)) != 1:
-            raise ValueError("an effect is exactly one of: " + ", ".join(Effect.model_fields))
+        if len(self.model_dump(exclude_none=True, exclude={"on_held"})) != 1:
+            raise ValueError("an effect is exactly one of: " + ", ".join(f for f in Effect.model_fields if f != "on_held"))
         return self
 
 
@@ -246,6 +250,8 @@ class Use(BaseModel):
             raise ValueError(f"use {self.label!r}: `say` has {len(self.say)} parts but the use has {walks} walks")
         if any(e.drop == "*" for e in self.effects) and not self.if_holding:
             raise ValueError(f"use {self.label!r}: drop * needs if_holding")
+        if any(e.on_held for e in self.effects) and not self.if_holding:
+            raise ValueError(f"use {self.label!r}: on_held needs if_holding (what's in hand)")
         return self
 
 
@@ -257,6 +263,32 @@ class Category(BaseModel):
     desc: str = ""
     defaults: dict = {}
     requires: list[str] = []
+
+
+REACTION_BLOCKS = {"state", "becomes", "add", "remove", "gone", "noise", "finish"}  # what a reaction may do to its object
+
+
+class Reaction(BaseModel):
+    """What happens by itself, with nobody choosing it (docs/FREEDOM.md, layer 3): "water near electronics breaks
+    them". It belongs to a kind or category (`on`) and fires when one of them is in a state (`when_state`), or within
+    `radius` tiles of a kind or category (`near`, in `near_state` if set). Its effects happen to the one that reacts,
+    once per object (and per thing it's near). Run after every use (reactions.react)."""
+    label: str
+    on: str
+    when_state: str = ""
+    near: str = ""
+    near_state: str = ""
+    radius: int = 1
+    effects: list[Effect]
+
+    @model_validator(mode="after")
+    def _ok(self):
+        if bool(self.when_state) == bool(self.near):
+            raise ValueError(f"reaction {self.label!r}: give exactly one of when_state and near")
+        bad = [f for e in self.effects for f in e.model_dump(exclude_none=True) if f not in REACTION_BLOCKS]
+        if bad or not self.effects:
+            raise ValueError(f"reaction {self.label!r}: effects may only be {sorted(REACTION_BLOCKS)}")
+        return self
 
 
 class Kind(BaseModel):
@@ -304,7 +336,7 @@ class Kind(BaseModel):
         if self.on_top and self.solid:
             raise ValueError("something that stands on a table (on_top) can't be solid; the table under it is")
         named = set(self.state_rules) | (set(self.look) if isinstance(self.look, dict) else set())
-        named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state}
+        named |= {u.if_state for u in self.uses if u.if_state} | {e.state for u in self.uses for e in u.effects if e.state and not e.on_held}
         named |= {r.after.to for r in self.state_rules.values() if r.after}
         if self.states and not named <= set(self.states):
             raise ValueError(f"unknown states {sorted(named - set(self.states))}; this kind has {self.states}")
@@ -322,7 +354,7 @@ def finishing(k: Kind) -> list:
 
 
 def leftover(u) -> str | None:
-    return next((e.finish for e in u.effects if isinstance(e.finish, str)), None)
+    return next((e.finish for e in u.effects if isinstance(e.finish, str) and not e.on_held), None)
 
 
 def _check_adds(kinds: dict) -> None:
@@ -415,6 +447,10 @@ def load(path: Path = FILE) -> Catalog:
 
 
 MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
+# Uses, kinds and reactions written during play (writer.py): kept, so a rule written once works from then on.
+PLAYED = Path(os.environ.get("REHEARSAL_PLAYED") or MINE / "_played.json")
+PLAYED_USES: list[tuple[str, "Use"]] = []  # (kind or category, use)
+REACTIONS: list["Reaction"] = []
 
 CATALOG = load()
 CATEGORIES = CATALOG.categories
@@ -460,7 +496,39 @@ def resolve(k: Kind) -> Kind:
 
 def _put(name: str, raw: Kind) -> None:
     RAW[name] = raw
-    KINDS[name] = resolve(raw)
+    KINDS[name] = k = resolve(raw)
+    cats = set(chain(k.category, k.also))
+    extra = [u for on, u in PLAYED_USES if (on == name or on in cats or any(c.rsplit("/", 1)[-1] == on for c in cats))
+             and all(x.label != u.label for x in k.uses)]
+    if extra:  # uses written during play go on top of its own and its categories' (a new list: categories share theirs)
+        states = {e.state for u in extra for e in u.effects if e.state and not e.on_held} | {u.if_state for u in extra if u.if_state}
+        KINDS[name] = k.model_copy(update={"uses": [*k.uses, *extra],
+                                           "states": [*k.states, *sorted(states - set(k.states))] if k.states else []})
+
+
+def _read_played() -> dict:
+    try:
+        return json.loads(PLAYED.read_text()) if PLAYED.exists() else {}
+    except ValueError as e:
+        logging.getLogger("rehearsal").warning("%s skipped: %s", PLAYED, e)
+        return {}
+
+
+def save_played(objects: dict[str, dict], uses: list[tuple[str, "Use"]], reactions: list["Reaction"]) -> None:
+    """Keep what the writer made during play (writer.py) and add it now: new kinds, uses on kinds or categories,
+    reactions."""
+    d = _read_played()
+    d.setdefault("objects", {}).update(objects)
+    d.setdefault("uses", []).extend({"on": on, "use": u.model_dump(exclude_none=True, exclude_defaults=True)} for on, u in uses)
+    d.setdefault("reactions", []).extend(r.model_dump(exclude_defaults=True) for r in reactions)
+    PLAYED.parent.mkdir(parents=True, exist_ok=True)
+    PLAYED.write_text(json.dumps(d, indent=1) + "\n")
+    PLAYED_USES.extend(uses)
+    REACTIONS.extend(reactions)
+    add_entries(objects)
+    for name in list(RAW):
+        _put(name, RAW[name])
+    _derive()
 
 
 def defaults_of(category: str, also: list[str] = ()) -> dict:
@@ -534,6 +602,14 @@ def reload() -> None:
     KINDS.clear()
     RAW.clear()
     TILES.clear()
+    played = _read_played()
+    try:
+        PLAYED_USES[:] = [(x["on"], Use.model_validate(x["use"])) for x in played.get("uses", [])]
+        REACTIONS[:] = [Reaction.model_validate(x) for x in played.get("reactions", [])]
+    except (ValueError, ValidationError, KeyError) as e:
+        logging.getLogger("rehearsal").warning("%s skipped: %s", PLAYED, e)
+        PLAYED_USES.clear()
+        REACTIONS.clear()
     for n, k in CATALOG.objects.items():
         _put(n, k)
         bad = finish_problems(n, KINDS[n])
@@ -553,6 +629,8 @@ def reload() -> None:
                     _put(kind, RAW[kind].model_copy(update={"aliases": [*RAW[kind].aliases, other]}))
         except (ValueError, ValidationError) as e:
             logging.getLogger("rehearsal").warning("catalog/mine/%s skipped: %s", p.name, e)
+    if PLAYED.parent != MINE:  # kept somewhere else (tests): its new kinds aren't in the loop above
+        add_entries(played.get("objects"))
     _derive()
 
 

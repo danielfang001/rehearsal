@@ -33,23 +33,27 @@ def _applies(w: When | None, f: Furniture) -> bool:
     return True
 
 
-def held(u: Use, who: Character | None) -> str:
-    if not u.if_holding or not who:
-        return ""
-    if u.if_holding == "*":
-        return who.holding[0] if who.holding else ""
-    from rehearsal.things import bare
-    want = bare(u.if_holding)
-    return next((h for h in who.holding if want == bare(h) or want in bare(h)), "")
+def held_thing(u: Use, who: Character | None, w: World | None) -> Furniture | None:
+    if not u.if_holding or not who or not w:
+        return None
+    from rehearsal import things
+    hs = things.held(w, who)
+    return next((t for t in hs if u.if_holding == "*" or matches(t, u.if_holding)), None)
 
 
-def uses_of(f: Furniture, who: Character | None = None, w: World | None = None) -> list[Use]:
+def held(u: Use, who: Character | None, w: World | None) -> str:
+    from rehearsal.things import describe
+    t = held_thing(u, who, w)
+    return describe(t) if t else ""
+
+
+def uses_of(f: Furniture, who: Character | None = None, w: World | None = None, every_state: bool = False) -> list[Use]:
     k = KINDS.get(f.kind)
     if not k or f.inside or (who is not None and f.held_by and f.held_by != who.id):
         return []
     st = state_of(f)
-    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (not u.if_state or u.if_state == st)
-            and (who is None or not u.if_holding or held(u, who))
+    return [u for u in k.uses + _free(f, k, w) if _applies(u.when, f) and (every_state or not u.if_state or u.if_state == st)
+            and (who is None or not u.if_holding or held(u, who, w))
             and (who is None or u.if_carried is None or (f.carried_by == who.id) == u.if_carried)]
 
 
@@ -128,6 +132,7 @@ def plan(f: Furniture, u: Use, here: str = "", person: tuple[str, str] | None = 
                 move_to=ps[-1].move_to, door=next((p.door for p in ps if p.door), ""), minutes=sum(p.minutes for p in ps))
 
 
+NEW = "new:"  # docs/FREEDOM.md, layer 2
 HELD = "held:"
 
 
@@ -154,7 +159,8 @@ def valid_held(w: World, r: str, who: Character) -> bool:
     label = label.partition("@")[0]
     for kd, k in KINDS.items():
         if k.portable and (kd == want or in_category(kd, want)):
-            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)):
+            if any(u.label == label for u in uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w,
+                                                         every_state=True)):
                 return True
     return False
 
@@ -200,8 +206,11 @@ def held_listing(w: World, who: Character) -> str:
         if not k or not k.portable:
             continue
         kinds += [left for u in k.uses if (left := leftover(u)) and left not in kinds]
-        us = uses_of(Furniture(id="", kind=kd, x=0, y=0, held_by=who.id), w=w)
-        names = [u.label + ("@<person id>" if u.for_each_person else "") for u in us if u.effects]
+        f = Furniture(id="", kind=kd, x=0, y=0, held_by=who.id)
+        us = uses_of(f, w=w, every_state=True)
+        names = [u.label + ("@<person id>" if u.for_each_person else "")
+                 + (f" (when {u.if_state})" if u.if_state and u.if_state != state_of(f) else "")
+                 for u in us if u.effects]
         if names:
             out.append(f"{kd} ({k.category}): " + " | ".join(names))
     return "; ".join(out)
@@ -249,6 +258,12 @@ def problems(w: World, who: Character, name: str, use: str, move_to: str = "", s
         out.append(f'{name} is "go" but has no move_to.')
     elif u == "say" and not says.strip():
         out.append(f'{name} is "say" but says nothing: write the words.')
+    elif u.startswith(NEW):
+        target, _, does = u[len(NEW):].partition(":")
+        if not does.strip():
+            out.append(f'{name}: {u!r} should be "new:<object id or kind>:<what the step does to it>".')
+        elif not any(f.id == target for f in [*w.room.furniture, *w.things]) and target not in KINDS:
+            out.append(f"{name}: {u!r}: {target!r} isn't an object id or a kind.")
     elif u.startswith(HELD) and not valid_held(w, u, who):
         out.append(f"{name}: {u!r} isn't one of the HELD USES.")
     elif u not in OWN and not u.startswith(HELD) and not known(w, u):
@@ -284,7 +299,7 @@ def plan_of(w: World, r: str, who: Character | None = None) -> Plan | None:
         return None
     f, u, pid = found
     p = next((c for c in w.characters if c.id == pid), None)
-    ps = plans(f, u, person=(p.id, p.name) if p else None, item=held(u, who))
+    ps = plans(f, u, person=(p.id, p.name) if p else None, item=held(u, who, w))
     return ps[min(part_of(r) or 1, len(ps)) - 1]
 
 
@@ -312,7 +327,8 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
     f, u, pid = found
     ps = parts(u)
     effects = ps[min(part_of(r) or 1, len(ps)) - 1]
-    item = held(u, who)
+    thing = held_thing(u, who, w)
+    item = held(u, who, w)
     if u.if_holding and not item:
         log_.warning("%s can't %r: not holding %s", who.id, r, u.if_holding)
         return ""
@@ -325,11 +341,16 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
                 w.clock += secs
             if n:
                 done.append(f"{who.name} went over {n} tiles")
+        elif e.on_held:
+            if thing in w.things:  # still in hand (an earlier block may have used it up)
+                _effect(w, who, thing, e, item, other, done)
         else:
             _effect(w, who, f, e, item, other, done)
     from rehearsal.engine import fill_needs
     fill_needs(who, fill(u.label, f))
-    return "; ".join(done)
+    from rehearsal.reactions import react
+    more = react(w, who)
+    return "; ".join(done + ([more] if more else []))
 
 
 def _effect(w: World, who: Character, f: Furniture, e, item: str, other: Character | None, done: list[str]) -> None:
@@ -456,12 +477,14 @@ def _beside(w: World, f: Furniture) -> tuple[int, int] | None:
 def listing(w: World, things: list[Furniture]) -> str:
     out = []
     for f in things:
-        us = [u for u in uses_of(f, w=w) if u.effects]
+        us = [u for u in uses_of(f, w=w, every_state=True) if u.effects]
         if not us:
             continue
         from rehearsal import things as _t
-        st = ", ".join(x for x in (state_of(f), _t.contents(w, f) if f.filled else "", f.condition) if x)
+        now = state_of(f)
+        st = ", ".join(x for x in (now, _t.contents(w, f) if f.filled else "", f.condition) if x)
         names = [u.label + ("@<person id>" if u.for_each_person else "")
+                 + (f" (when {u.if_state})" if u.if_state and u.if_state != now else "")
                  + (f" (if holding {'something' if u.if_holding == '*' else u.if_holding})" if u.if_holding else "")
                  + (" (if pushing or carrying it)" if u.if_carried else " (if not pushing or carrying it)" if u.if_carried is False else "")
                  + ("" if leftover(u) is None else f" (finishes it, leaves {leftover(u)})" if leftover(u) else " (finishes it, nothing left)")

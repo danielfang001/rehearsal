@@ -1,0 +1,41 @@
+{
+  "objects": {
+    "glass wall": {
+      "category": "structure/walls",
+      "letter": "=",
+      "solid": true,
+      "see_through": true,
+      "color": "#a9d6f5",
+      "blocks_sound": true,
+      "in_wall": true,
+      "look": [
+        {
+          "rect": [
+            0.0,
+            16.0,
+            "w",
+            16.0
+          ],
+          "fill": "#a9d6f5",
+          "stroke": "#7aa9c9",
+          "when": {
+            "wall": "flat"
+          }
+        },
+        {
+          "rect": [
+            16.0,
+            0.0,
+            16.0,
+            "h"
+          ],
+          "fill": "#a9d6f5",
+          "stroke": "#7aa9c9",
+          "when": {
+            "wall": "upright"
+          }
+        }
+      ]
+    }
+  }
+}

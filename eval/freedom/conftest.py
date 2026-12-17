@@ -13,12 +13,14 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+OUT = HERE / "runs" / time.strftime("%Y-%m-%d_%H%M%S")
+# uses, kinds and reactions written during these runs are kept with the run, not in your catalog (writer.py)
+os.environ.setdefault("REHEARSAL_PLAYED", str(OUT / "played.json"))
 
 from game import Game  # noqa: E402  (sets REHEARSAL_CATALOG_MINE before rehearsal loads)
 from rehearsal import llm  # noqa: E402
 
 RUNS = int(os.environ.get("FREEDOM_RUNS", "1"))
-OUT = HERE / "runs" / time.strftime("%Y-%m-%d_%H%M%S")
 
 
 def pytest_collection_modifyitems(config, items):

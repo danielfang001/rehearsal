@@ -111,6 +111,7 @@ export interface PlanStep {
   text: string; move_to: string; door: string; minutes: number;
   use?: string; // "<object id>:<use>", e.g. "apple_1:Give {the} to {name}@grandma"
   conditions?: { thing: string; condition: string }[];
+  brings_out?: { what: string; from_where: string }[];
   say?: string;
   checks?: string[]; // e.g. "here:marcus", "has:cooler:beer"
   if_fails?: "stop" | "skip";

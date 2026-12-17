@@ -29,8 +29,12 @@ def held(w: World, c: Character) -> list[Furniture]:
 
 
 def refresh(w: World) -> None:
+    """What each person holds, in words, with its state and condition: "a beer (half full)". It's what they and
+    anyone who sees them know about it (perception.perceive)."""
+    from rehearsal.uses import state_of
     for c in w.characters:
-        c.holding = [describe(t) for t in held(w, c)]
+        c.holding = [name(t) + (f" ({', '.join(x for x in (state_of(t), t.condition) if x)})" if state_of(t) or t.condition else "")
+                     for t in held(w, c)]
 
 
 def find(w: World, fid: str) -> Furniture | None:
@@ -211,7 +215,7 @@ def take_out(w: World, c: Character, box: Furniture, kind: str) -> Furniture | N
     return t
 
 
-def migrate(w: World) -> None:
+def set_up(w: World) -> None:
     fill(w)
     for c in w.characters:
         if c.holding and not held(w, c):

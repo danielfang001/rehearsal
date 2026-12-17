@@ -1,0 +1,56 @@
+{
+  "objects": {
+    "dresser": {
+      "category": "furniture/storage",
+      "aliases": [
+        "chest of drawers",
+        "dressing table"
+      ],
+      "size": [
+        2,
+        1
+      ],
+      "solid": true,
+      "color": "#7a5634",
+      "surface": true,
+      "look": [
+        {
+          "rect": [
+            2.0,
+            4.0,
+            "w-4",
+            "h-8"
+          ],
+          "fill": "#7a5634",
+          "stroke": "#4e3520",
+          "width": 2.0
+        },
+        {
+          "line": [
+            4.0,
+            "h/2",
+            "w-4",
+            "h/2"
+          ],
+          "stroke": "#4e3520"
+        },
+        {
+          "circle": [
+            "w/4",
+            "h/2+8",
+            2.0
+          ],
+          "fill": "#c9a24a"
+        },
+        {
+          "circle": [
+            "3*w/4",
+            "h/2+8",
+            2.0
+          ],
+          "fill": "#c9a24a"
+        }
+      ]
+    }
+  }
+}

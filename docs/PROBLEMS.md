@@ -10,23 +10,29 @@ back), a named freedom or replica test with how many runs must pass when only a 
 playthrough step when it's on screen. If the test doesn't exist yet, say so ("to write: ..."). When the check
 passes, the entry is removed; git keeps its history. Keep the pattern's general fix and lesson.
 
+An entry can start with only what was seen and status "unchecked", when there's no time to look further (an AI
+playtest that logs several at once). It gets its cause, fix and check when someone looks.
+
 Each entry has one or more pattern tags. When a tag collects several entries, look for one general fix instead of
-patching each case. Status is one of: open, partly fixed, or predicted (found by reading code, not seen in play;
-wait for play before fixing). Add new entries at the top of "Entries". Keep the proposed fix as it was written,
-even after a different fix is made: write what was done under "Done".
+patching each case. Status is one of: unchecked (seen, not looked into yet), open, partly fixed, or predicted
+(found by reading code, not seen in play; wait for play before fixing). Add new entries at the top of "Entries".
+Keep the proposed fix as it was written, even after a different fix is made: write what was done under "Done".
 
 ## Patterns
 
 **invented world: the model writes things the game doesn't have.** The scene writer fills gaps with plausible
-details: music that isn't playing, a roll nobody had. No open entries; the general fix is still to do.
+details: music that isn't playing, a roll nobody had. Entries: Dad and the oven; the writer's uses that change
+nothing. The general fix is still to do. Done: a thing
+someone takes out is `brings_out`, judged by a model before it appears, not a condition (docs/OBJECTS.md).
 - General fix in sight: the prompt states what's absent as well as what's there ("quiet: no TV or music on"),
   and a check after the scene catches lines naming things that don't exist (as the object check does now).
 
 **name matching: code decides by reading words.** Code turns a name or a piece of text into a choice (a kind, a use,
 a person) by comparing words: equal, ends with, contains. It works for the names its author thought of and breaks on
 the rest ("a pint" isn't a beer, "an apple pie" would be an apple). Done: a thing's kind from its name
-(`things.kind_for`). Found by reading code, still open: label conditions in the catalog (`When.label`), finding held
-things by substring (`things.find_held`, `uses.held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a
+(`things.kind_for`); what a use needs in hand, matched on the object by kind or category (`uses.held_thing`). Found by
+reading code, still open: label conditions in the catalog (`When.label`), finding held things by substring
+(`things.find_held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a
 use's label, the area-name floor colours in the browser, the music track picked from words like "cafe" or
 "office" in the title, setting and area names (`web/src/music.ts`, `trackFor`).
 - General fix (started): `pick.pick` asks a small model (Haiku) to choose one of a list by meaning, checks the
@@ -46,13 +52,165 @@ only refuse the beat or stand in "act"/"wait". Entries: Mom opens the oven.
 - General fix: give each place the objects and uses for what people do there; the freedom tests show where. For
   maps the builder makes, the fix is in the builder: see BUILDER_PROBLEMS.md.
 
+**page: what the player sees on screen.** Panels, menus, bubbles, text that's hidden, cut or misleading. Found by
+playing in the browser, not by tests on the engine. Entries: the private word, the timeline, the bubbles, the
+repeated thought.
+
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: the whiteboard, the TV
-and window, beds.
+and window, beds, the pot on the stove.
+- General fix (started): the planner asks for the use instead of stretching one (`new:<object>:<what>`), and a
+  model writes it from blocks, checked and saved (docs/FREEDOM.md, layer 2).
 
 This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
+
+### Dad talks about Mom at the oven, which he can't hear
+- **Seen:** 2026-12-17, eval/lab sequence "beer" (Thanksgiving, writer on): asked how much beer is left, Dad said
+  "Half" (right), then "Sounds like your mother's guarding the oven again". He's on the sofa; nothing he hears or
+  sees puts anyone at the oven. The sequence's answer checker counted it against what he perceives.
+- **Tags:** invented world
+- **Cause:** not checked in the code yet. The scene writer seems to fill in what it expects at Thanksgiving (Mom at
+  the oven) rather than what Dad perceives.
+- **Proposed fix:** the pattern's general fix: tell the scene writer what each person can't perceive as well as
+  what they can, and check lines that claim to hear or see something against `perception.perceive`.
+- **Check:** `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k sequences` passes 3 of 3 with no answer
+  against perception.
+- **Status:** open. Waits: seen once, a side remark; the cause still has to be checked.
+
+### "Ask Dad for a private word" says it where you stand, so someone else answers
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). I was in the kitchen, Dad on the living room sofa. His right-click menu item "Ask Dad for a
+  private word" put "Hey Dad, do you have a minute? Could we talk somewhere quieter?" in the Say box and said it
+  there, in the kitchen. Mom answered instead. "Walk over to Dad" then a line worked.
+- **Tags:** page
+- **Status:** unchecked
+
+### Mom said Dad had been outside for twenty minutes; the map showed him on the sofa
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns), 5:35 PM. Mom: "Your father's not in here, he's been 'checking the yard' for twenty minutes."
+  Dad was on the living room sofa the whole time, on the map and in his panel.
+- **Tags:** invented world
+- **Status:** unchecked
+
+### The stove is off while Mom cooks gravy on it, and has no "stir"
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Right-click on the stove: "Turn the stove on / Walk over to the stove / Do something with the
+  stove…". The gravy pot exists (typing "keep stirring the gravy" planned it "at the gravy pot"), but nothing on
+  the menu says stir.
+- **Tags:** scenario text contradicts the map, game can't
+- **Status:** unchecked
+
+### The pause line says things the log never shows
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). After turn 1: "Mom hands the player the gravy to stir"; the log has only her line "Stir
+  this", and the player never held the gravy. The player can't tell whether the pause line or the log is true.
+- **Tags:** fake success
+- **Status:** unchecked
+
+### The timeline panel loses its names and covers the kitchen
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). From turn 3 the names on the left of the timeline (top right) are cut ("ou", "lom", "ad"),
+  from turn 4 they're gone. The panel covers the top right corner of the kitchen, where the stove is.
+- **Tags:** page
+- **Status:** unchecked
+
+### Speech bubbles of people side by side overlap
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). At the default zoom bubbles and name tags are too small to read; scrolling to zoom in fixes
+  that. But Dad's and my bubbles, standing next to each other, overlap and the words mix, even zoomed in and with
+  hover (which brings a faded bubble back). The log has the words, so it's readable there.
+- **Tags:** page
+- **Status:** unchecked
+
+### The same thought shows twice
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Mom's thoughts: "Kids whispering behind my back -3" and again "-2", and "Kid wants a serious
+  talk -6" and again "-2". Maybe meant (two events), but it reads as a repeat.
+- **Tags:** page
+- **Status:** unchecked
+
+### A thing's kind was guessed from the last word of its name
+- **Seen:** 2026-12-17, reading code (`things.kind_for`): "a pint", "a lager", "a zippo" became plain things with
+  no uses; only names ending in a kind's name worked ("a cold beer").
+- **Tags:** name matching
+- **Cause:** `kind_for` matched a kind's name or alias exactly, then the kind the name ended with.
+- **Fix:** exact names stay; anything else goes to `pick.pick`, which asks Haiku which carried kind it is or
+  "none". Checked by meaning, not words. With no model (mock), it stays a plain thing for the drawer to make.
+- **Status:** fixed. Test of 21 names: old rule 14 right, Haiku 20 (the miss: `glass` isn't a carried kind, so it
+  wasn't offered). About 2 s per new name with a warm Haiku; answers are kept, so a name costs one call.
+
+### The writer saves uses that change nothing anyone reads
+- **Seen:** 2026-12-17, eval/lab sequences with the writer in the game: it saved "Click {held} at {the}, but nothing
+  happens" on the TV (only a noise) and "Nudge {the} out of sight with your foot" on trash (a state "pushed out of
+  sight" that nothing reads). They're saved for good, so they pile up in every kind's list.
+- **Tags:** invented world
+- **Cause:** `writer.problems` checks that kinds exist and nothing comes from nothing, not whether a use is worth
+  keeping; the prompt asks for uses that change the world, but nothing checks it.
+- **Proposed fix:** a second model reviews each new use before it's saved ("does this change something people or
+  rules care about, and is it true in general?"); a page to see and remove what was written.
+- **Check:** to write: run eval/lab/sequences_lab.py 2 and list `played.json`; no use whose only effects are wait,
+  noise, or a state nothing reads.
+- **Status:** open. Waits: they don't break play, only clutter the lists.
+
+### Nothing puts a thing on top of another object: the pot on the stove, the note on the counter
+- **Seen:** 2026-12-17, eval/lab: "set the pot on the stove" left the pot where it was; "leave the note on the
+  counter" put it on the floor beside the counter.
+- **Tags:** game can't
+- **Cause:** `put` puts the thing beside the person, `add` beside the object; no block puts a thing onto a named
+  object (catalog.Effect).
+- **Proposed fix:** a block that puts the object (or, with `on_held`, the thing in hand) onto the object the use
+  is on.
+- **Check:** to write: a test in backend/tests that a use with that block leaves the pot on the stove's tile.
+- **Status:** open. Waits: one block; today's maps only miss it for pots and notes.
+
+### "Carve the turkey" makes the turkey disappear
+- **Seen:** 2026-12-17, eval/lab: after carving, the turkey was gone.
+- **Tags:** game can't
+- **Cause:** the turkey's "Carve {the}" use ends with `finish: ""` (catalog/base.json).
+- **Proposed fix:** carving changes it (`becomes: carved turkey`, or a state), not uses it up.
+- **Check:** to write: a test in backend/tests that after Carve the turkey is still in the world.
+- **Status:** open. Waits: one catalog entry.
+
+### Only the first person keeps what they carry when a map loads
+- **Seen:** 2026-12-17, bank heist (built by the builder): Hank's cigarette and lighter and Tess's cheque and phone
+  were gone at the start; only Dolores (listed first) held her keycard and phone. Hank's 3:55 smoke then failed
+  ("no cigarette"), so the heist's main time window never opened.
+- **Tags:** game can't
+- **Cause:** `things.set_up` (things.py:249) loops over people and calls `make` for each item; `make` calls
+  `refresh` (things.py:39), which rewrites every person's `holding` from the objects that exist. After Dolores's
+  first item, everyone else's `holding` text is wiped before the loop reaches them.
+- **Proposed fix:** in `set_up`, read every person's `holding` text first, then make the objects.
+- **Check:** to write: a test in backend/tests that loads a scenario where two people hold things and both still
+  hold them.
+- **Status:** open
+
+### Walking "at" a closed door puts you in the doorway, inside the building
+- **Seen:** 2026-12-17, bank heist: from the alley, "knock on the steel back door" planned `go at:back_door` and
+  put the player on the door's own tile. Hank, inside, "saw" the knock and the words through a closed steel door
+  and told the player "staff only back here".
+- **Tags:** world
+- **Cause:** `at:<id>` for an object in a wall resolves to the door's tile; standing there counts as inside both
+  rooms for sight and sound.
+- **Proposed fix:** `at:` an in-wall object means the free tile beside it on the mover's side.
+- **Check:** to write: a test in backend/tests that `at:` a closed door, from outside, lands outside, and that
+  someone inside the closed room doesn't see the mover.
+- **Status:** open
+
+### A folded scene says someone did something they didn't do
+- **Seen:** 2026-12-17, bank heist: the scene summary said "Dolores... hangs the keycard back round her neck", but
+  the keycard stayed on the break room table and her hands held only her phone.
+- **Tags:** invented world
+- **Cause:** a folded scene (not played line by line) is prose plus effects; nothing checks that what the prose
+  says happened has a matching change in the world. To confirm where the check should go.
+- **Proposed fix:** a summary may only state physical actions that its effects or errands carry out; check it at
+  the door and send it back otherwise.
+- **Check:** to write: a replay or freedom test of the bank's 3:50 phone call, 3 runs, where the summary and the
+  keycard's place agree.
+- **Status:** open
+
+### A story event fires late during a long wait
+- **Seen:** 2026-12-17, bank heist: a 14-minute wait from 3:37; Ida's coins spill (set for 3:41) appears in the
+  log after Dolores's 3:50 phone call.
+- **Tags:** time
+- **Cause:** not checked yet; likely events are fired after the wait's routines rather than at their minute.
+- **Proposed fix:** to decide once the cause is checked.
+- **Check:** to write: a test in backend/tests that an event inside a wait is logged at its own minute, in order.
+- **Status:** predicted
 
 ### "Write on the whiteboard" refused, though the whiteboard has that use
 - **Seen:** 2026-12-17, replica part 1 (office, built by the builder): the player's "write on the whiteboard" was
@@ -136,6 +294,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Check:** replica (`uv run python ../eval/replica/run.py --only thanksgiving`): "open the oven and check the
   turkey" passes. To write: a freedom test where Mom and Priya work in the kitchen, passing when none of their beats
   that name an object is planned as "act" or "wait", 3 of 3.
+- **Done (2026-12-17):** the planner sees every state's uses ("Close the oven (when open)"), so a scene can open the
+  oven and close it later; `test_priya_sits_with_nani` ran 6 times, Mom opened, took out, put back and closed the
+  oven through its uses, nothing refused.
 - **Status:** partly fixed (2026-12-17): the catalog has an oven (open, close, check what's in it), a turkey
   (baste, carve), a pot (stir, taste), a pan, a fridge, a sink and plates, and Thanksgiving's kitchen has them,
   with the turkey in the oven. Priya's cheese board isn't there yet. Freedom tests not run again yet.

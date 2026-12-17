@@ -1,0 +1,50 @@
+{
+  "objects": {
+    "deposit bag": {
+      "category": "containers",
+      "aliases": [
+        "cash bag",
+        "money bag",
+        "deposit bags"
+      ],
+      "color": "#2b4a7a",
+      "on_top": true,
+      "portable": true,
+      "look": [
+        {
+          "rrect": [
+            12.0,
+            14.0,
+            24.0,
+            22.0
+          ],
+          "r": 4.0,
+          "fill": "#2b4a7a",
+          "stroke": "#1a2e4d"
+        },
+        {
+          "rect": [
+            12.0,
+            14.0,
+            24.0,
+            4.0
+          ],
+          "fill": "#c9a227"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Pick up {the}",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "take": true
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

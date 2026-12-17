@@ -54,6 +54,92 @@
   "requires": ["category", "look"],
   "moved": { "food": "consumable/food", "drink": "consumable/drink" },
   "objects": {
+    "safe": {
+      "category": "containers",
+      "aliases": ["vault safe", "strongbox", "vault"],
+      "size": [1, 1], "letter": "S", "solid": true, "color": "#4a5560",
+      "states": ["locked", "open"], "default_state": "locked",
+      "uses": [
+        {"label": "Unlock {the} with the keycard", "say": "swipe the keycard and open {the}", "if_state": "locked", "if_holding": "keycard", "effects": [{"go": "here"}, {"state": "open"}, {"wait": 0.3}]},
+        {"label": "Lock {the}", "if_state": "open", "effects": [{"go": "here"}, {"state": "locked"}, {"wait": 0.2}]}
+      ],
+      "look": {
+        "locked": [{"rect": [6, 6, 36, 36], "fill": "#4a5560", "stroke": "#2c333a", "width": 2}, {"circle": [24, 24, 7], "fill": "#2c333a"}, {"circle": [36, 14, 3], "fill": "#c0392b"}],
+        "open": [{"rect": [6, 6, 36, 36], "fill": "#4a5560", "stroke": "#2c333a", "width": 2}, {"rect": [10, 10, 28, 28], "fill": "#1e2328"}, {"circle": [36, 14, 3], "fill": "#27ae60"}]
+      }
+    },
+    "keycard": {
+      "category": "personal",
+      "aliases": ["key card", "access card", "badge", "swipe card"],
+      "size": [1, 1],
+      "on_top": true,
+      "portable": true,
+      "color": "#ecf0f1",
+      "look": [
+        {"rrect": [17, 18, 14, 10], "r": 2, "fill": "#ecf0f1", "stroke": "#2c3e50", "width": 1},
+        {"rect": [19, 20, 10, 2], "fill": "#2980b9"}
+      ]
+    },
+    "cash bag": {
+      "category": "containers",
+      "aliases": ["money bag", "bag of cash", "cash", "deposit bag"],
+      "size": [1, 1],
+      "on_top": true,
+      "portable": true,
+      "color": "#7d8c5a",
+      "look": [
+        {"ellipse": [24, 28, 20, 16], "fill": "#7d8c5a", "stroke": "#4f5a36", "width": 1},
+        {"rect": [21, 17, 6, 5], "fill": "#4f5a36"},
+        {"rect": [20, 26, 8, 2], "fill": "#e8e1d0"}
+      ]
+    },
+    "cash cart": {
+      "category": "furniture/storage",
+      "aliases": ["money cart", "cash trolley"],
+      "size": [1, 1],
+      "letter": "$",
+      "solid": true,
+      "see_through": true,
+      "color": "#7f8c8d",
+      "contains": {"cash bag": 3},
+      "look": [
+        {"rect": [6, 8, 36, 30], "fill": "#7f8c8d", "stroke": "#555f60", "width": 2},
+        {"rect": [10, 12, 12, 10], "fill": "#7d8c5a"},
+        {"rect": [26, 12, 12, 10], "fill": "#7d8c5a"},
+        {"circle": [12, 42, 3], "fill": "#2c3e50"},
+        {"circle": [36, 42, 3], "fill": "#2c3e50"}
+      ]
+    },
+    "brooch": {
+      "category": "personal",
+      "aliases": ["pin", "sapphire brooch", "jewel"],
+      "size": [1, 1],
+      "on_top": true,
+      "portable": true,
+      "color": "#2e5fb0",
+      "look": [{"circle": [24, 24, 7], "fill": "#d4af37"}, {"circle": [24, 24, 4], "fill": "#2e5fb0"}]
+    },
+    "jewelry box": {
+      "category": "containers",
+      "aliases": ["jewellery box", "jewel box", "trinket box"],
+      "size": [1, 1],
+      "on_top": true,
+      "color": "#7a3b3b",
+      "look": [
+        {"rrect": [14, 18, 20, 13], "r": 2, "fill": "#7a3b3b", "stroke": "#4a2020", "width": 1},
+        {"rect": [14, 22, 20, 2], "fill": "#d4af37"}
+      ]
+    },
+    "coat rack": {
+      "category": "containers",
+      "aliases": ["coat stand", "hat stand", "coats"],
+      "size": [1, 1],
+      "letter": "y",
+      "solid": true,
+      "see_through": true,
+      "color": "#6b4a2e",
+      "look": [{"circle": [24, 24, 13], "fill": "#3b4a5a"}, {"circle": [24, 24, 4], "fill": "#6b4a2e"}]
+    },
     "door": {
       "category": "structure/doors",
       "size": [1, 1], "letter": "+", "color": "#6b4a2e", "in_wall": true,

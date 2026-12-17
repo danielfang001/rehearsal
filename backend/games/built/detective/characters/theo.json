@@ -1,0 +1,34 @@
+{
+ "id": "theo",
+ "name": "Theo Ashgrove",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "masc",
+  "skin": "",
+  "hair": "side part",
+  "hair_color": "brown",
+  "beard": "stubble",
+  "age": "adult",
+  "marking_hex": ""
+ },
+ "color": "#b36bd4",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "charming",
+  "evasive",
+  "jokes when nervous",
+  "defensive about money"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

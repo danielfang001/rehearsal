@@ -16,7 +16,8 @@ Words with a fixed meaning (kind, object, category...): [docs/GLOSSARY.md](docs/
 add a word there when it first needs explaining.
 
 Problems found while playing, their causes, proposed fixes and patterns: [docs/PROBLEMS.md](docs/PROBLEMS.md).
-Add an entry for each new one, with the cause checked in the code and the fix proposed at the time.
+Add an entry for each new one. The cause (checked in the code) and a proposed fix are optional: an entry with
+only what was seen is better than no entry.
 Problems whose fix is in the builder (what it puts on a map, its instructions or checks) go in
 [docs/BUILDER_PROBLEMS.md](docs/BUILDER_PROBLEMS.md) instead.
 
@@ -24,15 +25,16 @@ Problems whose fix is in the builder (what it puts on a map, its instructions or
 
 When something goes wrong in play, tell the user in this format, in as few words as possible:
 - **Problem:** what the player saw.
-- **Cause:** checked in the code, not guessed.
-- **Fix:** what would change.
+- **Cause:** checked in the code, not guessed. Say "not checked" if you haven't looked yet.
+- **Fix:** what would change. It can wait until the cause is known.
 - **Check:** how we'll know it's fixed: a test in backend/tests if the cause is in code, otherwise a named freedom or
   replica test (and how many runs must pass) or a playthrough step. Say if it still has to be written.
 - **Now or later:** fix now when the fix is general (it fixes a whole kind of problem, not one line of one scene)
   or the game is broken without it, and say why. Otherwise it waits in docs/PROBLEMS.md, and say why it can wait.
 
-Either way, add it to docs/PROBLEMS.md with its check. Remove an entry once its check passes (git keeps the
-history); keep the pattern's general fix.
+Either way, add it to docs/PROBLEMS.md with its check. A problem seen but not looked into yet still gets an entry,
+with only what was seen and status "unchecked"; it gets its cause, fix and check when someone looks. Remove an
+entry once its check passes (git keeps the history); keep the pattern's general fix.
 
 ## No word-matching
 

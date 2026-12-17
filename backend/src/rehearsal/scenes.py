@@ -356,7 +356,8 @@ def carry_out(backend: str, w: World, draft) -> "SceneOut | list[Beat]":
         for j, st in enumerate(ok):
             beats.append(Beat(at=b.at + j * BEAT_GAP, character=b.character, says=b.says if j == 0 else "",
                               action=b.action if len(ok) == 1 else st.others_see or st.text, move_to=st.move_to, door=st.door,
-                              use=st.use, conditions=st.conditions, causes=b.causes if j == 0 else []))
+                              use=st.use, conditions=st.conditions, brings_out=st.brings_out,
+                              causes=b.causes if j == 0 else []))
     if isinstance(draft, ExpandDraft):
         return beats
     planned = []

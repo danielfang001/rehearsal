@@ -1,0 +1,41 @@
+{
+  "objects": {
+    "bathtub": {
+      "category": "plumbing",
+      "aliases": [
+        "bath",
+        "tub"
+      ],
+      "size": [
+        2,
+        1
+      ],
+      "solid": true,
+      "color": "#e8ecef",
+      "look": [
+        {
+          "rrect": [
+            2.0,
+            4.0,
+            "w-4",
+            "h-8"
+          ],
+          "r": 10.0,
+          "fill": "#e8ecef",
+          "stroke": "#9aa3ab",
+          "width": 2.0
+        },
+        {
+          "rrect": [
+            8.0,
+            10.0,
+            "w-16",
+            "h-20"
+          ],
+          "r": 8.0,
+          "fill": "#cfe3ee"
+        }
+      ]
+    }
+  }
+}

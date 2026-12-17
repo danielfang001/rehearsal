@@ -19,6 +19,7 @@ def _own_gap_log(monkeypatch, tmp_path):
     monkeypatch.setattr(draft, "GAPS_DIR", tmp_path / "gaps")
     from rehearsal import catalog
     monkeypatch.setattr(catalog, "MINE", tmp_path / "catalog_mine")
+    monkeypatch.setattr(catalog, "PLAYED", tmp_path / "played.json")  # nor uses written during play
     catalog.reload()  # never your own entries
     yield
     catalog.reload()  # forget entries a test made

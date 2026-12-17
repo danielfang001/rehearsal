@@ -1,0 +1,33 @@
+{
+ "id": "nina",
+ "name": "Nina Ashgrove",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "femme",
+  "skin": "",
+  "hair": "ponytail",
+  "hair_color": "brown",
+  "age": "young",
+  "marking_hex": ""
+ },
+ "color": "#58b368",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "blunt",
+  "protective of her mother",
+  "suspicious of Victor",
+  "impatient"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

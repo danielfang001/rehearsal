@@ -1,0 +1,2737 @@
+{
+ "scenario_id": "the_ashgrove_sapphire",
+ "title": "The Ashgrove Sapphire",
+ "premise": "You are Detective Sam Ortiz. At 7:18 pm Eleanor Ashgrove phoned you, voice tight: her late mother's sapphire brooch is gone from the jewelry box on her bedroom dresser. She last saw it at about 5 pm and found it missing at 7:15 when she went up to put it on. She has told nobody else. She's asked you to come to her 65th birthday dinner as a late guest and find out, quietly, which of the people in her house took it before the evening ends. Everyone there is a suspect except Eleanor: her son Theo, her daughter Nina, her fianc\u00e9 Victor Lane, her oldest friend Clara Whitfield, and the housekeeper Mrs. Pell. Drinks are in the living room now, dinner at 8 in the dining room, dessert at 8:45. You're parked on the street outside.",
+ "setting": "A winter evening at the Ashgrove house, a big old two-storey house. It's Eleanor Ashgrove's 65th birthday dinner. At 7:30 pm the family and guests are having drinks by the fire in the living room; the guests' coats hang on the rack in the front hall. Mrs. Pell, the housekeeper, is finishing dinner in the kitchen. Dinner is at 8 in the dining room, dessert at 8:45. Sam Ortiz, a police detective and an old friend of the family, is expected as a late guest.",
+ "player_goal": "Work out who took the sapphire brooch and find it before the guests leave, without wrecking Eleanor's birthday or accusing the wrong person.",
+ "start_time": "19:30",
+ "room": {
+  "width": 55,
+  "height": 32,
+  "tiles": [
+   ".......................................................",
+   ".......................................................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaa...........................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaa...........................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaa...........................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaa...........................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbbbbb.",
+   "..bbbbbbbbbbbbbbbbbbbbbbbb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb.............bmmmmmmmmmmmmmb.",
+   "..bcccccccccbddddddddddddb..bbbbbbbbbbbbmmmmmmmmmmmmmb.",
+   "..bbbbbbbbbbbbbbbbbbbbbbbb..bjjjjjjjjjjbmmmmmmmmmmmmmb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbbbbbbbbbbbbbbb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..beeeeeeeeeebfffffffbgggb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "..bbbbbbbbbbbbbbbbbbbbbbbb..bjjjjjjjjjjbkkkkkkkblllllb.",
+   "hhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbbbbbbbbbbbb.",
+   "hhhhhhhhhhhhhhhhhhhhhhhhhhhh...........................",
+   "hhhhhhhhhhhhhhhhhhhhhhhhhhhh...........................",
+   "iiiiiiiiiiiiiiiiiiiiiiiiiiii...........................",
+   "iiiiiiiiiiiiiiiiiiiiiiiiiiii...........................",
+   "iiiiiiiiiiiiiiiiiiiiiiiiiiii...........................",
+   "iiiiiiiiiiiiiiiiiiiiiiiiiiii...........................",
+   ".......................................................",
+   "......................................................."
+  ],
+  "key": {
+   "a": {
+    "floor": "#7aa65a",
+    "area": "back garden",
+    "wall": false
+   },
+   "b": {
+    "floor": "",
+    "area": "",
+    "wall": true
+   },
+   "c": {
+    "floor": "#e4e6ea",
+    "area": "kitchen",
+    "wall": false
+   },
+   "d": {
+    "floor": "#8a6446",
+    "area": "dining room",
+    "wall": false
+   },
+   "e": {
+    "floor": "#9aa3b5",
+    "area": "living room",
+    "wall": false
+   },
+   "f": {
+    "floor": "#c9a27a",
+    "area": "front hall",
+    "wall": false
+   },
+   "g": {
+    "floor": "#e4e6ea",
+    "area": "downstairs toilet",
+    "wall": false
+   },
+   "h": {
+    "floor": "#7aa65a",
+    "area": "front garden",
+    "wall": false
+   },
+   "i": {
+    "floor": "#4a4d55",
+    "area": "street",
+    "wall": false
+   },
+   "j": {
+    "floor": "#9aa3b5",
+    "area": "eleanor's bedroom",
+    "wall": false
+   },
+   "k": {
+    "floor": "#c9a27a",
+    "area": "landing",
+    "wall": false
+   },
+   "l": {
+    "floor": "#e4e6ea",
+    "area": "bathroom",
+    "wall": false
+   },
+   "m": {
+    "floor": "#9aa3b5",
+    "area": "guest bedroom",
+    "wall": false
+   }
+  },
+  "building": {
+   "x": 2,
+   "y": 6,
+   "w": 52,
+   "h": 18
+  },
+  "outdoors": [],
+  "furniture": [
+   {
+    "id": "front_door",
+    "label": "the front door",
+    "kind": "door",
+    "x": 17,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "front_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "back_door",
+    "label": "the back door",
+    "kind": "door",
+    "x": 7,
+    "y": 7,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "back_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "living_door",
+    "label": "the living room door",
+    "kind": "door",
+    "x": 13,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "living_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "dining_door",
+    "label": "the dining room door",
+    "kind": "door",
+    "x": 17,
+    "y": 14,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "dining_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "kitchen_door",
+    "label": "the kitchen door",
+    "kind": "door",
+    "x": 12,
+    "y": 11,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "kitchen_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_door",
+    "label": "the toilet door",
+    "kind": "door",
+    "x": 21,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "toilet_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "living_kitchen_door",
+    "label": "the door to the kitchen",
+    "kind": "door",
+    "x": 7,
+    "y": 14,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "living_kitchen_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "dining_table",
+    "label": "the long dining table",
+    "kind": "desk",
+    "x": 15,
+    "y": 10,
+    "w": 8,
+    "h": 2,
+    "state": "",
+    "landmark": "dining_table",
+    "spec": "dining_table",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair",
+    "label": "",
+    "kind": "chair",
+    "x": 15,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair2",
+    "label": "",
+    "kind": "chair",
+    "x": 17,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair3",
+    "label": "",
+    "kind": "chair",
+    "x": 19,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair4",
+    "label": "",
+    "kind": "chair",
+    "x": 21,
+    "y": 12,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair5",
+    "label": "",
+    "kind": "chair",
+    "x": 15,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair6",
+    "label": "",
+    "kind": "chair",
+    "x": 17,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair7",
+    "label": "",
+    "kind": "chair",
+    "x": 19,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair8",
+    "label": "",
+    "kind": "chair",
+    "x": 21,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dining_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "sofa",
+    "label": "the sofa",
+    "kind": "sofa",
+    "x": 6,
+    "y": 21,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "sofa",
+    "spec": "sofa",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "sam_car",
+    "label": "your car",
+    "kind": "car",
+    "x": 12,
+    "y": 27,
+    "w": 4,
+    "h": 2,
+    "state": "",
+    "landmark": "your_car",
+    "spec": "sam_car",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "armchair1",
+    "label": "an armchair by the fire",
+    "kind": "chair",
+    "x": 5,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "stove",
+    "label": "the stove",
+    "kind": "stove",
+    "x": 3,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "fridge",
+    "label": "the fridge",
+    "kind": "fridge",
+    "x": 4,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "kitchen_sink",
+    "label": "the kitchen sink",
+    "kind": "sink",
+    "x": 9,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_down",
+    "label": "the downstairs toilet",
+    "kind": "toilet",
+    "x": 23,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "coat_rack",
+    "label": "the coat rack",
+    "kind": "wall coat rack",
+    "x": 18,
+    "y": 21,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "coat_rack",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "fireplace",
+    "label": "the fireplace",
+    "kind": "fireplace",
+    "x": 3,
+    "y": 17,
+    "w": 1,
+    "h": 2,
+    "state": "lit",
+    "landmark": "fireplace",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "armchair2",
+    "label": "the other armchair",
+    "kind": "chair",
+    "x": 5,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "drinks_table",
+    "label": "the drinks table",
+    "kind": "desk",
+    "x": 9,
+    "y": 15,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "drinks_table",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "oven",
+    "label": "the oven",
+    "kind": "oven",
+    "x": 3,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_sink",
+    "label": "the little hand basin",
+    "kind": "sink",
+    "x": 24,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "kitchen_counter",
+    "label": "the kitchen counter",
+    "kind": "counter",
+    "x": 3,
+    "y": 13,
+    "w": 4,
+    "h": 1,
+    "state": "",
+    "landmark": "kitchen_counter",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "head_chair",
+    "label": "Eleanor's chair at the head of the table",
+    "kind": "chair",
+    "x": 23,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "clara_coat",
+    "label": "Clara's camel wool coat",
+    "kind": "winter coat",
+    "x": 18,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {
+     "brooch": 1
+    }
+   },
+   {
+    "id": "victor_coat",
+    "label": "Victor's black cashmere overcoat",
+    "kind": "winter coat",
+    "x": 19,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {}
+   },
+   {
+    "id": "theo_coat",
+    "label": "Theo's leather jacket",
+    "kind": "winter coat",
+    "x": 20,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {}
+   },
+   {
+    "id": "wine1",
+    "label": "a glass of red wine",
+    "kind": "wine glass",
+    "x": 9,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "wine2",
+    "label": "a glass of red wine",
+    "kind": "wine glass",
+    "x": 10,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "plates",
+    "label": "the good china",
+    "kind": "plate",
+    "x": 16,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "roast",
+    "label": "the roast, resting",
+    "kind": "turkey",
+    "x": 4,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "pot",
+    "label": "a pot of gravy",
+    "kind": "pot",
+    "x": 5,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "eleanor_door",
+    "label": "Eleanor's bedroom door",
+    "kind": "door",
+    "x": 39,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "bathroom_door",
+    "label": "the bathroom door",
+    "kind": "door",
+    "x": 47,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "guest_door",
+    "label": "the guest bedroom door",
+    "kind": "door",
+    "x": 43,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "stairs_1",
+    "label": "the stairs",
+    "kind": "stairs",
+    "x": 15,
+    "y": 16,
+    "w": 1,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "stairs_2",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "stairs_2",
+    "label": "the stairs",
+    "kind": "stairs",
+    "x": 42,
+    "y": 16,
+    "w": 1,
+    "h": 2,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "stairs_1",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "eleanor_bed",
+    "label": "Eleanor's bed",
+    "kind": "bed",
+    "x": 30,
+    "y": 16,
+    "w": 2,
+    "h": 3,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "dresser",
+    "label": "Eleanor's dresser",
+    "kind": "dresser",
+    "x": 35,
+    "y": 14,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "dresser",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "guest_bed",
+    "label": "the guest bed",
+    "kind": "bed",
+    "x": 50,
+    "y": 8,
+    "w": 2,
+    "h": 3,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_up",
+    "label": "the upstairs toilet",
+    "kind": "toilet",
+    "x": 52,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "bath_sink",
+    "label": "the bathroom sink",
+    "kind": "sink",
+    "x": 52,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "bathtub",
+    "label": "the bathtub",
+    "kind": "bathtub",
+    "x": 48,
+    "y": 22,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "cake",
+    "label": "Eleanor's birthday cake",
+    "kind": "birthday cake",
+    "x": 6,
+    "y": 13,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "jewelry_box",
+    "label": "Eleanor's jewelry box",
+    "kind": "lidded jewelry box",
+    "x": 36,
+    "y": 14,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {}
+   },
+   {
+    "id": "wine_bottle",
+    "label": "an open bottle of red",
+    "kind": "wine bottle",
+    "x": 11,
+    "y": 15,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   }
+  ],
+  "areas": [
+   {
+    "name": "downstairs toilet",
+    "x": 22,
+    "y": 15,
+    "w": 3,
+    "h": 7,
+    "door": "toilet_door",
+    "desc": "A small toilet under the stairs.",
+    "floor": "#e4e6ea",
+    "outside": false
+   },
+   {
+    "name": "bathroom",
+    "x": 48,
+    "y": 16,
+    "w": 5,
+    "h": 7,
+    "door": "",
+    "desc": "The upstairs bathroom.",
+    "floor": "#e4e6ea",
+    "outside": false
+   },
+   {
+    "name": "front hall",
+    "x": 14,
+    "y": 15,
+    "w": 7,
+    "h": 7,
+    "door": "",
+    "desc": "Front door, coat rack hung with the guests' winter coats, stairs up.",
+    "floor": "#c9a27a",
+    "outside": false
+   },
+   {
+    "name": "landing",
+    "x": 40,
+    "y": 16,
+    "w": 7,
+    "h": 7,
+    "door": "",
+    "desc": "The upstairs landing at the top of the stairs, doors off it to the bedrooms and bathroom.",
+    "floor": "#c9a27a",
+    "outside": false
+   },
+   {
+    "name": "kitchen",
+    "x": 3,
+    "y": 8,
+    "w": 9,
+    "h": 6,
+    "door": "",
+    "desc": "Old-fashioned kitchen, warm from the oven, dessert waiting; the back door opens to the garden.",
+    "floor": "#e4e6ea",
+    "outside": false
+   },
+   {
+    "name": "living room",
+    "x": 3,
+    "y": 15,
+    "w": 10,
+    "h": 7,
+    "door": "",
+    "desc": "Sofa and armchairs round a crackling fireplace; drinks before dinner.",
+    "floor": "#9aa3b5",
+    "outside": false
+   },
+   {
+    "name": "dining room",
+    "x": 13,
+    "y": 8,
+    "w": 12,
+    "h": 6,
+    "door": "",
+    "desc": "Long table laid for dinner with the good china.",
+    "floor": "#8a6446",
+    "outside": false
+   },
+   {
+    "name": "eleanor's bedroom",
+    "x": 29,
+    "y": 14,
+    "w": 10,
+    "h": 9,
+    "door": "",
+    "desc": "Eleanor's bedroom: a big bed, and the dresser with her jewelry box on it.",
+    "floor": "#9aa3b5",
+    "outside": false
+   },
+   {
+    "name": "guest bedroom",
+    "x": 40,
+    "y": 7,
+    "w": 13,
+    "h": 8,
+    "door": "",
+    "desc": "The guest bedroom, made up but unused tonight.",
+    "floor": "#9aa3b5",
+    "outside": false
+   },
+   {
+    "name": "front garden",
+    "x": 0,
+    "y": 23,
+    "w": 28,
+    "h": 3,
+    "door": "",
+    "desc": "A short path through a frosty front garden from the street to the front door.",
+    "floor": "#7aa65a",
+    "outside": true
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 26,
+    "w": 28,
+    "h": 4,
+    "door": "",
+    "desc": "A quiet residential street under streetlights.",
+    "floor": "#4a4d55",
+    "outside": true
+   },
+   {
+    "name": "back garden",
+    "x": 0,
+    "y": 2,
+    "w": 28,
+    "h": 5,
+    "door": "",
+    "desc": "Frosted lawn and bare rose beds, dark at this hour.",
+    "floor": "#7aa65a",
+    "outside": true
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 55,
+    "h": 32,
+    "door": "",
+    "desc": "grass around the building",
+    "floor": "#7aa65a",
+    "outside": true
+   }
+  ],
+  "spots": {
+   "dining_table": [
+    15,
+    9
+   ],
+   "sofa": [
+    6,
+    20
+   ],
+   "your_car": [
+    12,
+    29
+   ],
+   "coat_rack": [
+    18,
+    20
+   ],
+   "fireplace": [
+    3,
+    19
+   ],
+   "drinks_table": [
+    10,
+    16
+   ],
+   "kitchen_counter": [
+    3,
+    12
+   ],
+   "dresser": [
+    35,
+    15
+   ]
+  },
+  "floors": [
+   {
+    "name": "upstairs",
+    "level": 1,
+    "x": 29,
+    "y": 7,
+    "w": 24,
+    "h": 16,
+    "over": [
+     2,
+     7
+    ]
+   }
+  ]
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "Detective Sam Ortiz, police detective and old friend of the Ashgrove family",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "your_car"
+  },
+  {
+   "id": "eleanor",
+   "name": "Eleanor Ashgrove",
+   "role": "the host, whose brooch is missing; she called you in",
+   "color": "#e0884f",
+   "traits": [
+    "sharp",
+    "sentimental",
+    "proud",
+    "keeps up appearances"
+   ],
+   "private": "It's your 65th birthday. Your late mother's sapphire brooch was in your jewelry box on the dresser in your bedroom at about 5 pm; you took it out, held it, put it back and left the box shut. At 7:15 you went up to pin it on for dinner and it was gone. You phoned Sam Ortiz, a police detective and an old friend of your late husband, and asked Sam to come as a late guest and find out quietly. You have told no one else, and you want the evening to go on: dinner at 8, dessert at 8:45. You don't know who took it and you dread it being someone you love. Privately you fear Theo: he's been cagey about money. You are fond of Victor and bristle when Nina attacks him. Clara is your oldest friend; she valued the brooch for the insurance last month and told you it was worth more than you thought. Mrs. Pell has been with the family thirty years and you trust her completely. You'll tell Sam everything you know if asked, but you won't make a scene in front of the guests.",
+   "base_mood": 40,
+   "opinion_base": {
+    "you": 60,
+    "theo": 55,
+    "nina": 60,
+    "victor": 65,
+    "clara": 75,
+    "pell": 80
+   },
+   "thoughts": [
+    {
+     "label": "Mother's brooch is gone",
+     "mood": -12,
+     "minutes_left": 240.0
+    },
+    {
+     "label": "My birthday, everyone I love here",
+     "mood": 5,
+     "minutes_left": 180.0
+    }
+   ],
+   "activity": "holding a glass of wine by the fire, smiling for her guests while she waits for Sam",
+   "start": "armchair1",
+   "voice": "Crisp and precise, dry humour, never raises her voice; says \"darling\" when she's cross.",
+   "today": "Her birthday; she discovered the theft fifteen minutes ago and is holding herself together.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "bob",
+    "hair_color": "white",
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A little upset: goes clipped and icy-polite, \"darling\" with an edge. Very upset: excuses herself and goes up to her bedroom alone to sit by the dresser.",
+   "holding": [
+    "wine glass"
+   ],
+   "routines": [
+    {
+     "what": "goes upstairs to her bedroom and sits by her dresser",
+     "steps": [
+      {
+       "text": "heads upstairs to the landing",
+       "move_to": "landing",
+       "use": "go",
+       "minutes": 0.5
+      },
+      {
+       "text": "opens her bedroom door and goes in",
+       "use": "eleanor_door:Open {the}",
+       "door": "eleanor_door:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "goes over to her dresser",
+       "move_to": "at:dresser",
+       "use": "go",
+       "minutes": 0.1
+      },
+      {
+       "text": "stays quietly by her dresser",
+       "use": "wait",
+       "minutes": 5.0
+      }
+     ],
+     "mood": "low"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "Warm by the fire",
+     "mood": 2,
+     "near": "fireplace",
+     "state": "lit"
+    },
+    {
+     "label": "The empty jewelry box",
+     "mood": -5,
+     "near": "jewelry_box"
+    }
+   ],
+   "profile": "eleanor"
+  },
+  {
+   "id": "clara",
+   "name": "Clara Whitfield",
+   "role": "Eleanor's oldest friend, an antiques dealer",
+   "color": "#c0504d",
+   "traits": [
+    "warm and chatty",
+    "observant",
+    "cool under pressure",
+    "steers talk toward others"
+   ],
+   "private": "You took the brooch. Your antiques shop is weeks from going under, and when you valued the sapphire for Eleanor's insurance last month you saw it was worth far more than she knows. You arrived early tonight, about 6 pm, 'to help'. Around 6:20 you went upstairs, saying you'd use the upstairs bathroom; you slipped into Eleanor's bedroom, took the brooch from the jewelry box on the dresser, and on your way back down you dropped it into the pocket of your camel coat on the coat rack in the front hall. You plan to leave soon after dessert with it. Nobody knows. If anyone mentions the brooch, act surprised and concerned. Never admit it unless confronted with proof you can't explain away (the brooch found in your coat, or a witness who saw you at the coat rack). If pressed, gently steer suspicion toward Theo's debts or Victor's murky past, both of which you know about. Mrs. Pell passed you in the hall as you came down; you hope she thought nothing of it. You love Eleanor, and the guilt is real. You know Sam Ortiz is a police detective, a friend of the family.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 20,
+    "eleanor": 70,
+    "theo": 30,
+    "victor": 10,
+    "nina": 40,
+    "pell": 30
+   },
+   "thoughts": [
+    {
+     "label": "The brooch is in my coat pocket",
+     "mood": -6,
+     "minutes_left": 240.0
+    }
+   ],
+   "activity": "sipping wine in the other armchair, chatting easily about the house's old furniture",
+   "start": "armchair2",
+   "voice": "Warm, chatty, full of little stories about antiques; answers questions with questions when uncomfortable.",
+   "today": "Her shop is failing; she's been sleeping badly for weeks.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "",
+    "skin": "",
+    "hair": "bun",
+    "hair_color": "grey",
+    "glasses": true,
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A little: chatters more and turns the talk to someone else's secrets. A lot: says she has a headache and heads for the coat rack to leave early.",
+   "holding": [
+    "wine glass"
+   ],
+   "routines": [
+    {
+     "what": "walks out to the front hall and checks her coat on the coat rack",
+     "steps": [
+      {
+       "text": "walks out to the coat rack in the front hall",
+       "move_to": "coat_rack",
+       "use": "go",
+       "minutes": 0.2
+      },
+      {
+       "text": "checks the pockets of her camel coat",
+       "move_to": "at:clara_coat",
+       "use": "clara_coat:Search the pockets of {the}",
+       "minutes": 0.5
+      }
+     ],
+     "mood": "low"
+    },
+    {
+     "what": "goes to the downstairs toilet",
+     "steps": [
+      {
+       "text": "opens the toilet door and steps in",
+       "use": "toilet_door:Open {the}",
+       "door": "toilet_door:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "uses the toilet",
+       "move_to": "at:toilet_down",
+       "use": "toilet_down:Use {the}",
+       "minutes": 3.0
+      },
+      {
+       "text": "washes her hands at the basin",
+       "move_to": "at:toilet_sink",
+       "use": "toilet_sink:Wash your hands at {the}",
+       "minutes": 0.5
+      }
+     ],
+     "every": 60.0,
+     "start": "19:45",
+     "end": "21:00"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "The detective is right here",
+     "mood": -3,
+     "person": "you"
+    },
+    {
+     "label": "Eleanor's room, where I took it",
+     "mood": -5,
+     "area": "eleanor's bedroom"
+    },
+    {
+     "label": "Near my coat, with the brooch in it",
+     "mood": -3,
+     "near": "clara_coat"
+    }
+   ],
+   "profile": "clara"
+  },
+  {
+   "id": "theo",
+   "name": "Theo Ashgrove",
+   "role": "Eleanor's son, 35",
+   "color": "#b36bd4",
+   "traits": [
+    "charming",
+    "evasive",
+    "jokes when nervous",
+    "defensive about money"
+   ],
+   "private": "You owe about \u00a330,000 to some men you shouldn't have borrowed from, and they want it by the end of the month. Nobody in the family knows. You arrived around 6:30 and at about 6:45 you went upstairs into the guest bedroom to take a call from one of them in private; you came straight back down. You did NOT go into your mother's room and you didn't take anything, but you're terrified the debt comes out, so at first you'll say you never went upstairs. If someone catches the lie, you'll admit the call but not who it was from unless pushed hard. You suspect Victor is after your mother's money. You know Sam Ortiz is a police detective and an old friend of your late father.",
+   "base_mood": 40,
+   "opinion_base": {
+    "you": 30,
+    "eleanor": 70,
+    "victor": -20,
+    "nina": 50,
+    "clara": 50,
+    "pell": 60
+   },
+   "thoughts": [
+    {
+     "label": "The lender's call is still ringing in my ears",
+     "mood": -8,
+     "minutes_left": 120.0
+    }
+   ],
+   "activity": "topping up drinks at the drinks table and telling a funny story",
+   "start": "drinks_table",
+   "voice": "Easy, joking, lots of charm; when cornered talks fast and changes the subject.",
+   "today": "Got a threatening call from a lender at 6:45; keeps checking his phone.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "masc",
+    "skin": "",
+    "hair": "side part",
+    "hair_color": "brown",
+    "beard": "stubble",
+    "age": "adult",
+    "marking_hex": ""
+   },
+   "when_upset": "A little: jokes harder and drinks more. A lot: snaps, then storms out of the back door into the garden to make a call.",
+   "holding": [
+    "phone"
+   ],
+   "routines": [
+    {
+     "what": "takes a glass of wine from the drinks table and drinks it by the fire",
+     "steps": [
+      {
+       "text": "takes a glass of wine from the drinks table",
+       "move_to": "drinks_table",
+       "use": "wine1:Take {the}",
+       "minutes": 0.2
+      },
+      {
+       "text": "walks over to the fire",
+       "move_to": "fireplace",
+       "use": "go",
+       "minutes": 0.1
+      },
+      {
+       "text": "drinks the wine by the fire",
+       "use": "held:wine glass:Finish {the}",
+       "minutes": 5.0
+      }
+     ],
+     "every": 25.0,
+     "start": "19:30",
+     "end": "20:00"
+    },
+    {
+     "what": "goes out the back door into the back garden to make a phone call",
+     "steps": [
+      {
+       "text": "opens the door to the kitchen and goes through",
+       "use": "living_kitchen_door:Open {the}",
+       "door": "living_kitchen_door:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "opens the back door and steps out",
+       "use": "back_door:Open {the}",
+       "door": "back_door:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "walks into the back garden",
+       "move_to": "back garden",
+       "use": "go",
+       "minutes": 0.1
+      },
+      {
+       "text": "takes out his phone and makes a call",
+       "use": "act",
+       "minutes": 5.0
+      }
+     ],
+     "mood": "low"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "Victor acting like he owns the place",
+     "mood": -2,
+     "person": "victor"
+    }
+   ],
+   "profile": "theo"
+  },
+  {
+   "id": "victor",
+   "name": "Victor Lane",
+   "role": "Eleanor's fianc\u00e9 of three months",
+   "color": "#d4a72c",
+   "traits": [
+    "smooth",
+    "guarded about his past",
+    "courteous",
+    "wary of police"
+   ],
+   "private": "You've been engaged to Eleanor for three months and you genuinely care for her. Ten years ago you were questioned (never charged) over money that went missing from a business partner, and you changed your surname from Lazar afterwards; Eleanor doesn't know. That's why a detective at dinner makes you uneasy. You parked outside at about 6:20 and sat in your car finishing a work call until 6:45, then came in and stayed downstairs the whole time, in the living room by the fire. You did not take anything. While you sat in the car, at about 6:25, you saw a light come on in Eleanor's upstairs bedroom window for a minute and go off again; you thought nothing of it, and you won't mention sitting outside unless asked when you arrived. You know Nina dislikes you and Theo distrusts you. You find Clara pleasant but she's been oddly cool to you tonight.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 10,
+    "eleanor": 80,
+    "theo": 10,
+    "nina": -10,
+    "clara": 30,
+    "pell": 30
+   },
+   "thoughts": [],
+   "activity": "sitting on the sofa with a glass of wine, being attentive to Eleanor",
+   "start": "sofa",
+   "voice": "Smooth, polished, measured; compliments people; deflects personal questions politely.",
+   "today": "Nervous about meeting a detective at dinner.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "masc",
+    "skin": "",
+    "hair": "short",
+    "hair_color": "grey",
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A little: gets more formal and very polite. A lot: goes quiet, stays close to Eleanor and asks if anyone needs a lawyer, half joking.",
+   "holding": [
+    "wine glass"
+   ],
+   "routines": [
+    {
+     "what": "pokes the fire in the living room fireplace",
+     "steps": [
+      {
+       "text": "pokes the fire in the fireplace",
+       "move_to": "at:fireplace",
+       "use": "fireplace:Poke {the}",
+       "minutes": 1.0
+      }
+     ],
+     "every": 30.0,
+     "start": "19:30",
+     "end": "20:00"
+    }
+   ],
+   "profile": "victor"
+  },
+  {
+   "id": "nina",
+   "name": "Nina Ashgrove",
+   "role": "Eleanor's daughter, Theo's younger sister, a nursing student",
+   "color": "#58b368",
+   "traits": [
+    "blunt",
+    "protective of her mother",
+    "suspicious of Victor",
+    "impatient"
+   ],
+   "private": "You came home at about 5:30 to help with the party. At about 5:45 you went into your mother's bedroom to look through her papers for anything about Victor and money (a prenup, a loan) \u2014 you think he's a gold-digger. While there you saw the sapphire brooch sitting in the open jewelry box on the dresser; you closed the lid. You found nothing on Victor. You're embarrassed about snooping and won't admit being in the room unless asked directly and sincerely. You took nothing. If the theft comes out, you'll be sure it's Victor and say so. At about 6:20 you were in the kitchen with Mrs. Pell and heard someone go up the stairs, but didn't see who. You know Sam Ortiz is a police detective and an old friend of your late father.",
+   "base_mood": 45,
+   "opinion_base": {
+    "you": 50,
+    "eleanor": 75,
+    "theo": 45,
+    "victor": -50,
+    "clara": 55,
+    "pell": 70
+   },
+   "thoughts": [
+    {
+     "label": "Victor fawning over Mum again",
+     "mood": -5,
+     "minutes_left": 60.0
+    }
+   ],
+   "activity": "standing by the fire, watching Victor",
+   "start": "fireplace",
+   "voice": "Blunt and quick, a bit sarcastic, says exactly what she thinks.",
+   "today": "Tired from exam revision; on edge about Victor.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "ponytail",
+    "hair_color": "brown",
+    "age": "young",
+    "marking_hex": ""
+   },
+   "when_upset": "A little: sarcastic remarks, mostly at Victor. A lot: says outright that Victor did it and walks off to the kitchen to Mrs. Pell.",
+   "holding": [
+    "wine glass"
+   ],
+   "routines": [
+    {
+     "what": "goes to the kitchen to talk to Mrs. Pell at the kitchen counter",
+     "steps": [
+      {
+       "text": "heads into the kitchen to Mrs. Pell at the counter",
+       "move_to": "near:pell",
+       "use": "go",
+       "minutes": 0.3
+      },
+      {
+       "text": "chats with Mrs. Pell at the kitchen counter",
+       "use": "say",
+       "minutes": 3.0,
+       "say": "Mrs. Pell, have you got a minute? How's everything coming along in here?",
+       "checks": [
+        "here:pell"
+       ]
+      }
+     ],
+     "mood": "low"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "Victor hovering around Mum",
+     "mood": -3,
+     "person": "victor"
+    }
+   ],
+   "profile": "nina"
+  },
+  {
+   "id": "pell",
+   "name": "Mrs. Pell",
+   "role": "the Ashgroves' housekeeper of thirty years",
+   "color": "#4fb3c0",
+   "traits": [
+    "discreet",
+    "notices everything",
+    "loyal to Eleanor",
+    "won't gossip unless asked plainly"
+   ],
+   "private": "You've kept house for the Ashgroves for thirty years and you're cooking and serving tonight: drinks now, dinner at 8 in the dining room, dessert at 8:45. You notice everything but you don't gossip; you answer a direct, respectful question truthfully. What you saw today: at about 5:30 you turned down Mrs. Ashgrove's bed and the jewelry box was on the dresser, shut. About 5:45 Nina was upstairs a while. At about 6:20 Mrs. Whitfield (Clara) went upstairs saying she'd use the upstairs bathroom, though the downstairs toilet was free; around 6:25 you passed her in the front hall as she came down, and she stopped at the coat rack and put her hand in her own coat pocket, then went into the living room. At about 6:45 Theo went upstairs with his phone and came down ten minutes later looking pale. Victor arrived at 6:45 and stayed downstairs as far as you saw. You don't know anything has been stolen. You're fond of Theo and Nina, polite but reserved with Victor, and you've known Clara for decades.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 40,
+    "eleanor": 85,
+    "theo": 60,
+    "nina": 65,
+    "victor": 10,
+    "clara": 50
+   },
+   "thoughts": [
+    {
+     "label": "Dinner must be on the table at eight sharp",
+     "mood": -3,
+     "minutes_left": 40.0
+    }
+   ],
+   "activity": "finishing the roast and gravy at the kitchen counter",
+   "start": "kitchen_counter",
+   "voice": "Few words, formal (\"Mrs. Ashgrove\", \"Detective\"), dry; chooses words carefully.",
+   "today": "Busy cooking for seven; on her feet since noon.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "bun",
+    "hair_color": "grey",
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A little: answers in single words and carries on working. A lot: says \"I have a dinner to serve, Detective\" and retreats to the kitchen, saying nothing more until Mrs. Ashgrove asks her to.",
+   "routines": [
+    {
+     "what": "takes the roast from the kitchen counter and carries it to the dining table",
+     "steps": [
+      {
+       "text": "takes the roast",
+       "move_to": "at:roast",
+       "use": "roast:Take {the}",
+       "minutes": 0.3
+      },
+      {
+       "text": "sets the roast down on the dining table",
+       "move_to": "dining_table",
+       "use": "held:meals:Put {the} down",
+       "minutes": 0.3
+      }
+     ],
+     "at": "19:58"
+    },
+    {
+     "what": "takes the birthday cake from the kitchen counter and carries it to the dining table",
+     "steps": [
+      {
+       "text": "takes the birthday cake",
+       "move_to": "at:cake",
+       "use": "cake:Take {the}",
+       "minutes": 0.3
+      },
+      {
+       "text": "sets the cake down on the dining table",
+       "move_to": "dining_table",
+       "use": "held:birthday cake:Put {the} down",
+       "minutes": 0.3
+      }
+     ],
+     "at": "20:44"
+    },
+    {
+     "what": "checks the oven in the kitchen",
+     "steps": [
+      {
+       "text": "checks what's in the oven",
+       "move_to": "at:oven",
+       "use": "oven:Check what's in {the}",
+       "minutes": 0.5
+      }
+     ],
+     "every": 20.0,
+     "start": "19:30",
+     "end": "20:00"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "Guests underfoot in my kitchen",
+     "mood": -2,
+     "area": "kitchen",
+     "crowd": 2
+    }
+   ],
+   "profile": "pell"
+  }
+ ],
+ "events": [
+  {
+   "id": "theo_phone",
+   "earliest_minute": 15.0,
+   "text": "Theo's phone buzzes. He glances at the screen, goes pale, mutters \"sorry, have to take this\" and steps out through the kitchen to the back garden.",
+   "everyone": false,
+   "needs": [
+    "theo"
+   ],
+   "at": "",
+   "perceived_by": [
+    "seeing",
+    "hearing"
+   ],
+   "loudness": "",
+   "thoughts": {
+    "theo": {
+     "label": "They're calling again",
+     "mood": -8,
+     "minutes_left": 60.0
+    },
+    "nina": {
+     "label": "What is Theo hiding?",
+     "mood": -2,
+     "minutes_left": 30.0
+    }
+   },
+   "moves": {
+    "theo": "back garden"
+   }
+  },
+  {
+   "id": "dessert",
+   "earliest_minute": 75.0,
+   "text": "Mrs. Pell carries in the birthday cake, candles lit, and everyone sings to Eleanor.",
+   "everyone": true,
+   "needs": [
+    "pell",
+    "eleanor"
+   ],
+   "at": "",
+   "perceived_by": [],
+   "loudness": "shout",
+   "thoughts": {
+    "eleanor": {
+     "label": "They sang to me",
+     "mood": 6,
+     "minutes_left": 60.0
+    },
+    "clara": {
+     "label": "Singing to her with her brooch in my pocket",
+     "mood": -6,
+     "minutes_left": 60.0
+    }
+   },
+   "moves": {
+    "pell": "dining_table"
+   }
+  },
+  {
+   "id": "clara_leaves_early",
+   "earliest_minute": 90.0,
+   "text": "Clara stands, kisses Eleanor's cheek and says she must get home before the roads freeze, then heads out to the coat rack in the front hall.",
+   "everyone": true,
+   "needs": [
+    "clara"
+   ],
+   "at": "",
+   "perceived_by": [],
+   "loudness": "talk",
+   "thoughts": {
+    "eleanor": {
+     "label": "Clara leaving so early?",
+     "mood": -2,
+     "minutes_left": 30.0
+    }
+   },
+   "moves": {
+    "clara": "coat_rack"
+   }
+  },
+  {
+   "id": "dinner_served",
+   "earliest_minute": 30.0,
+   "text": "Mrs. Pell appears in the living room doorway: \"Dinner is served.\" Everyone drifts through the hall to the long table in the dining room.",
+   "everyone": true,
+   "needs": [
+    "pell"
+   ],
+   "at": "",
+   "perceived_by": [],
+   "loudness": "talk",
+   "thoughts": {
+    "pell": {
+     "label": "Dinner on the table on time",
+     "mood": 3,
+     "minutes_left": 60.0
+    }
+   },
+   "moves": {
+    "eleanor": "dining_table",
+    "victor": "dining_table",
+    "clara": "dining_table",
+    "theo": "dining_table",
+    "nina": "dining_table"
+   }
+  }
+ ],
+ "catalog": {
+  "objects": {
+   "bathtub": {
+    "category": "plumbing",
+    "aliases": [
+     "bath",
+     "tub"
+    ],
+    "size": [
+     2,
+     1
+    ],
+    "solid": true,
+    "color": "#e8ecef",
+    "look": [
+     {
+      "rrect": [
+       2.0,
+       4.0,
+       "w-4",
+       "h-8"
+      ],
+      "r": 10.0,
+      "fill": "#e8ecef",
+      "stroke": "#9aa3ab",
+      "width": 2.0
+     },
+     {
+      "rrect": [
+       8.0,
+       10.0,
+       "w-16",
+       "h-20"
+      ],
+      "r": 8.0,
+      "fill": "#cfe3ee"
+     }
+    ]
+   },
+   "birthday cake": {
+    "category": "consumable/food/baked",
+    "aliases": [
+     "cake"
+    ],
+    "color": "#f2e2d0",
+    "look": [
+     {
+      "circle": [
+       "T/2",
+       "T/2",
+       16.0
+      ],
+      "fill": "#f2e2d0",
+      "stroke": "#b08a6a",
+      "width": 2.0
+     },
+     {
+      "circle": [
+       "T/2",
+       "T/2",
+       10.0
+      ],
+      "fill": "#e9a1b0"
+     },
+     {
+      "circle": [
+       "T/2-5",
+       "T/2-4",
+       2.0
+      ],
+      "fill": "#f6c445"
+     },
+     {
+      "circle": [
+       "T/2+5",
+       "T/2+3",
+       2.0
+      ],
+      "fill": "#f6c445"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Eat a slice of {the}",
+      "effects": [
+       {
+        "wait": 5.0
+       }
+      ]
+     },
+     {
+      "label": "Finish {the}",
+      "effects": [
+       {
+        "wait": 5.0
+       },
+       {
+        "finish": ""
+       }
+      ]
+     }
+    ]
+   },
+   "dresser": {
+    "category": "furniture/storage",
+    "aliases": [
+     "chest of drawers",
+     "dressing table"
+    ],
+    "size": [
+     2,
+     1
+    ],
+    "solid": true,
+    "color": "#7a5634",
+    "surface": true,
+    "look": [
+     {
+      "rect": [
+       2.0,
+       4.0,
+       "w-4",
+       "h-8"
+      ],
+      "fill": "#7a5634",
+      "stroke": "#4e3520",
+      "width": 2.0
+     },
+     {
+      "line": [
+       4.0,
+       "h/2",
+       "w-4",
+       "h/2"
+      ],
+      "stroke": "#4e3520"
+     },
+     {
+      "circle": [
+       "w/4",
+       "h/2+8",
+       2.0
+      ],
+      "fill": "#c9a24a"
+     },
+     {
+      "circle": [
+       "3*w/4",
+       "h/2+8",
+       2.0
+      ],
+      "fill": "#c9a24a"
+     }
+    ]
+   },
+   "fireplace": {
+    "category": "appliances/climate",
+    "aliases": [
+     "fire",
+     "hearth"
+    ],
+    "size": [
+     1,
+     2
+    ],
+    "solid": true,
+    "color": "#5a4a42",
+    "default_state": "lit",
+    "states": [
+     "lit",
+     "out"
+    ],
+    "state_rules": {
+     "lit": {
+      "noise": "the fire crackling",
+      "reach": 4
+     }
+    },
+    "look": {
+     "lit": [
+      {
+       "rect": [
+        2.0,
+        2.0,
+        "w-4",
+        "h-4"
+       ],
+       "fill": "#5a4a42",
+       "stroke": "#3a2e28",
+       "width": 2.0
+      },
+      {
+       "rect": [
+        10.0,
+        10.0,
+        "w-14",
+        "h-20"
+       ],
+       "fill": "#1e1612"
+      },
+      {
+       "ellipse": [
+        "w/2+2",
+        "h/2",
+        14.0,
+        26.0
+       ],
+       "fill": "#e07b2a"
+      },
+      {
+       "ellipse": [
+        "w/2+2",
+        "h/2+3",
+        8.0,
+        14.0
+       ],
+       "fill": "#f6c445"
+      }
+     ],
+     "out": [
+      {
+       "rect": [
+        2.0,
+        2.0,
+        "w-4",
+        "h-4"
+       ],
+       "fill": "#5a4a42",
+       "stroke": "#3a2e28",
+       "width": 2.0
+      },
+      {
+       "rect": [
+        10.0,
+        10.0,
+        "w-14",
+        "h-20"
+       ],
+       "fill": "#1e1612"
+      }
+     ]
+    },
+    "uses": [
+     {
+      "label": "Poke {the}",
+      "if_state": "lit",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 1.0
+       }
+      ]
+     },
+     {
+      "label": "Light {the}",
+      "if_state": "out",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 3.0
+       },
+       {
+        "state": "lit"
+       }
+      ]
+     }
+    ]
+   },
+   "lidded jewelry box": {
+    "category": "containers",
+    "aliases": [
+     "jewelry box with a lid"
+    ],
+    "color": "#7a3b3b",
+    "default_state": "closed",
+    "states": [
+     "closed",
+     "open"
+    ],
+    "on_top": true,
+    "look": {
+     "closed": [
+      {
+       "rrect": [
+        14.0,
+        18.0,
+        20.0,
+        13.0
+       ],
+       "r": 2.0,
+       "fill": "#7a3b3b",
+       "stroke": "#4a2020"
+      },
+      {
+       "rect": [
+        14.0,
+        22.0,
+        20.0,
+        2.0
+       ],
+       "fill": "#d4af37"
+      }
+     ],
+     "open": [
+      {
+       "rrect": [
+        14.0,
+        12.0,
+        20.0,
+        6.0
+       ],
+       "r": 2.0,
+       "fill": "#5a2a2a",
+       "stroke": "#4a2020"
+      },
+      {
+       "rrect": [
+        14.0,
+        18.0,
+        20.0,
+        13.0
+       ],
+       "r": 2.0,
+       "fill": "#7a3b3b",
+       "stroke": "#4a2020"
+      },
+      {
+       "rect": [
+        16.0,
+        20.0,
+        16.0,
+        9.0
+       ],
+       "fill": "#2a3a6a"
+      }
+     ]
+    },
+    "uses": [
+     {
+      "label": "Open {the}",
+      "if_state": "closed",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.2
+       },
+       {
+        "state": "open"
+       }
+      ]
+     },
+     {
+      "label": "Close {the}",
+      "if_state": "open",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.2
+       },
+       {
+        "state": "closed"
+       }
+      ]
+     }
+    ]
+   },
+   "wall coat rack": {
+    "category": "furniture/storage",
+    "aliases": [
+     "coat hooks",
+     "row of coat hooks"
+    ],
+    "size": [
+     3,
+     1
+    ],
+    "solid": true,
+    "see_through": true,
+    "color": "#6b4a2e",
+    "surface": true,
+    "look": [
+     {
+      "rect": [
+       2.0,
+       4.0,
+       "w-4",
+       6.0
+      ],
+      "fill": "#6b4a2e"
+     },
+     {
+      "circle": [
+       12.0,
+       7.0,
+       3.0
+      ],
+      "fill": "#c9a24a"
+     },
+     {
+      "circle": [
+       "w/2",
+       7.0,
+       3.0
+      ],
+      "fill": "#c9a24a"
+     },
+     {
+      "circle": [
+       "w-12",
+       7.0,
+       3.0
+      ],
+      "fill": "#c9a24a"
+     }
+    ]
+   },
+   "wine bottle": {
+    "category": "consumable/drink/alcohol",
+    "aliases": [
+     "bottle of wine",
+     "bottle of red"
+    ],
+    "color": "#2e4a2e",
+    "look": [
+     {
+      "rrect": [
+       "T/2-5",
+       10.0,
+       10.0,
+       28.0
+      ],
+      "r": 4.0,
+      "fill": "#2e4a2e",
+      "stroke": "#1a2a1a"
+     },
+     {
+      "rect": [
+       "T/2-2",
+       5.0,
+       4.0,
+       7.0
+      ],
+      "fill": "#2e4a2e"
+     },
+     {
+      "rect": [
+       "T/2-5",
+       20.0,
+       10.0,
+       8.0
+      ],
+      "fill": "#e8dcc0"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Pour a glass from {the}",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.5
+       },
+       {
+        "make": "wine glass"
+       }
+      ]
+     },
+     {
+      "label": "Pour out the last of {the}",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.5
+       },
+       {
+        "make": "wine glass"
+       },
+       {
+        "finish": ""
+       }
+      ]
+     }
+    ]
+   },
+   "wine glass": {
+    "category": "consumable/drink/alcohol",
+    "aliases": [
+     "glass of wine",
+     "wine",
+     "drink"
+    ],
+    "color": "#7a1f2b",
+    "look": [
+     {
+      "ellipse": [
+       "T/2",
+       "T/2",
+       14.0,
+       14.0
+      ],
+      "fill": "#e9eef2",
+      "stroke": "#9aa3ab"
+     },
+     {
+      "ellipse": [
+       "T/2",
+       "T/2",
+       9.0,
+       9.0
+      ],
+      "fill": "#7a1f2b"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Sip {the}",
+      "effects": [
+       {
+        "wait": 1.0
+       }
+      ]
+     },
+     {
+      "label": "Finish {the}",
+      "effects": [
+       {
+        "wait": 2.0
+       },
+       {
+        "finish": ""
+       }
+      ]
+     }
+    ]
+   },
+   "winter coat": {
+    "category": "containers",
+    "aliases": [
+     "coat",
+     "overcoat",
+     "coat pocket"
+    ],
+    "color": "#3b4a5a",
+    "on_top": true,
+    "portable": true,
+    "look": [
+     {
+      "rrect": [
+       12.0,
+       6.0,
+       24.0,
+       36.0
+      ],
+      "r": 6.0,
+      "fill": "#3b4a5a",
+      "stroke": "#222a33",
+      "width": 2.0
+     },
+     {
+      "line": [
+       24.0,
+       10.0,
+       24.0,
+       40.0
+      ],
+      "stroke": "#222a33",
+      "width": 2.0
+     },
+     {
+      "rect": [
+       15.0,
+       28.0,
+       6.0,
+       5.0
+      ],
+      "fill": "#2a3540"
+     },
+     {
+      "rect": [
+       27.0,
+       28.0,
+       6.0,
+       5.0
+      ],
+      "fill": "#2a3540"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Search the pockets of {the}",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 1.0
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

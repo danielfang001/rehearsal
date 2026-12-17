@@ -136,7 +136,7 @@ def try_plans(backend: str, w: World, tries: list[str]) -> tuple[list[str], list
 
 
 def run(backend: str, w: World, tries: list[str]) -> Result:
-    things.migrate(w)  # containers filled, `holding` words made into objects, as when it's played
+    things.set_up(w)
     with ThreadPoolExecutor(2) as pool:
         text = pool.submit(check_text, backend, w)
         plans = pool.submit(try_plans, backend, w, tries)

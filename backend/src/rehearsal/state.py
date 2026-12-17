@@ -510,6 +510,13 @@ class Moment(BaseModel):
     text: str = Field(description="A short text.")
 
 
+class BringOut(BaseModel):
+    """Something small a person takes out that no object here holds: their phone from a pocket, a pen from a drawer
+    nobody listed. Checked before it happens (actions.plan_problems): a model judges whether they could."""
+    what: str  # "a pen", "Mom's baster"
+    from_where: str  # "her apron pocket", "the kitchen drawer"
+
+
 class ThingCondition(BaseModel):
     """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
     "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
@@ -532,6 +539,8 @@ class Beat(BaseModel):
     conditions: list[ThingCondition] = Field([],
                                              description='Objects whose condition changes in this beat ("half-eaten", '
                                              '"gone").')
+    brings_out: list[BringOut] = Field([], description="Something small they take out that no object here holds "
+                                       "(their phone, a pen from a drawer). It's checked. Usually [].")
     causes: list[str] = Field(description="Ids of the clip's outcome items that this beat brings about.")
     problem: SkipJsonSchema[str] = ""
 
@@ -606,6 +615,7 @@ class World(BaseModel):
     seed: int = 0
     turn: int = 0
     clock: int = 0
+    fired: list[str] = []
     room: Room
     things: list[Furniture] = []
     characters: list[Character]
@@ -620,7 +630,7 @@ class World(BaseModel):
     @model_validator(mode="after")
     def _things_in_hands(self):
         from rehearsal import things
-        things.migrate(self)
+        things.set_up(self)
         return self
 
     def char(self, cid: str) -> Character:
