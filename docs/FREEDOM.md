@@ -77,6 +77,39 @@ honest "can't do that here".
 should push it up. Every "won't happen" and infeasible plan is a record of something someone wanted to do: count
 them, and the most common is the next use, reaction or block.
 
+## What the lab found (2026-12-17)
+
+`eval/lab` compares three ways of making an action nobody planned for real, on the same actions:
+1. **Today:** only the uses that exist.
+2. **Blocks:** when no use fits, a model writes new uses and reactions from blocks; the engine checks them, adds them
+   to the catalog for the run, and the planner plans again. Reactions run after every use with no model call.
+3. **Freestyle:** no blocks; a model writes how the world ends up, and it's applied.
+
+A model judge reading each action's changes favoured freestyle: it reads words, and freestyle writes words that
+read well. So the test that counts is **sequences** (`eval/freedom/sequences.py`): short stories with checks
+between steps that the engine decides, not a judge. Turn the TV on: Dad hears it. Pour water on it: it's broken,
+nobody hears it, and it doesn't come back on. Ask Dad: his answer must agree with what he perceives.
+
+| | actions that happened | states nothing can read | things made up |
+|---|---|---|---|
+| Today | 3/11 | 0 | 0 |
+| Blocks | 10/11 | 0 | 0 |
+| Freestyle | 11/11 | 4 | 1 |
+
+Freestyle does the most, but its changes don't reach the rest of the game: "burning", "open, half drunk" are
+states no use or rule knows, and the note came from paper that never existed. Blocks keep the world consistent,
+and a rule written once is reused: on the second pass the writer ran 2 times instead of 13.
+
+What it took for blocks to work, all now in the game:
+- the planner asks for a use nobody wrote (`new:<object>:<what>`) instead of stretching a close one;
+- a block can act on the thing in hand (`on_held`), so one use changes two objects;
+- `if_holding` matches a category ("any drink");
+- nothing comes from nothing: a use that makes an object uses up or changes something (checked in the lab's
+  writer); taking out something new is `brings_out`, judged by a model, not a condition.
+
+Still open: a block that puts a thing onto an object (the pot on the stove), and a second model reviewing new uses
+for "plausible but wrong" (water used up to make a note).
+
 ## People and places
 
 - **People** act through the same system as the player: the scene's model writes what they do in words, and the
@@ -89,5 +122,5 @@ them, and the most common is the next use, reaction or block.
 
 1. Free uses (Take, Put down, Give, Throw away, Put in) move from `uses._free` into a category in `base.json`, so
    uses come from one place.
-2. Uses made during play.
+2. Uses made during play: the lab's writer (`eval/lab/lab.py`) moves into the game, saving to the catalog.
 3. Reactions.

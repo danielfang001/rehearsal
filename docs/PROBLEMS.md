@@ -76,6 +76,77 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### Dad claimed to know how much beer was in his hand
+- **Seen:** 2026-12-17, freedom sequence `beer` (eval/freedom/sequences.py), every arm: asked "how much is left?",
+  Dad said "about half" or "plenty left", though nothing told him.
+- **Tags:** perception
+- **Cause:** what people hold was listed by name only (`things.refresh`, `things.describe`): "a beer", without
+  its state.
+- **Fix:** what someone holds includes its state and condition: "a beer (half full)", for them and anyone who sees
+  them.
+- **Status:** fixed (42155d8).
+
+### Things appeared from nowhere: "a scrap of paper and a pen", Mom's baster and dish towel
+- **Seen:** 2026-12-17, freedom sequences: "write a note for Mom" pulled paper out of a house with none; Mom held
+  a baster in one run and a dish towel in another, neither ever in the house.
+- **Tags:** made up, fake success
+- **Cause:** a step's `conditions` with `"new:<what>"` made a thing in the person's hands with no check
+  (`engine._conditions`). Bringing out something new isn't a condition: a condition changes something that exists.
+- **Fix:** conditions only name objects that exist (checked by code). Taking out something new is `brings_out`
+  {what, from_where}; a model judges whether that person could really take it out there, from where the step
+  happens (`actions.bring_out_problems`), and a no goes back to the planner with the reason.
+- **Status:** fixed (866f990, then judged where the step happens). Next run: only a pen from a kitchen drawer was
+  taken out, judged plausible.
+
+### The planner stretched a close use instead of saying no use does it
+- **Seen:** 2026-12-17, eval/lab: "water the plant" planned as "Throw the water away" (the water went in the bin);
+  "drink half" as Drink (all of it); "peel an orange" as "Peel and eat".
+- **Tags:** fake success, missing freedom
+- **Cause:** a step's only honest options were a listed use or refusing the whole plan; stretching a use was
+  easier.
+- **Fix:** a step can ask for a use nobody has written: `new:<object id or kind>:<what it does>`. In the game it's
+  marked "no use does this yet" and doesn't run (the steps before it do); in eval/lab a model writes the use.
+- **Status:** fixed (7fdc7aa).
+
+### A use needing "any drink" in hand never ran
+- **Seen:** 2026-12-17, eval/lab: "Pour {held} on {the}" with `if_holding: "consumable/drink"` passed the check
+  and did nothing.
+- **Tags:** name matching
+- **Cause:** `uses.held` compared the words of what the person held with `if_holding`, so a category never matched.
+- **Fix:** match the object held by kind, name or category (`uses.held_thing`, via `uses.matches`).
+- **Status:** fixed (2a9c07d).
+
+### Pouring a drink on the TV couldn't empty the drink
+- **Seen:** 2026-12-17, eval/lab: after "pour the water over the TV" the player still held a full water.
+- **Tags:** missing freedom
+- **Cause:** every block acted on the object the use is on (the TV); nothing could change the thing in hand.
+- **Fix:** `on_held: true` on a block points it at the thing in hand the use needs (`if_holding`).
+- **Status:** fixed (2b4fe25).
+
+### Mom couldn't close the oven she had just opened
+- **Seen:** 2026-12-17, freedom test `test_priya_sits_with_nani`: "closes the oven" refused, "no close use
+  listed", one beat after Mom opened it.
+- **Tags:** missing freedom
+- **Cause:** the planner saw only the uses of each object's current state (`uses.uses_of`), and plans a whole
+  scene before any of it runs.
+- **Fix:** list every state's uses, marked "(when open)"; the engine still checks the state when the step runs.
+- **Status:** fixed (053ed08).
+
+### Nothing puts a thing on top of another object: the pot on the stove, the note on the counter
+- **Seen:** 2026-12-17, eval/lab: "set the pot on the stove" left the pot where it was; "leave the note on the
+  counter" put it on the floor beside the counter.
+- **Tags:** missing freedom, needs a block
+- **Cause:** `put` puts the thing beside the person; `add` beside the object; no block puts it onto a named object.
+- **Fix:** a block that puts the thing (or the held thing) onto the object the use is on.
+- **Status:** open. Waits: it's one block, and today's maps only miss it for pots and notes.
+
+### "Carve the turkey" makes the turkey disappear
+- **Seen:** 2026-12-17, eval/lab: after carving, the turkey was gone.
+- **Tags:** catalog
+- **Cause:** the turkey's "Carve {the}" use ends with `finish: ""` (catalog/base.json).
+- **Fix:** carving should change it (`becomes: carved turkey`, or a state), not use it up.
+- **Status:** open. Waits: one catalog entry.
+
 ### A thing's kind was guessed from the last word of its name
 - **Seen:** 2026-12-17, reading code (`things.kind_for`): "a pint", "a lager", "a zippo" became plain things with
   no uses; only names ending in a kind's name worked ("a cold beer").
