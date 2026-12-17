@@ -178,7 +178,8 @@ AGREE_SYSTEM = """You check a life-sim character's answer against what the engin
 question, their reply, and their perception (where they are, what's in their hands, what they hear, what objects
 are near and in what state, what they've seen happen). contradicts=true only if the reply states a fact against
 their perception: says they hear the TV when they hear none, says the bin is burning when it's near them and not
-burning, says their beer is full when they don't know that. Vague, joking or evasive replies don't contradict."""
+burning, says their beer is full when they don't know that. A thing listed with no state is as it normally is
+(a beer with no state is unopened and full). Vague, joking or evasive replies don't contradict."""
 
 
 def agrees(backend: str, who: str, question: str, reply: str, perceived: str) -> Agrees:
