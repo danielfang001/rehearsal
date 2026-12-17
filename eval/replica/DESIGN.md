@@ -50,6 +50,24 @@ player tries worked):
 What it found is in BUILDER_PROBLEMS.md (fixtures left out, small things never placed, `area:` rejected, starts)
 and PROBLEMS.md (the whiteboard, TV volume, windows, lying in bed).
 
+Second run, 2026-12-17 (builder-fixes: room basics and small things in the catalog, routines planned when set,
+and the builder's own `try_scenario`, which it called in all 10 builds, 1-4 times each; builds 2-4 minutes):
+
+| | First run | Second run |
+|---|---|---|
+| Named things on the map | 223/306 (73%) | 307/323 (95%) |
+| Seated people on a seat | 15/19 | 18/18 |
+| People's activities and routine steps planned | 91/93 | 108/109 |
+| Player tries | 39/61 | 40/61 |
+
+The first three are what try_scenario checks itself (the same text check), so their rise is expected. Player
+tries are the held-out score: the builder writes its own tries and never sees these. 8 tries were fixed (oven,
+sinks, menu, pasta, a bathroom, the hospital chair, a ball) and 7 newly failed. Two of those passed loosely the
+first time (cereal and juice "from the counter", a catch-all use, before kitchens had a real fridge). Two need a
+fact the builder never got: the bar's bathroom and Sam's old room are only in `know`, and the builder asks about
+the people, not the place. Next time the inputs change, move place facts into `request` (that resets the
+baseline).
+
 Problems found go in [docs/BUILDER_PROBLEMS.md](../../docs/BUILDER_PROBLEMS.md).
 
 ## Part 2: layout from real floor plans

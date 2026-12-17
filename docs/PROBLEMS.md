@@ -130,6 +130,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   start goes to the nearest free spot, here the chair.
 - **Proposed fix:** a bed takes a person lying in it, at the start and with its "Lie down" use, the way a sofa takes
   someone sitting (a seat that's for lying, with its own posture on the map).
+- **Seen again:** 2026-12-17, replica second run (dorm): "sit on my bed" refused: "Your bed can only be lain on, not
+  sat on". People sit on the edge of a bed all the time; the same seat fix covers it.
 - **Status:** open
 
 ### "Priya puts the cheese knife down" with nothing in her hands, logged as done
