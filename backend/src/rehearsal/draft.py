@@ -362,9 +362,9 @@ def _fits_at(room: Room, f, ignore: str | set = "") -> str:
     return ""
 
 
-@tool(Layout, "Sketch the whole place at once (the first draft): rows of rooms north to south, doors, "
-              "open_between, outside strips, furniture. It replaces the map. After that, change things with the "
-              "tile tools (draw_room, paint, add_door, place_furniture...). One tile is about a meter.")
+@tool(Layout, "Sketch the whole place at once (the first draft): rooms in rows, doors, openings, outside strips, "
+              "furniture. It replaces the map. After that, change things with the tile tools (draw_room, paint, "
+              "add_door, place_furniture...). One tile is about a meter.")
 def set_layout(d: Draft, a: Layout) -> str:
     for f in a.furniture:
         if not f.id:
@@ -989,9 +989,8 @@ class BothersSet(BaseModel):
 
 
 @tool(BothersSet, "Set what around a person changes their mood while it's true. "
-      "Each: `label`, `mood` (-10..10; small things -2 to -4 or +2 to +4), and one or more conditions that must all "
-      "hold (`near`, `state`, `person`, `area`, `crowd`, `alone`). The game checks them as time passes, with no model call: the thought is there while it's true and goes "
-      "when it isn't. Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
+      "Each needs at least one condition (`near`, `state`, `person`, `area`, `crowd`, `alone`). "
+      "Write 1-3 per person who matters, from who they are and this place (Mom hates the TV on "
       "at dinner; Dad relaxes in the garden; Sam tenses up when Jordan is around if they're fighting).")
 def set_bothers(d: Draft, a: BothersSet) -> str:
     c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
@@ -1032,8 +1031,7 @@ class NeedsSet(BaseModel):
 
 
 @tool(NeedsSet, "Set what runs down for a person and gets filled: hunger, tiredness, a smoke, some quiet. "
-      "`per_hour`: hunger ~8, a smoker's smoke ~15. `mood`: -2 to -8. A routine with `need` set starts when it's low and "
-      "fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
+      "A routine with `need` set starts when it's low and fills it when done (set_routines). Give 1-2 per person who matters, from their habits and their day; most "
       "people need none.")
 def set_needs(d: Draft, a: NeedsSet) -> str:
     c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
@@ -1198,39 +1196,15 @@ class MakeObject(BaseModel):
 
 @tool(MakeObject, "Make a new kind of object for the catalog (it's saved, and can be used in any map), or change one "
                   "you made before. Categories exist to give their kinds shared attributes first, and to sort them "
-                  "second. In the entry, `also` lists more categories it "
-                  "takes attributes from (a candle: home \"lighting\", also [\"consumable\"]). Each category, and every "
+                  "second. Each category, and every "
                   "level above it, gives its kinds what's in [gives ...]: don't write those again, only what's "
                   "different (an orange's own \"Peel and eat\" replaces food's Eat; any uses of its own replace the "
-                  "categories'). What's in [requires ...] the kind must write itself. `finish`: a consumable needs at "
-                  "least one use of its own that finishes it, and which ones is yours to say (Drink, Eat, Smoke; not "
-                  "Roll it on the floor). Put {\"finish\": \"<what's left>\"} in that use's effects: \"empty bottle\" "
-                  "(make that kind first), or \"\" for nothing. Different uses can leave different things (Eat leaves "
-                  "an apple core, Eat it whole leaves nothing). Only a consumable can have a finishing use. `gone` takes "
-                  "a thing away without finishing it. Every kind needs a `look`. Categories: "
-                  + category_list() + ". `look` is shapes in pixels on its tiles (T = 48 per tile; w, h = its size in "
-                  "pixels). What a shape's numbers mean: rect and rrect [left, top, width, height]; ellipse [centre x, "
-                  "centre y, width, height]; circle [centre x, centre y, radius]; line [x1, y1, x2, y2]. So a bowl "
-                  "filling a 1x1 object is {\"ellipse\": [\"T/2\", \"T/2\", 30, 20]}, not [9, 14, 30, 20]. `uses` are what people can do with it, each a list of effects, the game's building "
-                  "blocks: go (here / seat / person), wait (minutes), door, state, make (a new thing of that kind into their "
-                  "hands: a coffee machine makes a coffee), take, take_out (one of a kind from inside it), put (down), "
-                  "put_in (a kind: \"bin\"), hand_to (the person the use is for), gone (used up), becomes (turns into "
-                  "a kind: an apple into an apple core), add, remove, "
-                  "tile (change the floor under the person), take_along (it follows them; false lets go), cover "
-                  "(walk every free tile of the floor nearby, with each_tile effects), noise. Conditions on a use: if_state, "
-                  "if_holding, if_carried (true: only while this person pushes or carries it, as for 'Let go'; false: "
-                  "only while they don't, as for 'Push'). A state can end by itself: state_rules {\"running\": {\"after\": "
-                  "{\"minutes\": 60, \"to\": \"clean\", \"say\": \"The dishwasher beeps: it's done.\"}}}. Something "
-                  "small that stands on a table, desk, counter or shelf (a mug, a fruit bowl, a laptop) gets on_top: true "
-                  "(never solid); then place_furniture can put it on a tile of a surface (surface: true). Things people pick up "
-                  "and carry (an apple, a mug, a lighter) get portable: true; they get Take, Put down, Give and Throw away "
-                  "without writing them, so only write what's special (Eat, Drink). A container gets `contains`, the kinds "
-                  "and counts in a new one: a fruit bowl {\"apple\": 3, \"banana\": 2}; make those kinds first. How a "
-                  "thing is (half-eaten, gone cold) is its condition, which the scenes write themselves; don't make states "
-                  "for that. Only these: if what "
+                  "categories'). What's in [requires ...] the kind must write itself: for `finish`, a consumable needs "
+                  "at least one use of its own that finishes it, and which ones is yours to say. Categories: "
+                  + category_list() + ". `uses` are what people can do with it, each a list of effects, the game's "
+                  "building blocks. Only these: if what "
                   "the user wants needs something else, call report_gap and tell them. Then look at it with "
-                  "see_object and place it with place_furniture. A use's `say` is how the action reads after \"you\" or a "
-                  "name, lower case: \"mow the lawn\", not \"Mowing the lawn.\"")
+                  "see_object and place it with place_furniture.")
 def make_object(d: Draft, a: MakeObject) -> str:
     from rehearsal import catalog
     from rehearsal.picture import object_png

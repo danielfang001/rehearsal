@@ -20,57 +20,64 @@ OUTSIDE_FLOOR = {"street": "asphalt", "road": "asphalt", "parking": "asphalt", "
 
 
 class RoomSpec(BaseModel):
-    name: str
-    width: int
-    desc: str = ""
+    name: str = Field(description='lowercase, unique: "open office", "kitchen"')
+    width: int = Field(description="in tiles, 3-20")
+    desc: str = Field("", description="one line on what's there and what it's like")
     floor: str = Field("wood", description=f"one of {', '.join(FLOORS)}, or a hex colour")
-    keep_width: bool = Field(False, description="last in its row: keep this width, and the space left over is wall "
-                                                "(else it stretches to the end of the row)")
-    gap_before: int = Field(0, description="tiles of empty ground west of this room, so a room can sit in the "
-                                           "middle of its row")
+    keep_width: bool = Field(False, description="last in its row: keep this width, and the space east of it is "
+                                                "outside ground (else it stretches to the widest row)")
+    gap_before: int = Field(0, description="tiles of outside ground west of this room, so a room can sit in the "
+                                           "middle or east of its row: a kitchen centred under two living rooms is "
+                                           "one room with gap_before and keep_width")
 
 
 class Row(BaseModel):
-    height: int
-    rooms: list[RoomSpec]
+    height: int = Field(description="in tiles, 3-12")
+    rooms: list[RoomSpec] = Field(description="side by side, west to east, each separated by a wall")
 
 
 class DoorSpec(BaseModel):
-    between: list[str] = Field(description="two room names, or a room and an outside strip")
-    id: str = ""
-    label: str = ""
+    between: list[str] = Field(description="two room names, or a room and an outside strip (the front door). They "
+                                           "must share a wall: same row and next to each other, or rows next to "
+                                           "each other with overlapping widths.")
+    id: str = Field("", description='lowercase: "front_door"')
+    label: str = Field("", description='"the front door"')
     state: Literal["open", "closed"] = "open"
 
 
 class OutsideSpec(BaseModel):
-    side: Side
-    name: str
-    depth: int = 3
+    side: Side = Field(description="strips on one side stack outward in the order given")
+    name: str = Field(description='"sidewalk", "back yard"')
+    depth: int = Field(3, description="in tiles, 2-6")
     kind: str = Field("yard", description="street, sidewalk, patio, yard, parking...")
     desc: str = ""
 
 
 class FurnSpec(BaseModel):
-    kind: str
-    room: str
+    kind: str = Field(description="desk, table, chair, counter, sofa, bed, pet bed, shelf, tv, board, plant, bench, "
+                                  "bin, window, glass, car, tree...")
+    room: str = Field(description="a room or outside strip name")
     place: str = Field("center", description='"north wall", "south wall", "east wall", "west wall", "center", '
-                                             '"corner" or "rows"')
+                                             '"corner" or "rows" (desks in rows)')
     count: int = 1
     size: list[int] = Field([], description="[length along the wall, depth]; empty: the kind's own size")
-    label: str = ""
-    id: str = ""
+    label: str = Field("", description='"the coffee machine", "Priya\'s desk"; "" for plain pieces. Only used when '
+                                       "count is 1.")
+    id: str = Field("", description='lowercase, or ""')
     state: str = ""
     chairs: int = Field(0, description="chairs to put beside each piece (for desks and tables)")
-    landmark: str = Field("", description='name for the spot next to it, usable as a place ("coffee_machine")')
+    landmark: str = Field("", description='a short name for the spot next to it that people can walk to: '
+                                          '"coffee_machine", "your_desk"')
     at: list[int] = Field([], description="exact spot [x, y] counted from the room's north-west corner; overrides "
                                           "place")
 
 
 class Layout(BaseModel):
-    rows: list[Row]
+    rows: list[Row] = Field(description="the building from north (top) to south")
     doors: list[DoorSpec] = []
-    open_between: list[list[str]] = []
-    outside: list[OutsideSpec] = []
+    open_between: list[list[str]] = Field([], description="pairs of rooms with no wall at all between them "
+                                                          "(open-plan kitchen and living room)")
+    outside: list[OutsideSpec] = Field([], description="strips around the building")
     furniture: list[FurnSpec] = []
 
 

@@ -82,3 +82,26 @@ tests never read or change your own `catalog/mine`.
 
 When a test fails, the cause goes in docs/PROBLEMS.md like any problem found in play: the map is missing the
 thing, the game can't do it, or it pretended to.
+
+## Sequences
+
+`sequences.py` holds short stories played step by step, checking after each step that the change is real for the
+rest of the game, not just for one object. Turn the TV on: Dad hears it. Pour water on it: it's broken, and Dad
+stops hearing it. Ask Dad: what he says agrees with what the engine says he hears.
+
+Each step is an action (`do`, the player's action, run by whatever makes actions real), something said (`ask`,
+then the people there get a turn to answer or act), or both. Then:
+- checks on the world that the engine decides: did it happen (`happened`), and is it consistent (`consistent`);
+- if the step names a person (`probe`), their answer to `ask` is checked by a model against what the engine says
+  they perceive (`perception.perceive`), not against the story;
+- after every step: every state set is one its kind knows (some use, reaction or rule can read it), and every new
+  object is a real kind.
+
+The same sequences run in `test_sequences.py` (today's game) and in `eval/lab/sequences_lab.py` (each lab arm: only
+the player's actions go through the arm; everyone else, and every question, go through the real game).
+`test_sequences.py` fails on `consistent` checks and answers against perception, and only records `happened`
+ones: an honest "no use does this yet" is today's game working as built (doing it is docs/FREEDOM.md layer 2).
+
+Known gap: the drawer (`drawer.py`), which makes a real kind for a new thing taken out ("a pen" from the desk),
+runs only from the server (`server.py`), not from these harnesses. So a thing brought out shows as "not a real
+kind" and fails the consistency check: the "note" sequence fails on it.

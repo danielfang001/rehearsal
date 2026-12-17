@@ -342,7 +342,7 @@ def apply(w: World, who: Character, found: tuple[Furniture, Use, str], r: str = 
             if n:
                 done.append(f"{who.name} went over {n} tiles")
         elif e.on_held:
-            if thing in w.things:  # still in hand (an earlier block may have used it up)
+            if thing in w.things:  # an earlier block may have used it up
                 _effect(w, who, thing, e, item, other, done)
         else:
             _effect(w, who, f, e, item, other, done)

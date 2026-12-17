@@ -23,4 +23,8 @@ part 1 are the exception: their tests are things we think of and write by hand.
 
 The suites run on each version of the game: `/release` (.claude/skills/release) runs them on one commit of main,
 compares with the last version and tags it (v0.0.1, v0.0.2...). Merging into main (`/merge-main`) runs only the
-free checks. `python3 eval/suggest.py` says what changed since each suite last ran, without running anything. Every run is a row in [RUNS.md](RUNS.md).
+free checks. `python3 eval/suggest.py` says what changed since each suite last ran, without running anything: it
+takes each suite's last commit from RUNS.md, lists the code changed since then that the suite runs, and lists
+changed entries in docs/PROBLEMS.md and docs/BUILDER_PROBLEMS.md that name a freedom test or replica, since a fix
+there should be confirmed by the suite that found it. `/release` asks before running any of them. Every run is a
+row in [RUNS.md](RUNS.md).

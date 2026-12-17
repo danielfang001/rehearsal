@@ -138,31 +138,15 @@ reacts, the history between them, where it happens."""
 PLACE_SYSTEM = """You lay out the place for a rehearsal scene, as a simple floor plan that code turns into a tile map.
 One tile is about a meter. Write a `layout`:
 
-- `rows`: the building from north (top) to south. Each row has a `height` (3-12 tiles) and `rooms` side by side,
-  each with `name` (lowercase, unique: "open office", "kitchen"), `width` (3-20), `desc` (one line on what's
-  there and what it's like), `floor` (wood, carpet, tile, concrete, stone, linoleum, marble, dark wood, rug).
-  Rooms in a row are separated by a wall; the last room in a row stretches to the widest row unless it has
-  `keep_width: true` (the space east of it is then outside ground). `gap_before` (tiles) leaves outside ground
-  west of a room, so a room can sit in the middle or east of its row: a kitchen centred under two living rooms is
-  one room with `gap_before` and `keep_width`. The building's outer wall follows the rooms, so the house doesn't
-  have to be a rectangle. Never add a room the person didn't describe just to fill space.
-  Keep the building under 40 wide and 30 tall. A small flat is ~18x12, an office floor ~30x16.
-- `doors`: each `between` two room names, or a room and an outside strip (the front door). `id` lowercase like
-  "front_door", `label` like "the front door", `state` open or closed. Rooms must be reachable: every room
-  needs a door or an opening to a room that has one, and the building needs at least one door to outside.
-  Doors only work between rooms that share a wall (same row and next to each other, or rows next to each other
-  with overlapping widths).
-- `open_between`: pairs of rooms with no wall at all between them (open-plan kitchen and living room).
-- `outside`: strips around the building: `side` (north/south/east/west), `name` ("sidewalk", "back yard"),
-  `depth` (2-6), `kind` (street, sidewalk, patio, yard, parking), `desc`. Strips on one side stack outward in order.
-- `furniture`: `kind` (desk, table, chair, counter, sofa, bed, pet bed, shelf, tv, board, plant, bench, bin,
-  window, glass, car, tree), `room` (a room or outside strip name), `place` ("north wall", "south wall", "east wall",
-  "west wall", "center", "corner", or "rows" for desks in rows), `count`, `size` [length along the wall, depth]
-  or [] for the usual size, `label` ("the coffee machine", "Priya's desk") or "" for plain pieces, `id`
-  (lowercase, or ""), `state` (""), `chairs` (chairs beside each piece, for desks and tables), `landmark`
-  (a short name for the spot next to it that people can walk to, like "coffee_machine", "your_desk", or "").
-  Furnish it like the real place, with what matters to the scene labelled (the player's desk, the manager's
-  office door, the couch). Give landmarks to the places people will go."""
+The building's outer wall follows the rooms, so the house doesn't have to be a rectangle. Never add a room the
+person didn't describe just to fill space. Keep the building under 40 wide and 30 tall. A small flat is ~18x12,
+an office floor ~30x16.
+
+Rooms must be reachable: every room needs a door or an opening to a room that has one, and the building needs at
+least one door to outside.
+
+Furnish it like the real place, with what matters to the scene labelled (the player's desk, the manager's office
+door, the couch). Give landmarks to the places people will go."""
 
 PEOPLE_SYSTEM = """You write the people and story for a rehearsal scene: a realistic simulation of a moment from
 someone's own life that they want to practice. The people are played by a model that sees only what each

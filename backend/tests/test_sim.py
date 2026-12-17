@@ -2490,8 +2490,7 @@ def test_the_planner_sees_which_seat_spots_are_beside_whom():
 
 
 def test_the_planner_sees_uses_of_other_states_so_a_plan_can_open_then_close():
-    """A scene is planned all at once, before any of it runs: Mom opens the oven in one beat and closes it in the
-    next. So the planner sees every state's uses, marked with when they work."""
+    """A scene is planned before any of it runs, so Mom can open the oven in one beat and close it in the next."""
     from rehearsal import uses
     w = server.load_scenario("thanksgiving")
     oven = next(f for f in w.room.furniture if f.kind == "oven")
@@ -2502,8 +2501,7 @@ def test_the_planner_sees_uses_of_other_states_so_a_plan_can_open_then_close():
 
 
 def test_a_use_can_need_any_thing_of_a_category_in_hand():
-    """`if_holding` names a kind or a category: "consumable/drink" is any drink. Matched on the thing held, not
-    on its name in words."""
+    """`if_holding` "consumable/drink" is any drink."""
     from rehearsal import things, uses
     from rehearsal.catalog import Effect, Use
     w = server.load_scenario("thanksgiving")
@@ -2516,8 +2514,7 @@ def test_a_use_can_need_any_thing_of_a_category_in_hand():
 
 
 def test_a_block_can_act_on_the_thing_in_hand():
-    """A use lives on one object, and `on_held` points a block at the thing in hand instead: pouring a drink on
-    the TV wets the TV and empties the drink."""
+    """Pouring a drink on the TV wets the TV and, with `on_held`, empties the drink."""
     from rehearsal import catalog, things, uses
     from rehearsal.catalog import Effect, Use
     w = server.load_scenario("thanksgiving")
@@ -2535,8 +2532,7 @@ def test_a_block_can_act_on_the_thing_in_hand():
 
 
 def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
-    """The planner doesn't stretch a close use ("Throw away" for watering): it writes "new:<object>:<what>". The
-    check takes it if the object is real; the step is marked and doesn't run until a use for it exists."""
+    """A "new:" step on a real object passes the check, but is marked and doesn't run while no use does it."""
     from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all, plan_problems
     w = server.load_scenario("thanksgiving")
     me = w.player()
@@ -2551,14 +2547,14 @@ def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
     assert plan_problems(w, asks, plans) == []
     from rehearsal import llm, writer
     monkeypatch.setattr(llm, "ask_checked", lambda *a, **k: (plans, []))
-    monkeypatch.setattr(writer, "ON", False)  # nobody writes it
+    monkeypatch.setattr(writer, "ON", False)
     p = plan_all("cli", w, asks)["do"]
     assert p.steps[0].problem == "no use does this yet: water it with the water in hand"
 
 
 def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeypatch):
-    """A condition changes something that exists ("new:" isn't a condition any more). Taking out something new is
-    its own field, and a model judges whether the person could: a no goes back to the planner with the reason."""
+    """A condition is only for an object here. Something taken out is judged by a model, once, where the step
+    happens; a no goes back to the planner with the reason."""
     from rehearsal import llm
     from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, Plausible, Plausibles, plan_problems
     from rehearsal.state import BringOut, ThingCondition
@@ -2580,17 +2576,17 @@ def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeyp
     kitchen.plans[0].steps[0].move_to = "kitchen"
     from rehearsal.actions import where_step
     from rehearsal.world_map import area_of
-    assert area_of(w.room, where_step(w, me.id, kitchen.plans[0].steps, 0)) == "kitchen"  # judged where the step happens
-    assert plan_problems(w, asks, pen) == []  # no model: only the fields are checked
+    assert area_of(w.room, where_step(w, me.id, kitchen.plans[0].steps, 0)) == "kitchen"
+    assert plan_problems(w, asks, pen) == []  # no backend, so no model call
     got = plan_problems(w, asks, pen, "cli", judged)
     assert [x for *_, x in got] == ['item "do" step 1 ("write a note"): You can\'t take out \'a sheet of paper\' from '
                                     "'your pocket': There's no paper in the living room. Do it another way, or say it can't be done."]
     plan_problems(w, asks, pen, "cli", judged)
-    assert len(asked) == 1  # asked once, remembered for the planner's next try
+    assert len(asked) == 1
 
 
 def test_a_person_knows_the_state_of_what_they_hold():
-    """Dad holds a half-drunk beer: he knows it's half full, and so does anyone who sees him (PROBLEMS.md)."""
+    """Dad holding a half-drunk beer knows it's half full."""
     from rehearsal import perception, things
     w = server.load_scenario("thanksgiving")
     dad = w.char("dad")
@@ -2608,8 +2604,7 @@ def _rules(**k):
 
 
 def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
-    """A use made during play is checked like any answer: an object can't appear from nothing (paper must be used
-    up to make a note), kinds must exist, and a reaction only changes the one that reacts."""
+    """A note needs paper used up; kinds must exist; a reaction only changes the one that reacts."""
     from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, problems
     note = UseDraft(on="furniture/surfaces", label="Write a note on {the}", for_each_person=False, if_state="",
                     if_holding="", blocks=[B(block="go", value="here", on_held=False), B(block="add", value="apple", on_held=False)])
@@ -2624,8 +2619,7 @@ def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
 
 
 def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_category():
-    """Saved once (catalog.save_played): every electronics kind gets "Pour {held} on {the}", with the states it
-    sets, and it's still there after the catalog loads again. The reaction runs after the use, with no model."""
+    """Every electronics kind gets "Pour {held} on {the}" and keeps it after a reload; the reaction runs after it."""
     from rehearsal import catalog, things, uses
     from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, save
     pour = UseDraft(on="electronics", label="Pour {held} on {the}", for_each_person=False, if_state="",
@@ -2648,12 +2642,11 @@ def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_categ
     from rehearsal.reactions import react
     tv.state = "wet"
     react(w, me)
-    assert tv.state == "wet"  # each reaction fires once per object
+    assert tv.state == "wet"
 
 
 def test_a_step_no_use_does_gets_its_use_written_and_planned_again(monkeypatch):
-    """The planner asks for a use ("new:plant16:..."); the writer writes it, it's saved, and the planner plans again
-    with it. Everyone's plans go through here, so it works for people in scenes too."""
+    """A "new:" step gets its use written, and the planner plans again with it."""
     from rehearsal import llm
     from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
     from rehearsal.writer import BlockDraft as B, Rules, UseDraft

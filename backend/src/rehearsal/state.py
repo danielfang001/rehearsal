@@ -23,32 +23,33 @@ class Thought(BaseModel):
 
 
 class Situation(BaseModel):
-    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The builder
-    writes these per person; engine.situations checks them whenever the clock moves, with no model call. Every
-    condition given must hold."""
+    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The game
+    checks it whenever the clock moves, with no model call: the thought is there while it's true and goes when it
+    isn't. Every condition given must hold."""
 
     label: str = Field(description='The thought, as they\'d feel it: "TV blaring during dinner".')
-    mood: int
+    mood: int = Field(description="How much it changes their mood while true, -10 to 10. Small things -2 to -4 or "
+                      "+2 to +4.")
     near: str = Field("", description='An object id or kind within 5 tiles of them, or in their area: "tv", "kettle_2". '
                       'Empty if no object is needed.')
     state: str = Field("", description='With `near`: that object must be in this state, e.g. "on". Empty for any state.')
-    person: str = Field("", description="A character id: that person must be where they can see or hear each other. "
+    person: str = Field("", description="A character id: they must be able to see or hear that person. "
                         "Empty if no one in particular.")
     area: str = Field("", description='They must be in this area: "garden". Empty for anywhere.')
     crowd: int = Field(0, description="At least this many other people must be in their area. 0 for no minimum.")
-    alone: bool = Field(False, description="True if nobody else may be able to see or hear them.")
+    alone: bool = Field(False, description="True if they must not be able to see or hear anyone else.")
 
 
 class Need(BaseModel):
     """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
-    `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
+    `low` they feel it (a thought) and their routines for it start."""
 
     name: str = Field(description='What it is: "hunger".')
     level: float = Field(80, description="Where it starts in this scenario, 0 empty to 100 full: skipped lunch is 30.")
-    per_hour: float = Field(10, description="How much it drops each game hour.")
+    per_hour: float = Field(10, description="How much it drops each game hour: hunger ~8, a smoker's smoke ~15.")
     low: float = Field(30, description="Below this level they feel it.")
     feeling: str = Field("", description='The thought while it\'s low: "Starving".')
-    mood: int = -4
+    mood: int = Field(-4, description="How much it changes their mood while it's low: -2 to -8.")
     filled_by: list[str] = Field([],
                                  description='Words in the labels of the uses that fill it: ["Eat", "Drink"].')
 
@@ -512,9 +513,10 @@ class Moment(BaseModel):
 
 class BringOut(BaseModel):
     """Something small a person takes out that no object here holds: their phone from a pocket, a pen from a drawer
-    nobody listed. Checked before it happens (actions.plan_problems): a model judges whether they could."""
-    what: str  # "a pen", "Mom's baster"
-    from_where: str  # "her apron pocket", "the kitchen drawer"
+    nobody listed. Before it happens, a model judges whether they could; if not, it comes back to you with why."""
+
+    what: str = Field(description='What it is: "a pen", "Mom\'s baster".')
+    from_where: str = Field(description='Where it comes from: "her apron pocket", "the kitchen drawer".')
 
 
 class ThingCondition(BaseModel):

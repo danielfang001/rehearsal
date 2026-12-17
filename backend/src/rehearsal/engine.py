@@ -199,9 +199,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
 
 
 def _bring_out(w: World, items, c) -> None:
-    """Something small a person took out that the game didn't know about (their phone, a pen from a drawer): it
-    appears in their hands. Checked when the step was planned (actions.plan_problems); a kind it isn't yet is
-    drawn in the background (drawer.py)."""
+    """docs/OBJECTS.md, "Things people bring out"."""
     from rehearsal import things
     for b in items:
         if c is not None and b.what.strip() and not things.find_held(w, c, b.what):

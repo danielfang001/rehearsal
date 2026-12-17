@@ -116,9 +116,9 @@ opinions, activity.
   general, with at least two other uses.
 - New kinds of things (THE WORKSHOP): if the user wants an object the catalog doesn't have (a lawn mower, a
   dishwasher), make it with make_object, look at it with see_object, then place it. If it should change the
-  floor, make the floor first with make_tile. A look is a few shapes in pixels on its tiles (T = 48 a tile).
-  Uses are what people can do with it, built only from the listed effects; a use changes the world for real
-  (the grass gets cut), so describe it with effects, not just words. Example, a dishwasher:
+  floor, make the floor first with make_tile. Uses are what people can do with it, built only from the listed
+  effects; a use changes the world for real (the grass gets cut), so describe it with effects, not just words.
+  Example, a dishwasher:
   {{"size": [1, 1], "solid": true, "color": "#c9ccd1", "states": ["idle", "running"], "default_state": "idle",
    "state_rules": {{"running": {{"noise": "the dishwasher humming", "reach": 5}}}},
    "look": [{{"rect": [3, 3, "w-6", "h-6"], "fill": "#c9ccd1", "stroke": "#8a8f96", "width": 2}},

@@ -87,11 +87,14 @@ SHAPES = {"rect": 4, "rrect": 4, "ellipse": 4, "circle": 3, "line": 4}
 
 
 class Shape(BaseModel):
-    rect: list[Num] | None = None
-    rrect: list[Num] | None = None
-    ellipse: list[Num] | None = None
-    circle: list[Num] | None = None
-    line: list[Num] | None = None
+    """Exactly one of rect, rrect, ellipse, circle, line. Numbers are pixels on the object's tiles, or formulas of
+    T (48, one tile), w and h (its size in pixels), fw and fh (its size in tiles): a bowl filling a 1x1 object is
+    {"ellipse": ["T/2", "T/2", 30, 20]}, not [9, 14, 30, 20]."""
+    rect: list[Num] | None = Field(None, description="[left, top, width, height]")
+    rrect: list[Num] | None = Field(None, description="[left, top, width, height], with rounded corners (r)")
+    ellipse: list[Num] | None = Field(None, description="[centre x, centre y, width, height]")
+    circle: list[Num] | None = Field(None, description="[centre x, centre y, radius]")
+    line: list[Num] | None = Field(None, description="[x1, y1, x2, y2]")
     r: float = Field(0, description="corner radius, for rrect")
     fill: str = Field("", description='hex colour, or "floor" for the colour of the floor under it')
     stroke: str = Field("", description="hex colour of the outline (or of the line)")
@@ -199,12 +202,14 @@ class Effect(BaseModel):
                                                  '(they walk there): "bin"')
     hand_to: bool | None = Field(None, description="the object goes into the hands of the person the use is for "
                                                    "(needs for_each_person)")
-    gone: bool | None = Field(None, description="the object is taken away (when it is used up, use finish instead)")
+    gone: bool | None = Field(None, description="the object is taken away without being finished (when it is used "
+                                                "up, use finish instead)")
     # docs/CATEGORIES.md (Finishing)
     finish: str | bool | None = Field(
-        None, description='this use finishes the object, and this is what\'s left: "empty bottle", or "" for nothing. '
-                          "Only on consumable kinds, and only on the uses that use it up (Drink, Eat; not \"Roll it "
-                          'on the floor").')
+        None, description='this use finishes the object, and this is what\'s left: "empty bottle" (a kind: make it '
+                          'first), or "" for nothing. Different uses can leave different things (Eat leaves an apple '
+                          "core, Eat it whole leaves nothing). Only on consumable kinds, and only on the uses that use "
+                          'it up (Drink, Eat; not "Roll it on the floor").')
     becomes: str | None = Field(None, description="the object turns into this kind where it is: an apple into an "
                                                   "apple core")
     make: str | None = Field(None, description="a new object of this kind (or a named thing) goes into the "
@@ -227,13 +232,14 @@ class Use(BaseModel):
     """Something you can do with an object: an item in its right-click menu, and an action people can take."""
     label: str = Field(description='the menu text; {the} is the object ("the fridge"), {name} a person (with '
                                    "for_each_person), {held} the thing named by if_holding")
-    say: str | list[str] = Field("", description='how a step reads ("make a coffee and bring it to {name}"); a '
-                                                 "list: one per walk")
+    say: str | list[str] = Field("", description='how a step reads after "you" or a name, lower case: "make a '
+                                                 'coffee and bring it to {name}", not "Making a coffee."; a list: '
+                                                 "one per walk")
     for_each_person: bool = Field(False, description='one menu item per person here: "Make a coffee for Priya"')
     when: When | None = Field(None, description="only for objects with this label or shape")
     if_state: str = Field("", description="only when the object is in this state")
-    if_carried: bool | None = Field(None, description="only while this person pushes or carries it (true), or "
-                                                      "while they don't (false)")
+    if_carried: bool | None = Field(None, description="only while this person pushes or carries it (true, as for "
+                                                      "'Let go'), or while they don't (false, as for 'Push')")
     if_holding: str = Field("", description='only when the person holds this; "*" = anything')
     prefill: str = Field("", description="instead of effects: put this text in the Do box, for the player to "
                                          "finish")
@@ -265,21 +271,21 @@ class Category(BaseModel):
     requires: list[str] = []
 
 
-REACTION_BLOCKS = {"state", "becomes", "add", "remove", "gone", "noise", "finish"}  # what a reaction may do to its object
+REACTION_BLOCKS = {"state", "becomes", "add", "remove", "gone", "noise", "finish"}
 
 
 class Reaction(BaseModel):
-    """What happens by itself, with nobody choosing it (docs/FREEDOM.md, layer 3): "water near electronics breaks
-    them". It belongs to a kind or category (`on`) and fires when one of them is in a state (`when_state`), or within
-    `radius` tiles of a kind or category (`near`, in `near_state` if set). Its effects happen to the one that reacts,
-    once per object (and per thing it's near). Run after every use (reactions.react)."""
+    """What happens by itself after any use, with nobody choosing it (docs/FREEDOM.md, layer 3): "water near
+    electronics breaks them"."""
     label: str
-    on: str
-    when_state: str = ""
-    near: str = ""
-    near_state: str = ""
-    radius: int = 1
-    effects: list[Effect]
+    on: str = Field(description="the kind or category that reacts; its effects happen to that one")
+    when_state: str = Field("", description="it fires when one of them is in this state (or use near)")
+    near: str = Field("", description="it fires when one of them is within radius tiles of an object of this kind or "
+                                      "category (or use when_state)")
+    near_state: str = Field("", description="with near: only when that object is in this state")
+    radius: int = Field(1, description="with near: how many tiles between them still counts (0: on the same tile)")
+    effects: list[Effect] = Field(description="once per object (and once per thing it's near); only state, becomes, "
+                                              "add, remove, gone, noise, finish")
 
     @model_validator(mode="after")
     def _ok(self):
@@ -307,21 +313,27 @@ class Kind(BaseModel):
     see_through: bool = Field(False, description="it doesn't block sight")
     color: str = Field("#8a6a4a", description="one colour for it: the builder's picture and the palette chip")
     default_state: str = Field("", description='the state of one with no state set (doors: "open")')
-    states: list[str] = Field([], description="the states it can be in")
+    states: list[str] = Field([], description="the states it can be in. How a thing is (half-eaten, gone cold) is "
+                                              "its condition, which the scenes write themselves: not a state.")
     state_rules: dict[str, StateRule] = Field({}, description="how a state changes its behaviour: a closed door is "
-                                                              "solid")
+                                                              'solid. A state can end by itself: {"running": {"after": '
+                                                              '{"minutes": 60, "to": "clean", "say": "The dishwasher '
+                                                              "beeps: it's done.\"}}}")
     blocks_sound: bool = False
     surface: bool = Field(False, description="things with on_top can stand on it: tables, desks, counters, shelves")
     on_top: bool = Field(False, description="small: it can stand on a surface, sharing its tile (a mug, a fruit "
-                                            "bowl); never solid")
+                                            "bowl, a laptop), and place_furniture can put it on a surface's tile; "
+                                            "never solid")
     portable: bool = Field(False, description="people can pick it up and carry it in their hands (an apple, a mug, "
-                                              "a lighter)")
+                                              "a lighter). It gets Take, Put down, Give and Throw away without "
+                                              "writing them: write only what's special (Eat, Drink).")
     contains: dict[str, int] = Field({}, description='what\'s in a new one, by kind and count: a fruit bowl '
-                                                     '{"apple": 3, "banana": 2}')
+                                                     '{"apple": 3, "banana": 2}. Make those kinds first, each '
+                                                     "portable.")
     in_wall: bool = Field(False, description="it stands in a wall, in place of wall tiles: doors, gates. Every tile "
                                              "is a doorway.")
-    look: list[Shape] | dict[str, list[Shape]] = Field([], description="one look (a list of shapes), or one per "
-                                                                        "state ({state: shapes})")
+    look: list[Shape] | dict[str, list[Shape]] = Field([], description="every kind needs one: one look (a list of "
+                                                                        "shapes), or one per state ({state: shapes})")
     uses: list[Use] = []
     made_in_play: bool = Field(False, description="set by the game on kinds drawn when someone brought one out "
                                                   "mid-scene; leave it false")
@@ -447,9 +459,9 @@ def load(path: Path = FILE) -> Catalog:
 
 
 MINE = Path(os.environ.get("REHEARSAL_CATALOG_MINE") or FILE.parent / "mine")
-# Uses, kinds and reactions written during play (writer.py): kept, so a rule written once works from then on.
+# What writer.py wrote during play: docs/FREEDOM.md
 PLAYED = Path(os.environ.get("REHEARSAL_PLAYED") or MINE / "_played.json")
-PLAYED_USES: list[tuple[str, "Use"]] = []  # (kind or category, use)
+PLAYED_USES: list[tuple[str, "Use"]] = []
 REACTIONS: list["Reaction"] = []
 
 CATALOG = load()
@@ -500,7 +512,7 @@ def _put(name: str, raw: Kind) -> None:
     cats = set(chain(k.category, k.also))
     extra = [u for on, u in PLAYED_USES if (on == name or on in cats or any(c.rsplit("/", 1)[-1] == on for c in cats))
              and all(x.label != u.label for x in k.uses)]
-    if extra:  # uses written during play go on top of its own and its categories' (a new list: categories share theirs)
+    if extra:  # a new list, since categories share theirs
         states = {e.state for u in extra for e in u.effects if e.state and not e.on_held} | {u.if_state for u in extra if u.if_state}
         KINDS[name] = k.model_copy(update={"uses": [*k.uses, *extra],
                                            "states": [*k.states, *sorted(states - set(k.states))] if k.states else []})
@@ -515,8 +527,6 @@ def _read_played() -> dict:
 
 
 def save_played(objects: dict[str, dict], uses: list[tuple[str, "Use"]], reactions: list["Reaction"]) -> None:
-    """Keep what the writer made during play (writer.py) and add it now: new kinds, uses on kinds or categories,
-    reactions."""
     d = _read_played()
     d.setdefault("objects", {}).update(objects)
     d.setdefault("uses", []).extend({"on": on, "use": u.model_dump(exclude_none=True, exclude_defaults=True)} for on, u in uses)

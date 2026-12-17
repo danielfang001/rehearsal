@@ -11,37 +11,62 @@ from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark,
 
 
 class PlanStep(BaseModel):
-    text: str = Field(description='Second person, no subject: "close the meeting room door".')
+    text: str = Field(description='Short, second person, no subject: "close the meeting room door".')
     others_see: str = Field("", description='The same step as others see it, third person, no subject: "closes the '
                             'meeting room door".')
-    move_to: str = Field(description='Where to go first: a landmark, an area, "at:<object id>", "near:<id>", '
-                         '"tile:x,y", or "" to stay.')
-    door: str = Field(description='"<door id>:open" or "<door id>:closed", or "".')
+    move_to: str = Field(description='Where the person goes first: a landmark or area name, "at:<object id>", '
+                         '"near:<character id>", "tile:x,y", or "" to stay. To do something with or next to a person, '
+                         'go to "near:<their id>".')
+    door: str = Field(description='"<door id>:open" or "<door id>:closed" if the step opens or closes a door, else "". '
+                      "On a door step the person walks to the door by themselves: leave `move_to` empty.")
     through: bool = Field(False, description="True if the person ends up on the far side of `door` in this step. It "
-                          'doesn\'t open or close the door: `door` does ("<door id>:closed" to close it behind you).')
-    minutes: float = Field(description="Time for the step itself, not counting the walk.")
-    use: str = Field("", description='The one use the step does: "<object id>:<use label>", "held:<kind>:<use>", or '
-                     '"go" / "say" / "wait".')
-    conditions: list[ThingCondition] = Field([],
-                                             description='Objects whose condition this step changes ("half-eaten", '
-                                             '"gone").')
+                          'doesn\'t open or close the door: `door` does ("step out and close it behind you" is door '
+                          '"<door id>:closed" and through true).')
+    minutes: float = Field(description="Time for the step itself, not counting the walk: 0.05 to 30.")
+    use: str = Field("", description=(
+        "The one use the step does. Only what a use does happens, so a step that does two things is two steps. One of:\n"
+        '- an OBJECT USE, "<object id>:<use label>" exactly as listed (opening or closing a door is the door\'s own use);\n'
+        '- a HELD USE, for something the person holds or will hold by then (taken earlier in the plan), named by kind '
+        'or category, never by object id: "held:<kind or category>:<use>". "held:beer:Give {the} to {name}@marcus" '
+        'hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The game matches it '
+        "when the step runs, so it works for a beer taken from the cooler two steps before;\n"
+        "- " + uses.OWN_RULE + ";\n"
+        "- when the object is here but none of its uses does what the step needs: \"new:<object id, or the kind of "
+        'the thing in hand>:<what the step does to it, in a few words>": "new:plant23:water it with the water in '
+        'hand", "new:beer:drink half of it". Don\'t stand in a use that does something else ("Throw {the} away" '
+        'isn\'t watering a plant; "Drink {the}", which finishes it, isn\'t drinking half), and don\'t stand in "act" '
+        'or "wait". The game then writes that use and plans again; if it can\'t, that step won\'t happen.'))
+    conditions: list[ThingCondition] = Field([], description=(
+        "Listed objects, by id, whose condition changes in the step without a use: a bite taken (\"half-eaten\"), the "
+        'coffee left to go cold ("gone cold"). Finishing something (eating it up, drinking it) is its use marked '
+        '"(finishes it)", not a condition. Usually [].'))
     brings_out: list[BringOut] = Field([], description="Something small the person takes out that no object here "
-                                       "holds (their phone, a pen from a drawer). It's checked: what they couldn't "
-                                       "really have goes back to you. Usually [].")
-    say: str = Field("", description="What the player says during this step, word for word (they can edit it before "
-                     'it happens), else "".')
-    checks: list[str] = Field([],
-                              description="Conditions that must hold before the step, each one of "
-                              + ", ".join(f'"{c}"' for c in uses.CHECKS) + ': "here:marcus", "has:cooler:beer".')
-    if_fails: Literal["stop", "skip"] = Field("stop", description="If the step can't happen: stop drops the rest of the "
-                                              "plan, skip goes on without it.")
+                                       "holds: their phone from their pocket, a pen from a kitchen drawer nobody "
+                                       "listed. Only what they'd really have on them or find right there; it's "
+                                       "checked, and what they couldn't have goes back to you. Usually [].")
+    say: str = Field("", description=(
+        'Words said during the step, else "". When the player\'s action includes speaking ("give her the apple and '
+        'tell her to eat"), the exact words they say, short and natural, in their voice ("You should eat '
+        'something."); words the player put in quotes are copied exactly. The player can edit them before it '
+        "happens."))
+    checks: list[str] = Field([], description=(
+        "Conditions that must hold when the step comes, checked then. Use them when the words make the step depend "
+        'on something ("if Marcus is still out back", "if there\'s beer left", "if the TV\'s on"). Each one of '
+        + ", ".join(f'"{c}"' for c in uses.CHECKS) + '. A use already fails by itself when it can\'t happen (an '
+        "empty cooler, nothing in hand). Usually []."))
+    if_fails: Literal["stop", "skip"] = Field("stop", description=(
+        'If the step can\'t happen: "stop" drops the rest of the plan, for when later steps depend on this one (no '
+        'beer taken, so nothing to give); "skip" goes on without it, when the rest still makes sense. Usually "stop".'))
     problem: SkipJsonSchema[str] = ""
 
 
 class ActionPlan(BaseModel):
-    summary: str = Field(description='Second person, no subject: "make two coffees and hand one to Priya".')
-    steps: list[PlanStep]
-    feasible: bool
+    summary: str = Field(description='Short, second person, no subject: "make two coffees and hand one to Priya".')
+    steps: list[PlanStep] = Field(description="In order. [] if not feasible.")
+    feasible: bool = Field(description=(
+        "False if it's impossible here (no such object, physically absurd). Something no listed use does but the "
+        'objects here could is feasible, with a "new:" step for it. Unusual or socially awkward actions are '
+        "feasible: the point is to see what happens."))
     why_not: str = Field(description="If not feasible: why, in one short sentence.")
 
 
@@ -78,54 +103,15 @@ You get a list of ITEMS TO PLAN. Each has an `item` name, who does it (their id)
   planned like a beat: the moment they're in, with the objects it uses.
 - "try N": something the player might try in this place, planned like "do".
 
-Answer `plans`, one per item, `item` exactly as given, with:
-- `summary`: second person without a subject, short: "close the doors and head outside".
-- `steps` in order. Each step: `text` (short, "close the meeting room door"), `others_see` (the same step as
-  others see it, third person without a subject: "closes the meeting room door"), `move_to` (where the
-  person goes first: a landmark or area name, "at:<object id>", "near:<character id>", or "" to stay),
-  To do something with or next to a person, go to "near:<their id>". To sit at a particular spot on a seat
-  (next to someone, at the end of the bench), use the seat's Sit use with `move_to` "tile:x,y", a free spot from
-  SEATS. Pick objects by the area they're in: "the couch" next to someone means the seat they're on or near, not
-  another one across the house.
-  `door` ("<door id>:open" or "<door id>:closed" if the step opens or closes a door, else ""), `through` (true if
-  the person goes through that door in this step, e.g. "step out and close it behind you"), and `minutes`
-  (time for the step itself, not counting walking, 0.05 to 30). For a door step leave `move_to` empty: the
-  person walks to the door. "All the doors" means one step per door, in a sensible walking order. Only use ids
-  from the lists.
-  `use`: every step does exactly one use, and only what a use does happens. One of the OBJECT USES,
-  "<object id>:<use label>" exactly as listed (opening or closing a door is the door's own use); a HELD USE (below);
-  or """ + uses.OWN_RULE + """. A step that does two things is two steps.
-  When the object is here but none of its uses does what the step needs, don't stand in a use that does
-  something else ("Throw {the} away" isn't watering a plant; "Drink {the}", which finishes it, isn't drinking
-  half) and don't stand in "act" or "wait": write "new:<object id, or the kind of the thing in hand>:<what the step
-  does to it, in a few words>": "new:plant23:water it with the water in hand", "new:beer:drink half of it". The
-  game then writes that use and plans again; if it can't, that step won't happen.
-  Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
-  never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
-  {name}@marcus" hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The
-  game matches it when the step runs, so it works for a beer taken from the cooler two steps before.
-  `checks`: conditions that must hold when the step comes, checked then, usually []. Use them when the words
-  make the step depend on something ("if Marcus is still out back", "if there's beer left", "if the TV's
-  on"): "here:<person id>", "has:<object id>:<kind or category>", "holding:<kind or category>",
-  "state:<object id>:<state>". A use already fails by itself when it can't happen (an empty cooler, nothing in hand).
-  `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
-  still makes sense without it. Usually "stop".
-  `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
-  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). Finishing
-  something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Only objects listed
-  here, by id. Usually [].
-  `brings_out`: something small the person takes out that no object here holds, each {what, from_where}: their
-  phone from their pocket, a pen from a kitchen drawer nobody listed. Only what they'd really have on them or find
-  right there; it's checked, and what they couldn't have goes back to you. Usually [].
-  `say`: words said during the step. For "do": if the action includes speaking ("give her the apple and tell her
-  to eat"), the exact words the player says, short and natural, in their voice ("You should eat something.");
-  words the player put in quotes are copied exactly; the player can edit them before it happens. Otherwise "".
+Answer `plans`, one per item, `item` exactly as given. Each field's description says how to fill it. Also:
+- Only use ids from the lists.
+- To sit at a particular spot on a seat (next to someone, at the end of the bench), use the seat's Sit use with
+  `move_to` "tile:x,y", a free spot from SEATS.
+- Pick objects by the area they're in: "the couch" next to someone means the seat they're on or near, not another
+  one across the house.
+- "All the doors" means one step per door, in a sensible walking order.
 - Use what the person already holds. Holding an apple, "offer Grandma some fruit" is one step that gives that
-  apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it.
-- `feasible`: false if it's impossible here (no such object, physically absurd). Then `steps` is [] and `why_not`
-  says why in one short sentence. Something a listed use doesn't do but the objects here could is feasible, with
-  a "new:" step for it. Never stand in "act" or "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
-  happens."""
+  apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it."""
 
 
 class Ask(BaseModel):
@@ -158,7 +144,7 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dic
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
         for a in asks)
-    judged: dict = {}  # what the model said about things taken out, so a retry doesn't ask again
+    judged: dict = {}  # so a retry doesn't ask about the same thing taken out again
     answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p, backend, judged)])
     got = {p.item: p for p in answer.plans}
     for item, i, x in plan_problems(w, asks, answer, backend, judged):
@@ -168,12 +154,12 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dic
         else:
             p.steps[i].problem = x
     wanted = [(item, st) for item, p in got.items() if p.feasible for st in p.steps if st.use.startswith(uses.NEW) and not st.problem]
-    if write and wanted:  # uses nobody has written yet: a model writes them (writer.py), then plan again with them
+    if write and wanted:  # docs/FREEDOM.md
         from rehearsal import writer
         words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
         if writer.write(backend, w, words, [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]):
             return plan_all(backend, w, asks, write=False)
-    for p in got.values():  # still no use for it: the step is honest about it, and doesn't run
+    for p in got.values():
         for st in p.steps:
             if st.use.startswith(uses.NEW) and not st.problem:
                 st.problem = "no use does this yet: " + st.use[len(uses.NEW):].partition(":")[2].strip()
@@ -181,8 +167,8 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dic
 
 
 class Plausible(BaseModel):
-    item: int
-    ok: bool
+    item: int = Field(description="The number of the thing taken out, as listed.")
+    ok: bool = Field(description="True if they could really take it out there.")
     why: str = Field(description="If not: why they couldn't, in one short sentence the planner can act on.")
 
 

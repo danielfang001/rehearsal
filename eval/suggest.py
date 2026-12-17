@@ -1,11 +1,6 @@
-"""Which eval suites to run, from what changed since each last ran.
+"""Which eval suites to run, from what changed since each last ran. See eval/README.md.
 
     python3 eval/suggest.py            # from the repo root
-
-Reads eval/RUNS.md for the last commit each suite ran on, lists the files changed from there to HEAD, and says
-which suites those changes touch and why. Also lists problem entries (docs/PROBLEMS.md, docs/BUILDER_PROBLEMS.md)
-whose text changed since then and that name a freedom test or replica, since a fix there should be confirmed by
-the suite that found it. It only suggests: the release skill asks the user before running anything.
 """
 import re
 import subprocess
@@ -13,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# Which code each suite exercises. A suite runs the code listed; a change there can change its result.
 SRC = "backend/src/rehearsal/"
 SUITES = {
     "replica": {
@@ -47,7 +41,6 @@ def git(*args: str) -> str:
 
 
 def last_runs() -> dict[str, tuple[str, str, str]]:
-    """suite -> (commit, date, result) of its newest row in RUNS.md."""
     out = {}
     for line in (ROOT / "eval" / "RUNS.md").read_text().splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -63,7 +56,6 @@ def touches(path: str, files: list[str]) -> bool:
 
 
 def problem_entries(since: str) -> list[tuple[str, str, list[str]]]:
-    """(file, entry title, freedom tests it names) for entries whose text changed since `since`."""
     out = []
     for doc in ("docs/PROBLEMS.md", "docs/BUILDER_PROBLEMS.md"):
         changed = set()

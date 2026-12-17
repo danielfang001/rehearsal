@@ -32,7 +32,8 @@ with a kind in the catalog, states and uses. What changes between them is only *
 | in someone's hands | Grandma's apple | `held_by: "grandma"` |
 
 `Character.holding` stops being stored. It's worked out from the objects with `held_by` that person, and still
-shows as "holding an apple" in prompts and on the cards.
+shows as "holding an apple" in prompts and on the cards. It carries the thing's state and condition ("a beer (half
+full)"): the person knows it, and so does anyone who sees them.
 
 A scene line or a Do step then needs only two things to change the world: where they go (`move_to`) and what
 they use (`use`). Everything else is a use of some object:

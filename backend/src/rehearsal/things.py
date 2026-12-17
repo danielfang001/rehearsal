@@ -29,8 +29,7 @@ def held(w: World, c: Character) -> list[Furniture]:
 
 
 def refresh(w: World) -> None:
-    """What each person holds, in words, with its state and condition: "a beer (half full)". It's what they and
-    anyone who sees them know about it (perception.perceive)."""
+    """docs/OBJECTS.md: `holding` carries state and condition, "a beer (half full)"."""
     from rehearsal.uses import state_of
     for c in w.characters:
         c.holding = [name(t) + (f" ({', '.join(x for x in (state_of(t), t.condition) if x)})" if state_of(t) or t.condition else "")
