@@ -5,7 +5,7 @@
 //   node scripts/eyes.mjs <game url> <folder for screenshots> [port]
 //   curl "localhost:9333/click?x=500&y=300"          (add &button=right for a right-click)
 //   curl "localhost:9333/type?text=hello"   curl "localhost:9333/key?k=Enter"   curl "localhost:9333/wait?s=5"
-//   curl "localhost:9333/scroll?x=700&y=400&dy=-300"
+//   curl "localhost:9333/scroll?x=700&y=400&dy=-300"   curl "localhost:9333/hover?x=500&y=300"
 //   curl "localhost:9333/shot?name=03"               saves <folder>/03.png and prints its path
 import http from "node:http";
 import puppeteer from "puppeteer-core";
@@ -27,6 +27,7 @@ http.createServer(async (req, res) => {
       case "/click": await page.mouse.click(n("x"), n("y"), { button: q.searchParams.get("button") || "left" }); break;
       case "/type": await page.keyboard.type(q.searchParams.get("text"), { delay: 10 }); break;
       case "/key": await page.keyboard.press(q.searchParams.get("k")); break;
+      case "/hover": await page.mouse.move(n("x"), n("y")); break;
       case "/scroll": await page.mouse.move(n("x"), n("y")); await page.mouse.wheel({ deltaY: n("dy") }); break;
       case "/wait": await new Promise((r) => setTimeout(r, n("s") * 1000)); break;
       case "/shot": msg = `${out}/${q.searchParams.get("name")}.png`; await page.screenshot({ path: msg }); break;

@@ -6,8 +6,8 @@ The test: if the fix is in the builder (its instructions, its tools, a check bef
 it's in the engine, the planner, the catalog or the page, it goes there. One cause can show up in both: write it
 where the fix is, and point to it from the other.
 
-Each entry: what was seen, the cause (checked in the code, not guessed), the fix proposed at the time, and its
-status: open, fixed, or predicted (found by reading code or in hand-made maps, not yet seen in a map the builder
+Each entry: what was seen and its status; the cause (checked in the code, not guessed) and the fix proposed at the
+time are optional. Status: unchecked (seen, cause not looked at), open, fixed, or predicted (found by reading code or in hand-made maps, not yet seen in a map the builder
 made). Replica (eval/replica) builds maps from descriptions and checks them; it confirms or clears predicted
 entries. Add new entries at the top of "Entries".
 

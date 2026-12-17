@@ -3,12 +3,13 @@
 Problems whose fix is in the builder (what it puts on the map, its instructions, its checks) go in
 [BUILDER_PROBLEMS.md](BUILDER_PROBLEMS.md); this file is for the game: engine, planner, catalog, page.
 
-Each problem found in play gets an entry: what happened, the cause (checked in the code, not guessed), the fix
-proposed at the time, and its status. Each entry has one or more pattern tags. When a tag collects several
+Each problem found in play gets an entry: what happened, and its status. The cause (checked in the code, not
+guessed) and the fix proposed at the time are optional: write what was seen even when there's no time to look
+further, and add the cause later. Each entry has one or more pattern tags. When a tag collects several
 entries, look for one general fix instead of patching each case.
 
-Status is one of: open, fixed, or predicted (found by reading code, not seen in play; wait for play before
-fixing). Add new entries at the top of "Entries". Keep the proposed fix as it was written, even after a different fix is
+Status is one of: unchecked (seen, cause not looked at yet), open, fixed, or predicted (found by reading code, not
+seen in play; wait for play before fixing). Add new entries at the top of "Entries". Keep the proposed fix as it was written, even after a different fix is
 made: write what was done under "Done".
 
 ## Patterns
@@ -69,12 +70,61 @@ only refuse the beat or stand in "act"/"wait". Entries: Mom opens the oven.
 - General fix: give each place the objects and uses for what people do there; the freedom tests show where. For
   maps the builder makes, the fix is in the builder: see BUILDER_PROBLEMS.md.
 
+**page: what the player sees on screen.** Panels, menus, bubbles, text that's hidden, cut or misleading. Found by
+playing in the browser, not by tests on the engine. Entries: the private word, the timeline, the bubbles, the
+repeated thought.
+
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: putting the beer back.
 
 This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
+
+### "Ask Dad for a private word" says it where you stand, so someone else answers
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). I was in the kitchen, Dad on the living room sofa. His right-click menu item "Ask Dad for a
+  private word" put "Hey Dad, do you have a minute? Could we talk somewhere quieter?" in the Say box and said it
+  there, in the kitchen. Mom answered instead. "Walk over to Dad" then a line worked.
+- **Tags:** page
+- **Status:** unchecked
+
+### Mom said Dad had been outside for twenty minutes; the map showed him on the sofa
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns), 5:35 PM. Mom: "Your father's not in here, he's been 'checking the yard' for twenty minutes."
+  Dad was on the living room sofa the whole time, on the map and in his panel.
+- **Tags:** invented world
+- **Status:** unchecked
+
+### The stove is off while Mom cooks gravy on it, and has no "stir"
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Right-click on the stove: "Turn the stove on / Walk over to the stove / Do something with the
+  stove…". The gravy pot exists (typing "keep stirring the gravy" planned it "at the gravy pot"), but nothing on
+  the menu says stir.
+- **Tags:** scenario text contradicts the map, game can't
+- **Status:** unchecked
+
+### The pause line says things the log never shows
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). After turn 1: "Mom hands the player the gravy to stir"; the log has only her line "Stir
+  this", and the player never held the gravy. The player can't tell whether the pause line or the log is true.
+- **Tags:** fake success
+- **Status:** unchecked
+
+### The timeline panel loses its names and covers the kitchen
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). From turn 3 the names on the left of the timeline (top right) are cut ("ou", "lom", "ad"),
+  from turn 4 they're gone. The panel covers the top right corner of the kitchen, where the stove is.
+- **Tags:** page
+- **Status:** unchecked
+
+### Speech bubbles of people side by side overlap
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). At the default zoom bubbles and name tags are too small to read; scrolling to zoom in fixes
+  that. But Dad's and my bubbles, standing next to each other, overlap and the words mix, even zoomed in and with
+  hover (which brings a faded bubble back). The log has the words, so it's readable there.
+- **Tags:** page
+- **Status:** unchecked
+
+### The same thought shows twice
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Mom's thoughts: "Kids whispering behind my back -3" and again "-2", and "Kid wants a serious
+  talk -6" and again "-2". Maybe meant (two events), but it reads as a repeat.
+- **Tags:** page
+- **Status:** unchecked
 
 ### A thing's kind was guessed from the last word of its name
 - **Seen:** 2026-12-17, reading code (`things.kind_for`): "a pint", "a lager", "a zippo" became plain things with
