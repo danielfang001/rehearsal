@@ -17,6 +17,8 @@ add a word there when it first needs explaining.
 
 Problems found while playing, their causes, proposed fixes and patterns: [docs/PROBLEMS.md](docs/PROBLEMS.md).
 Add an entry for each new one, with the cause checked in the code and the fix proposed at the time.
+Problems whose fix is in the builder (what it puts on a map, its instructions or checks) go in
+[docs/BUILDER_PROBLEMS.md](docs/BUILDER_PROBLEMS.md) instead.
 
 ## Raising a problem
 

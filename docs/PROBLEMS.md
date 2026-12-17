@@ -1,5 +1,8 @@
 # Problems found while playing
 
+Problems whose fix is in the builder (what it puts on the map, its instructions, its checks) go in
+[BUILDER_PROBLEMS.md](BUILDER_PROBLEMS.md); this file is for the game: engine, planner, catalog, page.
+
 Each problem found in play gets an entry: what happened, the cause (checked in the code, not guessed), the fix
 proposed at the time, and its status. Each entry has one or more pattern tags. When a tag collects several
 entries, look for one general fix instead of patching each case.
@@ -45,7 +48,7 @@ game couldn't do it. Entries: "You take an apple" from an empty bowl.
 **scenario text contradicts the map.** The setting, an area's description or someone's activity says one thing
 (football on, loud music) and the map says another (the TV off, no music). The writer follows the text.
 Entries: Dad's music.
-- General fix in sight: the builder checks its text against the map before saving (a sound named in a
+- General fix in sight (BUILDER_PROBLEMS.md): the builder checks its text against the map before saving (a sound named in a
   description needs an object that makes it, in that state).
 
 **tuning: rules that fire too often for some people.** Entries: minor breaks for someone whose normal mood is low.
@@ -53,7 +56,8 @@ Entries: Dad's music.
 **missing freedom: the place lacks what people do there.** The scene writer has people do what anyone would
 (Mom bastes the turkey, Priya lays out cheese), but the map has no oven, turkey or cheese board, so the planner can
 only refuse the beat or stand in "act"/"wait". Entries: Mom opens the oven.
-- General fix: give each place the objects and uses for what people do there; the freedom tests show where.
+- General fix: give each place the objects and uses for what people do there; the freedom tests show where. For
+  maps the builder makes, the fix is in the builder: see BUILDER_PROBLEMS.md.
 
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: putting the beer back.
@@ -250,15 +254,6 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Proposed fix:** each log line records the objects that changed since the line before (`LogLine.changes`,
   made in `engine.log`); the map works out the turn's start by undoing them, then shows each when its line plays.
 - **Status:** fixed. The playthrough checks an apple taken and given in one turn shows in your hand in between.
-
-### The builder's new kinds ignored their categories' defaults
-- **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't
-  consumable.
-- **Tags:** invented world
-- **Cause:** `make_object` passed the entry with every field filled in (`model_dump(exclude_none=True)`), so
-  unwritten fields like `consumable: false` or `portable: false` overrode what the categories give.
-- **Proposed fix:** pass only the fields the builder wrote (`exclude_unset=True`).
-- **Status:** fixed. None of your saved kinds was affected: they were all made before categories gave defaults.
 
 ### Thanksgiving's text said football and loud music; the map's TV was off
 - **Seen:** 2026-12-15, checking the music fix with real turns: Dad still "raises his voice over the music".
