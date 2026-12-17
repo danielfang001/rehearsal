@@ -27,7 +27,8 @@ a person) by comparing words: equal, ends with, contains. It works for the names
 the rest ("a pint" isn't a beer, "an apple pie" would be an apple). Done: a thing's kind from its name
 (`things.kind_for`). Found by reading code, still open: label conditions in the catalog (`When.label`), finding held
 things by substring (`things.find_held`, `uses.held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a
-use's label, the area-name floor colours in the browser.
+use's label, the area-name floor colours in the browser, the music track picked from words like "cafe" or
+"office" in the title, setting and area names (`web/src/music.ts`, `trackFor`).
 - General fix (started): `pick.pick` asks a small model (Haiku) to choose one of a list by meaning, checks the
   answer is on the list, and sends it back if not. Where a model wrote the words in the first place, it should
   choose from the list itself instead.

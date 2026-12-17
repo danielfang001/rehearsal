@@ -117,7 +117,7 @@ for a new block.
     "fridge": {
       "size": [1, 1],
       "solid": true,
-      "look": { "default": [{ "rect": [0.1, 0.05, 0.8, 0.9], "color": "#f2f2f2" }] },
+      "look": [{ "rrect": [4, 2, 40, 44], "r": 3, "fill": "#e8ecef", "stroke": "#9aa3ab", "width": 2 }],
       "uses": [
         { "label": "Get a drink", "say": "gets a drink from the fridge",
           "effects": [{ "go": "front" }, { "wait": 1 }, { "hold": "a cold drink" }] }
@@ -131,15 +131,33 @@ for a new block.
 }
 ```
 
-Looks are made of a few shapes (rect, circle, line) on a 0-1 grid over the object's tiles, plus an optional
-image later. That's enough for the current 17 kinds and simple enough for the builder to write.
+A look is a list of shapes, or one list per state (`{"on": [...], "off": [...]}`). Each shape is one of:
+
+- `rect` or `rrect` (rounded, corner radius `r`): [left, top, width, height]
+- `ellipse`: [centre x, centre y, width, height]
+- `circle`: [centre x, centre y, radius]
+- `line`: [x1, y1, x2, y2]
+
+with `fill`, `stroke`, `width` and `alpha`. Numbers are pixels on the object's tiles, at 48 pixels a tile. A
+number can be a formula, so one look fits any size: `"w-4"`. A formula has numbers, `+ - * / %`, brackets and
+`floor()`, and these names: `w` and `h` (the object's size in pixels), `fw` and `fh` (its size in tiles), `T`
+(pixels a tile) and `i` (which copy, from 0). The catalog rejects any other name. Two pieces of code read
+formulas and must agree: `web/src/catalog.ts` for the map and `backend/src/rehearsal/picture.py` for the
+builder's pictures (the drawing check in docs/PLAYTHROUGH.md compares them).
+
+- `fill: "floor"` paints with the colour of the floor the object stands on.
+- `repeat` (a number or formula) draws the shape that many times, with `i` counting up; `colors` gives each
+  copy its own colour.
+- `when` draws the shape only for some objects of the kind: by `label`, `label_ends` or `label_not`, by `wide`
+  (wider than deep, or not), or by `wall` (`flat` or `upright`).
 
 ## Where the catalog lives
 
 - **Built-in:** `backend/catalog/base.json`, in git: today's 17 kinds and tiles, turned into entries.
 - **Yours:** `backend/catalog/mine/*.json`, git-ignored like your scenarios, written by the workshop.
 - A scenario saves the entries it uses inside itself, so it still loads if the catalog changes or an entry is
-  deleted.
+  deleted. When it loads, an entry saved in it is added only if the catalog has no entry by that name: the
+  catalog's own always wins.
 
 ## What changes in the game
 

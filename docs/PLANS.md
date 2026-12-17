@@ -67,7 +67,8 @@ prompt, same lists, same check, for the player and the other characters.
 ## The planner's answer is checked, not repaired
 
 `actions.plan_problems` checks the answer (every item planned once): a step with no use, a use that isn't listed, "go" with nowhere to go,
-"say" with no words, a place or door that isn't here. Problems go back to the planner in the same conversation
+"say" with no words, a place or door that isn't here, and, for anyone but the player, a step with no
+`others_see` (the log and the other people read that as what they do). Problems go back to the planner in the same conversation
 ("step 2 names no use...") and it answers again (`llm.ask_checked`, up to 3 answers). We never fill anything in
 ourselves (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
 (`problem`), shown in the plan as "won't happen: ...", and the step doesn't run: the log says you tried and

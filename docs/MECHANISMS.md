@@ -25,9 +25,9 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
 
 - The map is a grid of tiles. A **lot** holds one **building** (`Room.building`). The building's edge is wall,
   except where there are doors.
-- **Areas** are named rectangles with a description and a floor colour, e.g. "kitchen: fridge, counter, small
-  dining table". `area_of(tile)` returns the first area in the list that contains the tile, so small areas go
-  before big ones. A door tile counts as "doorway". The last area is usually "lawn", which covers the whole lot.
+- **Areas** are named places with a description and a floor colour, e.g. "kitchen: fridge, counter, small
+  dining table". Each tile says which area it belongs to, and `area_of(tile)` reads that. A door tile counts
+  as "doorway". A tile with no area is "lawn" if the map has a lawn, otherwise "outside".
 - **Furniture** is every object: doors, desks, the sofa, trees, the car. Some kinds block walking
   (`BLOCKING`). Doors are open or closed.
 - **Seats** (chairs, benches, sofas): you can't walk through a bench or sofa, but a walk can end on one. Someone
@@ -45,8 +45,27 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
   and an outside strip), openings with no wall, strips outside (sidewalk, street, yard) on any side, and
   furniture placed by room and position ("north wall", "center", "corner", "rows"), with chairs and landmark
   names. Furniture is never put next to a door or anywhere that would cut a room in two. Characters can say
-  where they start ("start": a room, landmark or object id) instead of giving tile positions. The docstring at
-  the top of `layout.py` has a full example.
+  where they start ("start": a room, landmark or object id) instead of giving tile positions. An example:
+
+  ```json
+  {"rows": [{"height": 8, "rooms": [{"name": "open office", "width": 16, "floor": "carpet"},
+                                    {"name": "meeting room", "width": 7, "floor": "carpet"}]},
+            {"height": 5, "rooms": [{"name": "kitchen", "width": 10}, {"name": "hallway", "width": 13}]}],
+   "doors": [{"between": ["open office", "meeting room"], "id": "meeting_door", "state": "closed"},
+             {"between": ["hallway", "sidewalk"], "id": "front_door", "label": "the front door"}],
+   "open_between": [["open office", "hallway"]],
+   "outside": [{"side": "south", "name": "sidewalk", "depth": 3, "kind": "sidewalk"},
+               {"side": "south", "name": "street", "depth": 4, "kind": "street"}],
+   "furniture": [{"kind": "desk", "room": "open office", "place": "rows", "count": 6, "chairs": 1},
+                 {"kind": "counter", "room": "kitchen", "place": "north wall", "size": [6, 1],
+                  "label": "the coffee counter", "landmark": "coffee_machine"}]}
+  ```
+
+  Rows go from north to south. One tile is about a meter. Rooms in a row sit side by side with a one-tile wall
+  between them, and the last room in a row stretches to the width of the widest row unless it has
+  `keep_width`. `gap_before` leaves that many tiles of open ground west of a room. `open_between` takes the
+  wall away between two rooms. For furniture, `size` is [length along the wall, depth], and `at` (an exact
+  [x, y] from the room's north-west corner) overrides `place`.
 - **Map checks** (`check_map`) run whenever a scenario loads:
   - every door is free on both sides
   - every floor tile can be reached
@@ -68,8 +87,9 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
 - **Hearing:**
   - clear within 5 tiles, and only fragments within 9
   - a wall in between (no line of sight) counts as 4 extra tiles
-  - an open door between inside and outside counts as 3 extra tiles
-  - a closed door, or inside to outside with no open door, means nothing is heard
+  - between two areas where one has its own door: 3 extra tiles if the door lets sound through, nothing heard
+    if it doesn't (a closed door)
+  - from inside to outside nothing is heard, open door or not. A front doorway counts as outside.
 - Two people **perceive** each other if either one sees or hears the other.
 
 ## 3. The event log and memory
@@ -78,6 +98,9 @@ Code paths are under `backend/src/rehearsal/` unless they start with `web/`.
 
 - Everything that happens is one line in `World.log`: speech, actions, events, and clip summaries.
 - Each line records its **witnesses** and how each one got it: `clear`, `partial` (fragments only) or `saw`.
+- Each line also records the objects that changed since the line before (`changes`), and the map shows each
+  change when its line plays. So code changes an object first and then logs the line about it; the other way
+  round, the change shows on the next line.
 - A person's **memory** is the log filtered to lines they witnessed. Partial lines show as fragments, e.g.
   "you caught: …new job…". There is no separate memory store per person or per scene. Both are views of
   this one log.
@@ -304,6 +327,20 @@ you watch the map.
     out the place, writes the story, people and events, checks sight lines with `view_from`, and fixes
     problems. It finishes with what it guessed.
   - Later requests ("put a window by my desk", "make Chris more sarcastic"): the smallest edits that do it.
+  - One claude conversation per build, continued with `--resume`. Every prompt includes the draft as it is now,
+    since you may have edited it by hand. If resuming fails before the agent has said anything, a new
+    conversation starts with your request, the last 11 chat messages and the draft.
+  - **It can't stop with problems left** (`draft.problems_left`, run by `agent._finish` after a request that
+    changed the draft). Problems are the map problems, anyone but the player (and animals) with no
+    `when_upset`, and, when a model is available, a draft not tried with `try_scenario` since its last change
+    (or what that try found). It is sent back with the list up to 3 times; the last time it's told to explain
+    to you in plain words what won't work. Whatever is still left goes to the gap log as "left at finish".
+  - **`try_scenario`** (`trial.py`) makes two model calls at once. The first matches every object the text
+    mentions (setting, areas, activities, holdings) to an object on the map and the state the words need, and
+    who the text has sitting where; code then reports a missing object, a wrong state, or someone who should
+    be sitting but starts standing or on another seat. The second plans each person's activity and the player
+    tries the agent wrote; a step that can't be done is a problem, and a step planned only as "act" or "wait"
+    is a note.
 - **The screen** (`builder.ts`): the chat on the right shows your messages, the agent's messages and its
   edits, in the order they happened. When it asks something, the box answers it; **Skip** lets it guess.
   Person cards show each person's role, traits and private note.
@@ -389,7 +426,7 @@ you watch the map.
   everyone not yet in the library.
 - The Characters tab on the start screen lists every character and opens one as a form. The form is built from
   the field list (`GET /api/characters/fields`): each field in `library.Profile` says how to show it ("short",
-  "long", "lines", "rows", "face", "color", "choice", "readonly", "hidden"), so a new field shows up with no page code.
+  "long", "lines", "rows", "face", "color", "choice", "character" (you or another character), "readonly", "hidden"), so a new field shows up with no page code.
   Every change saves at once; saves go one at a time, in order. "Ask" sends a request to Claude
   (`POST /api/characters/{id}/ask`), which returns the changed fields and a short reply. Delete needs two clicks.
 - API: `GET /api/characters` (each with the scenarios that use it), `POST /api/characters` (new, from a name),

@@ -78,7 +78,10 @@ sight or hearing.
 ### What it can change (pieces that exist today)
 
 - **Events** (`StoryEvent`: text, thoughts it causes, people it moves or brings back). Today written in advance
-  and fired in order by `storyteller.py`; the storyteller would write them as the run goes.
+  and fired in order by `storyteller.py`; the storyteller would write them as the run goes. The game checks
+  after your action and after each round of scenes. At each check, the next unfired event fires if its
+  `earliest_minute` has passed, with a 35% chance, and for certain once it is 5 game minutes late. At most one
+  fires per check. An event whose `needs` includes someone who isn't present is skipped for good.
 - **Set-ups**: an errand at a time ("Sam steps out for a smoke at 7:45").
 - **A person's situation**: mood, thoughts, beliefs, what they know. The replay variants already work this way
   ("she's had an even worse day than usual") through the builder.

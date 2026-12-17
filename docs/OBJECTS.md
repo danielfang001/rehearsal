@@ -103,8 +103,10 @@ A kind marked `portable` gets these without writing them:
 
 Kinds add their own: Eat, Drink, Peel, Read, Light, Charge.
 
-Hands: two things at most. Taking a third needs putting one down first, which the planner does ("put the mug
-down, then take an apple").
+Hands: two things at most. Taking a third puts the oldest down first (`things._free_hand`).
+
+Who can use what: a thing in someone's hands has uses only for the person holding it. A thing inside a
+container has no uses of its own; people get it out with the container's "Take X from {the}" (`uses.uses_of`).
 
 ## New building blocks (effects)
 
