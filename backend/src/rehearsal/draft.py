@@ -1240,7 +1240,7 @@ class MakeTile(BaseModel):
 
 
 @tool(MakeTile, "Make a new kind of floor (\"long grass\", \"wet sand\"), saved to the catalog. Paint it with "
-                "paint_tiles, or let a use change floors into it with the tile effect.")
+                "paint, or let a use change floors into it with the tile effect.")
 def make_tile(d: Draft, a: MakeTile) -> str:
     from rehearsal import catalog
     t = catalog.check_entry(a.name, tile=a.entry.model_dump())
