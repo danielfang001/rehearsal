@@ -2631,3 +2631,62 @@ def test_an_alias_never_hides_a_kind_of_that_name():
     assert catalog.ALIASES.get("spa") == "jacuzzi tub"
     catalog.add_entries({"spa": {"category": "plumbing", "size": [1, 1], "look": [{"rect": [0, 0, "w", "h"], "fill": "#85c1e9"}]}})
     assert "spa" not in catalog.ALIASES and "spa" in catalog.KINDS
+
+
+def test_try_scenario_finds_what_people_cant_do_here(monkeypatch):
+    """try_scenario (trial.py): the text check's objects looked up on the map (missing, wrong state), sitters who
+    start standing, and the planner on activities and player tries. look shows its problems until the next change."""
+    from rehearsal import actions, draft, llm, trial
+    from rehearsal.actions import ActionPlan
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    d.backend = "cli"
+    assert "not tried since the last change" in d.run("look", {})[0]
+    w = d.world()[0]
+    standing = next(c for c in w.characters if c.id == "priya")  # at the island, not on a seat
+
+    def fake_ask_json(backend, system, prompt, model):
+        assert model is trial.TextCheck and "tv15" in prompt and "PERSON mom" in prompt
+        return trial.TextCheck(named=[
+            trial.Named(source="activity mom", words="the turkey", thing="turkey", object_id="oven", state=""),
+            trial.Named(source="activity priya", words="cheese on a platter", thing="platter", object_id="", state=""),
+            trial.Named(source="activity dad", words="watching football", thing="TV", object_id="tv15", state="off")],
+            seated=[trial.Seated(who="priya", words="sitting on the sofa", on="sofa14"),
+                    trial.Seated(who="biscuit", words="lying on the kitchen floor", on="")])
+    monkeypatch.setattr(llm, "ask_json", fake_ask_json)
+    asked = []
+
+    def fake_plan_all(backend, w_, asks):
+        asked.extend(a.item for a in asks)
+        plan = lambda use: ActionPlan(summary="", feasible=True, why_not="", steps=[_step("x", use)])
+        out = {a.item: plan("sofa14:Sit on {the}") for a in asks}
+        out["activity mom"] = plan("wait")
+        out["try 1"] = ActionPlan(summary="", feasible=False, why_not="there's no dishwasher", steps=[])
+        return out
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    msg, ok = d.run("try_scenario", {"tries": ["load the dishwasher", "sit with Nani"]})[:2]
+    assert ok, msg
+    assert {"activity mom", "activity dad", "try 1", "try 2"} <= set(asked)
+    assert "no platter on the map" in msg and "tv15 is on (the text needs off)" in msg
+    assert f"Priya is \"sitting on the sofa\" but starts standing at {list(standing.pos)}, not on sofa14" in msg
+    assert "Biscuit" not in msg.split("CHECK")[0]  # the floor needs no seat
+    assert "the player: \"load the dishwasher\" can't be done here: there's no dishwasher" in msg
+    assert "Mom: \"fussing over the turkey at the stove\" was planned only as wait" in msg
+    assert "no turkey" not in msg  # the turkey is in the oven: found
+    look = d.run("look", {})[0]
+    assert "no platter on the map" in look and "not tried since" not in look
+    d.run("change_furniture", {"id": "tv15", "state": "off"})
+    assert "not tried since the last change" in d.run("look", {})[0]
+    d.backend = "mock"
+    assert not d.run("try_scenario", {"tries": []})[1]
+
+
+def test_a_map_with_no_landmarks_can_be_planned_on():
+    """PROBLEMS.md "A map with no landmarks crashes the first Do": the place description and what someone
+    perceives don't need a landmark."""
+    from rehearsal.actions import place_description
+    from rehearsal.perception import perceive
+    w = server.load_scenario("roommates")
+    w.room.spots = {}
+    assert "near nothing in particular" in place_description(w)
+    assert "standing." in perceive(w, w.char("jordan")) or "sitting on" in perceive(w, w.char("jordan"))

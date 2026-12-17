@@ -78,7 +78,11 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** before finishing, one `actions.plan_all` call over each person's activity, their routines,
   and a few things the player would do in that kind of place ("make a coffee", "sit next to Alex", "close the
   door"). Each refused item is a problem for the builder to fix (place the object, make the kind, rewrite).
-- **Status:** open
+- **Status:** fixed (2026-12-17): the `try_scenario` tool (trial.py) plans each activity and 3-6 player tries the builder
+  writes, and checks the text against the map; `look` lists its problems, or "not tried since the last change".
+  AGENT_SYSTEM says to run it and fix what it finds. Routines are planned when set, so it doesn't plan them
+  again; the draft's problems list any that no longer fit. On Thanksgiving it found Marcus's and Leo's phones,
+  Priya's cheese and platter, the shed and the coats; on roommates, the stove off while Sam cooks.
 
 ### Routines are checked for a valid use only when one is given
 - **Seen:** 2026-12-16, freedom tests on Thanksgiving (hand-made): Mom's routine "opens the oven and bastes the
@@ -127,7 +131,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** before saving, one model call lists every object the setting, area descriptions, activities and
   routines name, with any state ("TV: on"); code looks each up on the map, and each miss is a problem for the
   builder.
-- **Status:** open
+- **Status:** fixed as proposed (2026-12-17), inside try_scenario: the model names an object id (or none) and a state for
+  each thing the text needs, and code looks each up.
 
 ### Activities name objects the builder doesn't place
 - **Seen:** 2026-12-16, freedom tests on Thanksgiving (hand-made): Mom is "fussing over the turkey at the stove",
@@ -139,7 +144,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
   the sort for a person's `activity`, which set_person takes as free words.
 - **Proposed fix:** the instructions say: what a person is doing and holding at the start must be on the map (place
   it, or make the kind); and the check above covers activities.
-- **Status:** open
+- **Status:** fixed (2026-12-17): try_scenario plans each activity and checks its objects; AGENT_SYSTEM says what
+  people do or hold is on the map.
 
 ### Where people start doesn't follow what they're doing; a map can have no landmarks
 - **Seen:** 2026-12-15 and 16 (hand-made maps): Nani and Dad "on the big sofa" started one tile in front of it
@@ -156,7 +162,10 @@ doesn't have, or has in another state. Entries: text not checked against the map
   landmark.
 - **Proposed fix:** the check above also compares sitting words in an activity with a seat start; `check_map`
   reports a map with no landmarks.
-- **Status:** open
+- **Status:** fixed (2026-12-17), differently from proposed: try_scenario's text check names what each sitter is on
+  (`on`, an object id, or "" for the floor) and code checks they start on it; no matching of sitting words. A
+  map with no landmarks no longer crashes (`nearest_landmark` returns ""), so `check_map` doesn't require one.
+  Starting in bed is still a game gap (PROBLEMS.md "Nobody can start lying in bed"); try_scenario says so.
 
 ### The builder's new kinds ignored their categories' defaults
 - **Seen:** 2026-12-15, found by a test while moving `finish` onto uses: a chocolate made under food wasn't

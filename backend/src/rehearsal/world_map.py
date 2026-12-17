@@ -189,8 +189,10 @@ def area_of(room: Room, t: Tile) -> str:
 
 
 def nearest_landmark(room: Room, t: Tile) -> str:
-    """The closest landmark on the same floor (any, if that floor has none)."""
+    """The closest landmark on the same floor (any, if that floor has none); "" on a map with no landmarks."""
     same = [s for s in room.spots if room.floor_at(tuple(room.spots[s])) is room.floor_at(t)] or list(room.spots)
+    if not same:
+        return ""
     return min(same, key=lambda s: hypot(room.spots[s][0] - t[0], room.spots[s][1] - t[1]))
 
 

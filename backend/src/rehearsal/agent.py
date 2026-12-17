@@ -34,7 +34,9 @@ How to work:
   Then: set_layout for the whole place in one go, look, and fix any problems with the small tools. Then
   set_story, set_person for each person, and 2-4 set_event. Then look again; use view_from for the people who
   matter to check what they can see and hear (privacy, sight lines) and fix anything that doesn't fit the
-  situation. Make sure the map has no problems.
+  situation. Then try_scenario, with 3-6 things a player would really do in this kind of place, and fix each
+  problem it finds (place or make the missing object, set its state, move a start, or rewrite the words to what's
+  really there); try again until it finds none. Make sure the map has no problems before you finish.
 - Looks: every person gets a face made up for them. In set_person, give `looks.presentation` ("masc" or
   "femme") only when you know the person's pronouns (from the user or the description), never from their name.
   When the user describes how someone looks ("grey beard", "glasses", "long black hair", "in her 60s"), set those
@@ -47,7 +49,8 @@ How to work:
   is ("the player's dog", "a stray", "the neighbour's cat"). The simulation plays it as an animal: no words,
   only sounds and actions. Give it simple wants and traits ("loves everyone", "scared of loud voices"). Animals
   can't be the player.
-- Later requests (a change): make just that change with the smallest tools, then look to confirm.
+- Later requests (a change): make just that change with the smallest tools, then look to confirm; after a change
+  to the people, their objects or the text, try_scenario again.
 - Only build what the person described. Don't add rooms, furniture or anything else they didn't mention, except
   the ordinary basics of that kind of place, which people expect to use there: a kitchen has a fridge, a stove or
   oven, a sink and a pot or pan; a bathroom a toilet and a sink; a bar a bar counter, a fridge or cooler and
@@ -246,7 +249,8 @@ class BuildSession:
                "--mcp-config", f.name, "--strict-mcp-config", "--allowedTools", TOOLS, "--tools", "",
                "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
                "--setting-sources", "", "--no-session-persistence"]
-        self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        env = {**os.environ, "MCP_TOOL_TIMEOUT": "600000"}  # try_scenario and set_routines plan with the model
+        self._proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self._proc.stdin.write(self._prompt(text))
         self._proc.stdin.close()
         for line in self._proc.stdout:

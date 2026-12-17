@@ -68,7 +68,7 @@ def call(name: str, args: dict) -> tuple[str, bool]:
         if name == "ask_user":
             out = post("/api/build/ask", {"question": args.get("question", "")}, timeout=3600)
             return out.get("answer") or "(they skipped this one: make a sensible guess and mention it at the end)", True
-        out = post("/api/build/tool", {"name": name, "args": args, "who": "agent"}, timeout=60)
+        out = post("/api/build/tool", {"name": name, "args": args, "who": "agent"}, timeout=600)  # some plan with the model
         return out["text"], out["ok"]
     except Exception as e:  # the backend restarted or isn't there
         return f"the tool didn't run: {e}", False

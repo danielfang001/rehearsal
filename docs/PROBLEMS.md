@@ -185,7 +185,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   nothing requires one.
 - **Proposed fix:** `nearest_landmark` returns "" when the map has no landmarks, and the place description leaves
   "near ..." out.
-- **Status:** open. The freedom maps now have landmarks so their other tests run.
+- **Status:** fixed as proposed (2026-12-17): `nearest_landmark` returns "", and the place description and
+  what someone perceives say "near nothing in particular" / "standing."
 
 ### "Throw the banana peel in the bin" and you still hold the peel
 - **Seen:** 2026-12-16, freedom test `test_eat_a_banana_and_bin_the_peel` (office).

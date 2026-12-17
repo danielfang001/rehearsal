@@ -52,6 +52,7 @@ class Draft:
         self.undo_stack: list[dict] = []
         self.version = 0
         self.backend = llm.choose_backend()  # for what needs the model: planning routines, trying the scenario
+        self.tried: tuple[int, list[str]] | None = None  # the last try_scenario: (draft version, its problems)
 
     # ------------------------------------------------------------ running operations
 
@@ -256,6 +257,12 @@ def look(d: Draft) -> str:
     if missing_upset:
         problems = [*problems, "nobody knows what " + ", ".join(missing_upset) + " do(es) when upset: ask the user, or "
                     "write your best guess with change_person when_upset (or save_to_library) and say it's a guess"]
+    if w is not None and s.get("characters"):
+        if d.tried is None or d.tried[0] != d.version:
+            problems = [*problems, "not tried since the last change: call try_scenario (with things a player would "
+                        "try here) and fix what it finds"]
+        else:
+            problems = [*problems, *d.tried[1]]
     out.append("PROBLEMS: " + ("; ".join(problems) if problems else "none"))
     return "\n".join(out)
 
@@ -938,6 +945,30 @@ def set_routines(d: Draft, a: RoutinesSet) -> str:
     c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in routines]
     return f"{c['name']} now has {len(routines)} routine(s): " + "; ".join(
         f"{r.what} ({' / '.join(s.text for s in r.steps)})" for r in routines)
+
+
+class TryScenario(BaseModel):
+    tries: list[str] = []  # 3-6 things a player would do in this kind of place, in their words: "get a soda from
+    # the fridge", "sit next to Alex on the sofa", "close the office door", "wash my hands"
+
+
+@tool(TryScenario, "Try the scenario before anyone plays it, without changing it: the game's planner on each "
+      "person's activity and on `tries` (3-6 things a player would do in this kind of place: \"get a soda from the "
+      "fridge\", \"sit next to Alex\", \"close the door\"), and a check that every object the setting, areas, "
+      "activities and what people hold name is on the map in the state the words say, and that whoever the text "
+      "has sitting starts on a seat. Returns PROBLEMS (fix each: place the object, make_object the kind, set its "
+      "state, move a start, or rewrite the words to what's really there) and what worked. Call it when the people "
+      "are set and after you fix things; look shows its problems until the next change.")
+def try_scenario(d: Draft, a: TryScenario) -> str:
+    from rehearsal import trial
+    w, problems = d.world()
+    if w is None:
+        raise ValueError("there's no place yet: " + "; ".join(problems))
+    if d.backend == "mock":
+        raise ValueError("trying the scenario needs the model, and there's none offline")
+    r = trial.run(d.backend, w, a.tries)
+    d.tried = (d.version, r.problems)
+    return r.text() + (f"\nMAP PROBLEMS: {'; '.join(problems)}" if problems else "")
 
 
 class BothersSet(BaseModel):

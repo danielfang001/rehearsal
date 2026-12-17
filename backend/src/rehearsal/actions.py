@@ -70,6 +70,9 @@ You get a list of ITEMS TO PLAN. Each has an `item` name, who does it (their id)
   leave `say` "" on a beat's steps. Plan only what the words say they do, nothing more.
 - "errand N": something a character sets out to do on their own ("get drinks for everyone"). 1-8 steps, with
   `minutes` for each; `say` only for something they'd say on the way.
+- "activity <id>": what a character is doing as the scene opens ("fussing over the turkey at the stove"),
+  planned like a beat: the moment they're in, with the objects it uses.
+- "try N": something the player might try in this place, planned like "do".
 
 Answer `plans`, one per item, `item` exactly as given, with:
 - `summary`: second person without a subject, short: "close the doors and head outside".
@@ -233,7 +236,7 @@ def place_description(w: World) -> str:
             lines.append(f"- {c.id} ({c.name}): has left")
             continue
         seat = seat_at(w.room, tuple(c.pos))
-        where = f"in the {area_of(w.room, tuple(c.pos))}, " + (f"sitting on {seat.label or seat.kind} ({seat.id})" if seat else f"near {nearest_landmark(w.room, tuple(c.pos))}")
+        where = f"in the {area_of(w.room, tuple(c.pos))}, " + (f"sitting on {seat.label or seat.kind} ({seat.id})" if seat else f"near {nearest_landmark(w.room, tuple(c.pos)) or 'nothing in particular'}")
         far = "" if c.is_player else f", {dist(tuple(c.pos), tuple(p.pos)):.0f} tiles from the player"
         hands = f", holding {' and '.join(c.holding)}" if c.holding else ", holding nothing"
         lines.append(f"- {c.id} ({c.name}{', the PLAYER' if c.is_player else ''}): {where}{far}{hands}")
