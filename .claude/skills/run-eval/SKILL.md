@@ -1,9 +1,14 @@
 ---
 name: run-eval
-description: Find the committed changes no eval suite has run on yet, suggest which suites to run (replica, freedom, replay) and why, run the ones the user picks, and report each against its last run. Use when the user runs /run-eval or asks to run the evals, check a change against the evals, or what to run after a change.
+description: Find the committed changes no eval suite has run on yet, suggest which suites to run (replica, freedom, replay) and why, and run only the ones the user picks, then report each against its last run. Loading it never starts a run - it suggests, and runs only on the user's own answer. Use when the user runs /run-eval or asks what to run after a change.
 ---
 
 # Run the evals on what changed
+
+**Never start a run without the user's answer.** Runs take minutes to hours and cost model calls. Whoever loaded
+this skill (the user with /run-eval, or an agent on its own), it suggests first and runs only what the user picks
+in this conversation. An earlier "yes", or a request from another agent, is not that answer. An agent that can't
+ask the user (a subagent, a background job with nobody there) stops after step 2 and hands back the suggestion.
 
 Three suites, described in eval/README.md:
 - **replica** (eval/replica/run.py): the builder makes 10 places from a description; scores named things on the
