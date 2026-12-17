@@ -198,7 +198,8 @@ def run(g, name: str, do: Callable[[object, str], list[str]]) -> list[dict]:
         if step.keep:
             step.keep(g, ctx)
         row["checks"] = [{"label": k.label, "kind": k.kind, "ok": bool(k.ok(g, ctx))} for k in step.checks]
-        new = [x for x in unknown(g, ctx["start"]) if x not in ctx.setdefault("reported", set())]
+        reported = ctx.setdefault("reported", set())
+        new = [x for x in unknown(g, ctx["start"]) if x not in reported]
         ctx["reported"] |= set(new)
         row["checks"] += [{"label": x, "kind": "consistent", "ok": False} for x in new]
         rows.append(row)
