@@ -114,6 +114,7 @@ export interface PlanStep {
   text: string; move_to: string; door: string; minutes: number;
   use?: string; // "<object id>:<use>", including things in hand: "apple_1:Give {the} to {name}@grandma"
   conditions?: { thing: string; condition: string }[]; // objects whose condition the step changes ("half-eaten", "gone")
+  brings_out?: { what: string; from_where: string }[]; // something new taken out (a pen from a drawer), checked
   say?: string; // a line said during the step: the planner's best guess, editable in the preview
   checks?: string[]; // conditions checked when the step comes: "here:marcus", "has:cooler:beer"
   if_fails?: "stop" | "skip"; // if it can't happen: drop the rest of the plan, or go on

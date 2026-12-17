@@ -184,7 +184,9 @@ person stays where they are, whatever the text says. If a line's action sounds l
   beside them from SEATS. Every step does exactly one use (go, say and wait are uses too); the plan is checked
   and sent back to the planner until it's right, never repaired by the game (docs/PLANS.md).
 - A step or line can change objects' **conditions** (`conditions`: [{thing, condition}]): "half-eaten", "gone cold";
-  "gone" when it's finished. Handing over, eating or putting down is a use of the thing in hand (section 16).
+  "gone" when it's finished; only for objects that exist. Taking out something new (a phone, a pen from a drawer)
+  is `brings_out`, judged by a model before it happens (docs/OBJECTS.md). Handing over, eating or putting down is a
+  use of the thing in hand (section 16).
 - Menu items (right-click on things) are ready-made one-step plans.
 - **Every step is carried out** and logged on its own line. Its witnesses are worked out from where you stood
   at that moment.

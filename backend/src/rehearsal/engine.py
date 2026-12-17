@@ -207,6 +207,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
         if used:
             uses.apply(w, p, used, step.use, clock=True)
         _conditions(w, step.conditions, p)
+        _bring_out(w, step.brings_out, p)
         p.action = step.text  # what others see you doing
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
         at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
@@ -229,20 +230,20 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
     return []
 
 
+def _bring_out(w: World, items, c) -> None:
+    """Something small a person took out that the game didn't know about (their phone, a pen from a drawer): it
+    appears in their hands. Checked when the step was planned (actions.plan_problems); a kind it isn't yet is
+    drawn in the background (drawer.py)."""
+    from rehearsal import things
+    for b in items:
+        if c is not None and b.what.strip() and not things.find_held(w, c, b.what):
+            things.make(w, c, b.what)
+
+
 def _conditions(w: World, changes, c=None) -> None:
-    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away. "new:<words>" is a
-    small thing the person brings out that the game didn't know about (a roll they stole, their phone): it
-    appears in their hands."""
+    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away."""
     from rehearsal import things
     for ch in changes:
-        if ch.thing.startswith("new:"):
-            what = ch.thing[4:].strip()
-            if c is None or not what or things.find_held(w, c, what):
-                continue
-            t = things.make(w, c, what)
-            if ch.condition.strip() and things.bare(ch.condition) not in ("in hand", "held", "new"):
-                things.set_condition(w, t, ch.condition)
-            continue
         t = things.find(w, ch.thing)
         if t:
             things.set_condition(w, t, ch.condition)
@@ -393,7 +394,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if c.status != "present":
                 continue
             if b.problem:  # the model couldn't get it right (scenes.refuse): what's said was said, nothing else happens
-                b = b.model_copy(update={"use": "", "move_to": "", "door": "", "conditions": [], "action": ""})
+                b = b.model_copy(update={"use": "", "move_to": "", "door": "", "conditions": [], "brings_out": [], "action": ""})
             used = _fill_from_use(w, b, c)
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
                 # using a door: stop beside it, not in the doorway it's about to close
@@ -424,6 +425,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                     if nxt:
                         track(lambda: uses.apply(w, c, nxt, r))
             _conditions(w, b.conditions, c)
+            _bring_out(w, b.brings_out, c)
             n_log = len(w.log)
             if b.action:
                 c.action = b.action

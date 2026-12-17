@@ -1677,14 +1677,14 @@ def test_the_planners_answer_is_checked_for_every_item():
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
     """Leo "whips a dinner roll behind his back": nothing in the game was a roll. The scene's model records it
-    with {thing: "new:a dinner roll"}, and the roll is in his hands; a later beat that eats it takes it away."""
+    with brings_out, and the roll is in his hands; a later beat that eats it takes it away."""
     from rehearsal import llm, scenes, things
-    from rehearsal.state import ThingCondition
+    from rehearsal.state import BringOut, ThingCondition
     w = server.load_scenario("thanksgiving")
     leo = w.char("leo")
     out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
                                 door="", causes=[], use="act",
-                                conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
+                                brings_out=[BringOut(what="a dinner roll", from_where="the bread basket")])])
     apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
     roll = things.find_held(w, leo, "dinner roll")
     assert roll and leo.holding
@@ -2675,6 +2675,34 @@ def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
     monkeypatch.setattr(llm, "ask_checked", lambda *a, **k: (plans, []))
     p = plan_all("cli", w, asks)["do"]
     assert p.steps[0].problem == "no use does this yet: water it with the water in hand"
+
+
+def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeypatch):
+    """A condition changes something that exists ("new:" isn't a condition any more). Taking out something new is
+    its own field, and a model judges whether the person could: a no goes back to the planner with the reason."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, Plausible, Plausibles, plan_problems
+    from rehearsal.state import BringOut, ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    asks = [Ask(item="do", who=me.id, words="write Mom a note")]
+
+    def plan(**k):
+        st = PlanStep(text="write a note", move_to="", door="", minutes=1, use="act", **k)
+        return Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[st])])
+
+    got = plan_problems(w, asks, plan(conditions=[ThingCondition(thing="new:a pen", condition="in hand")]))
+    assert ["isn't an object here" in x for *_, x in got] == [True]
+    asked = []
+    monkeypatch.setattr(llm, "ask_json", lambda *a, **k: asked.append(a[2]) or Plausibles(items=[Plausible(item=0, ok=False, why="There's no paper in the living room.")]))
+    judged = {}
+    pen = plan(brings_out=[BringOut(what="a sheet of paper", from_where="your pocket")])
+    assert plan_problems(w, asks, pen) == []  # no model: only the fields are checked
+    got = plan_problems(w, asks, pen, "cli", judged)
+    assert [x for *_, x in got] == ['item "do" step 1 ("write a note"): You can\'t take out \'a sheet of paper\' from '
+                                    "'your pocket': There's no paper in the living room. Do it another way, or say it can't be done."]
+    plan_problems(w, asks, pen, "cli", judged)
+    assert len(asked) == 1  # asked once, remembered for the planner's next try
 
 
 def test_another_persons_planned_step_says_how_others_see_it():
