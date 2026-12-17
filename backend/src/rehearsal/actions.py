@@ -193,20 +193,37 @@ there (a dish towel in the backyard), something the scene says isn't there, or a
 itself (pulling out "a written note"). You get what the person perceives."""
 
 
-def bring_out_problems(backend: str, w: World, items: list[tuple[str, str, BringOut]], seen: dict) -> dict[str, str]:
-    """For each (key, person id, thing taken out): why they couldn't, or nothing if they could. Judged by a model,
-    once per thing (`seen` remembers answers across the planner's tries)."""
+def where_step(w: World, who: str, steps: list[PlanStep], i: int) -> tuple[int, int]:
+    """Where the person is when step i happens: the last place a step up to it walks to (its move_to, or the object
+    its use is on), else where they stand now."""
+    from rehearsal.world_map import resolve
+    for st in reversed(steps[:i + 1]):
+        if st.move_to and (t := resolve(w, st.move_to, who)):
+            return t
+        fid = st.use.partition(":")[0]
+        f = next((x for x in w.room.furniture if x.id == fid), None)
+        if f:
+            return f.x, f.y
+    return tuple(w.char(who).pos)
+
+
+def bring_out_problems(backend: str, w: World, items: list[tuple[str, str, tuple[int, int], BringOut]], seen: dict) -> dict[str, str]:
+    """For each (key, person id, where they are by then, thing taken out): why they couldn't, or nothing if they
+    could. Judged by a model from what they'd perceive there, once per thing (`seen` remembers answers across the
+    planner's tries)."""
     from rehearsal.perception import perceive
-    ask = [(k, who, b) for k, who, b in items if (who, b.what, b.from_where) not in seen]
+    ask = [(k, who, at, b) for k, who, at, b in items if (who, at, b.what, b.from_where) not in seen]
     if ask and backend != "mock":
-        lines = [f"{i}. {w.char(who).name} takes out {b.what!r} from {b.from_where!r}. They perceive:\n{perceive(w, w.char(who))}"
-                 for i, (_, who, b) in enumerate(ask)]
+        def there(who, at):  # the person as they'd be at that spot
+            return perceive(w, w.char(who).model_copy(update={"pos": [at[0], at[1]]}))
+        lines = [f"{i}. {w.char(who).name} takes out {b.what!r} from {b.from_where!r}. Where they are by then, they perceive:\n"
+                 f"{there(who, at)}" for i, (_, who, at, b) in enumerate(ask)]
         got = llm.ask_json(backend, PLAUSIBLE_SYSTEM, f"PREMISE: {w.premise}\n\n" + "\n\n".join(lines), Plausibles)
         answers = {p.item: p for p in got.items}
-        for i, (_, who, b) in enumerate(ask):
+        for i, (_, who, at, b) in enumerate(ask):
             p = answers.get(i)
-            seen[(who, b.what, b.from_where)] = "" if p is None or p.ok else p.why
-    return {k: seen.get((who, b.what, b.from_where), "") for k, who, b in items}
+            seen[(who, at, b.what, b.from_where)] = "" if p is None or p.ok else p.why
+    return {k: seen.get((who, at, b.what, b.from_where), "") for k, who, at, b in items}
 
 
 def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", judged: dict | None = None) -> list[tuple[str, int | None, str]]:
@@ -242,10 +259,11 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
             out += [(p.item, i, f"{name}: brings_out needs both what it is and where it comes from.")
                     for b in st.brings_out if not b.what.strip() or not b.from_where.strip()]
             if backend:
-                items = [(f"{p.item}#{i}#{j}", who.id, b) for j, b in enumerate(st.brings_out) if b.what.strip() and b.from_where.strip()]
+                at = where_step(w, who.id, p.steps, i)
+                items = [(f"{p.item}#{i}#{j}", who.id, at, b) for j, b in enumerate(st.brings_out) if b.what.strip() and b.from_where.strip()]
                 for k, why in bring_out_problems(backend, w, items, judged if judged is not None else {}).items():
                     if why:
-                        b = items[[x[0] for x in items].index(k)][2]
+                        b = items[[x[0] for x in items].index(k)][3]
                         out.append((p.item, i, f"{name}: {w.char(who.id).name} can't take out {b.what!r} from {b.from_where!r}: "
                                                 f"{why} Do it another way, or say it can't be done."))
     out += [(item, None, f'item "{item}" has no plan.') for item in wanted if item not in seen]

@@ -2697,6 +2697,11 @@ def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeyp
     monkeypatch.setattr(llm, "ask_json", lambda *a, **k: asked.append(a[2]) or Plausibles(items=[Plausible(item=0, ok=False, why="There's no paper in the living room.")]))
     judged = {}
     pen = plan(brings_out=[BringOut(what="a sheet of paper", from_where="your pocket")])
+    kitchen = pen.model_copy(deep=True)
+    kitchen.plans[0].steps[0].move_to = "kitchen"
+    from rehearsal.actions import where_step
+    from rehearsal.world_map import area_of
+    assert area_of(w.room, where_step(w, me.id, kitchen.plans[0].steps, 0)) == "kitchen"  # judged where the step happens
     assert plan_problems(w, asks, pen) == []  # no model: only the fields are checked
     got = plan_problems(w, asks, pen, "cli", judged)
     assert [x for *_, x in got] == ['item "do" step 1 ("write a note"): You can\'t take out \'a sheet of paper\' from '
