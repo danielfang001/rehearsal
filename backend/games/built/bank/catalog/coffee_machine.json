@@ -1,0 +1,60 @@
+{
+  "objects": {
+    "coffee machine": {
+      "category": "appliances/kitchen",
+      "color": "#2d2d2d",
+      "on_top": true,
+      "look": [
+        {
+          "rrect": [
+            8.0,
+            6.0,
+            32.0,
+            36.0
+          ],
+          "r": 3.0,
+          "fill": "#2d2d2d"
+        },
+        {
+          "rect": [
+            16.0,
+            26.0,
+            16.0,
+            10.0
+          ],
+          "fill": "#555555"
+        },
+        {
+          "circle": [
+            34.0,
+            12.0,
+            2.0
+          ],
+          "fill": "#33cc33"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Make a coffee at {the}",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "noise": {
+                "sound": "the coffee machine gurgling",
+                "reach": 5
+              }
+            },
+            {
+              "wait": 1.0
+            },
+            {
+              "make": "coffee"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

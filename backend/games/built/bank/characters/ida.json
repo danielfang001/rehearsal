@@ -1,0 +1,34 @@
+{
+ "id": "ida",
+ "name": "Ida Kim",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "femme",
+  "skin": "",
+  "hair": "bun",
+  "hair_color": "white",
+  "glasses": true,
+  "age": "older",
+  "marking_hex": ""
+ },
+ "color": "#d4a72c",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "notices everything",
+  "loves to talk",
+  "sharp memory",
+  "nosy"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

@@ -1,0 +1,33 @@
+{
+ "id": "victor",
+ "name": "Victor Lane",
+ "looks": {
+  "species": "person",
+  "breed": "",
+  "ears": "",
+  "size": "",
+  "presentation": "masc",
+  "skin": "",
+  "hair": "short",
+  "hair_color": "grey",
+  "age": "older",
+  "marking_hex": ""
+ },
+ "color": "#d4a72c",
+ "about": "",
+ "voice": "",
+ "sayings": [],
+ "traits": [
+  "smooth",
+  "guarded about his past",
+  "courteous",
+  "wary of police"
+ ],
+ "when_upset": "",
+ "unsaid": "",
+ "lets_go": "",
+ "habits": [],
+ "relationships": [],
+ "memories": [],
+ "updated": "2026-12-17"
+}

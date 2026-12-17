@@ -1677,14 +1677,14 @@ def test_the_planners_answer_is_checked_for_every_item():
 
 def test_a_thing_someone_brings_out_appears_in_their_hands(monkeypatch):
     """Leo "whips a dinner roll behind his back": nothing in the game was a roll. The scene's model records it
-    with {thing: "new:a dinner roll"}, and the roll is in his hands; a later beat that eats it takes it away."""
+    with brings_out, and the roll is in his hands; a later beat that eats it takes it away."""
     from rehearsal import llm, scenes, things
-    from rehearsal.state import ThingCondition
+    from rehearsal.state import BringOut, ThingCondition
     w = server.load_scenario("thanksgiving")
     leo = w.char("leo")
     out = scene_out(beats=[Beat(at=1, character="leo", says="", action="whips a dinner roll behind his back", move_to="",
                                 door="", causes=[], use="act",
-                                conditions=[ThingCondition(thing="new:a dinner roll", condition="in hand")])])
+                                brings_out=[BringOut(what="a dinner roll", from_where="the bread basket")])])
     apply_clip(w, make_clip(w, ["you", "leo"], out, 0, 0))
     roll = things.find_held(w, leo, "dinner roll")
     assert roll and leo.holding
@@ -2609,6 +2609,189 @@ def test_the_planner_sees_which_seat_spots_are_beside_whom():
     step.move_to = "tile:6,7"
     w2, left = _thanksgiving_steps(step)
     assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1
+
+
+def test_the_planner_sees_uses_of_other_states_so_a_plan_can_open_then_close():
+    """A scene is planned all at once, before any of it runs: Mom opens the oven in one beat and closes it in the
+    next. So the planner sees every state's uses, marked with when they work."""
+    from rehearsal import uses
+    w = server.load_scenario("thanksgiving")
+    oven = next(f for f in w.room.furniture if f.kind == "oven")
+    assert uses.state_of(oven) == "closed"
+    line = next(l for l in actions.place_description(w).splitlines() if l.startswith("OBJECT USES"))
+    mine = next(p for p in line.split("; ") if p.startswith(oven.id + " "))
+    assert "Open {the}" in mine and "Close {the} (when open)" in mine and "Open {the} (when" not in mine
+
+
+def test_a_use_can_need_any_thing_of_a_category_in_hand():
+    """`if_holding` names a kind or a category: "consumable/drink" is any drink. Matched on the thing held, not
+    on its name in words."""
+    from rehearsal import things, uses
+    from rehearsal.catalog import Effect, Use
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    u = Use(label="Pour {held} out", if_holding="consumable/drink", effects=[Effect(wait=0.1)])
+    assert uses.held(u, me, w) == ""
+    things.take(w, me, next(t for t in w.things if t.kind == "water"))
+    assert uses.held(u, me, w) == "a water"
+    assert uses.held(u.model_copy(update={"if_holding": "consumable/food"}), me, w) == ""
+
+
+def test_a_block_can_act_on_the_thing_in_hand():
+    """A use lives on one object, and `on_held` points a block at the thing in hand instead: pouring a drink on
+    the TV wets the TV and empties the drink."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.catalog import Effect, Use
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    tv = next(f for f in w.room.furniture if f.kind == "tv")
+    water = next(t for t in w.things if t.kind == "water")
+    things.take(w, me, water)
+    u = Use(label="Pour {held} on {the}", if_holding="consumable/drink",
+            effects=[Effect(state="wet"), Effect(finish="", on_held=True)])
+    uses.apply(w, me, (tv, u, ""))
+    assert tv.state == "wet" and water not in w.things and not things.held(w, me)
+    with pytest.raises(ValueError, match="on_held needs if_holding"):
+        Use(label="Pour", effects=[Effect(finish="", on_held=True)])
+    assert catalog.Kind(states=["on", "off"], uses=[u.model_copy(update={"effects": [Effect(state="empty", on_held=True)]})])
+
+
+def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
+    """The planner doesn't stretch a close use ("Throw away" for watering): it writes "new:<object>:<what>". The
+    check takes it if the object is real; the step is marked and doesn't run until a use for it exists."""
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all, plan_problems
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    plant = next(f for f in w.room.furniture if f.kind == "plant")
+    bad = PlanStep(text="water the plant", move_to="", door="", minutes=0.5, use="new:plant99:water it")
+    good = bad.model_copy(update={"use": f"new:{plant.id}:water it with the water in hand"})
+    asks = [Ask(item="do", who=me.id, words="water the plant")]
+    plans = Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[bad])])
+    assert [x for *_, x in plan_problems(w, asks, plans)] == [
+        'item "do" step 1 ("water the plant"): \'new:plant99:water it\': \'plant99\' isn\'t an object id or a kind.']
+    plans.plans[0].steps = [good]
+    assert plan_problems(w, asks, plans) == []
+    from rehearsal import llm, writer
+    monkeypatch.setattr(llm, "ask_checked", lambda *a, **k: (plans, []))
+    monkeypatch.setattr(writer, "ON", False)  # nobody writes it
+    p = plan_all("cli", w, asks)["do"]
+    assert p.steps[0].problem == "no use does this yet: water it with the water in hand"
+
+
+def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeypatch):
+    """A condition changes something that exists ("new:" isn't a condition any more). Taking out something new is
+    its own field, and a model judges whether the person could: a no goes back to the planner with the reason."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, Plausible, Plausibles, plan_problems
+    from rehearsal.state import BringOut, ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    asks = [Ask(item="do", who=me.id, words="write Mom a note")]
+
+    def plan(**k):
+        st = PlanStep(text="write a note", move_to="", door="", minutes=1, use="act", **k)
+        return Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[st])])
+
+    got = plan_problems(w, asks, plan(conditions=[ThingCondition(thing="new:a pen", condition="in hand")]))
+    assert ["isn't an object here" in x for *_, x in got] == [True]
+    asked = []
+    monkeypatch.setattr(llm, "ask_json", lambda *a, **k: asked.append(a[2]) or Plausibles(items=[Plausible(item=0, ok=False, why="There's no paper in the living room.")]))
+    judged = {}
+    pen = plan(brings_out=[BringOut(what="a sheet of paper", from_where="your pocket")])
+    kitchen = pen.model_copy(deep=True)
+    kitchen.plans[0].steps[0].move_to = "kitchen"
+    from rehearsal.actions import where_step
+    from rehearsal.world_map import area_of
+    assert area_of(w.room, where_step(w, me.id, kitchen.plans[0].steps, 0)) == "kitchen"  # judged where the step happens
+    assert plan_problems(w, asks, pen) == []  # no model: only the fields are checked
+    got = plan_problems(w, asks, pen, "cli", judged)
+    assert [x for *_, x in got] == ['item "do" step 1 ("write a note"): You can\'t take out \'a sheet of paper\' from '
+                                    "'your pocket': There's no paper in the living room. Do it another way, or say it can't be done."]
+    plan_problems(w, asks, pen, "cli", judged)
+    assert len(asked) == 1  # asked once, remembered for the planner's next try
+
+
+def test_a_person_knows_the_state_of_what_they_hold():
+    """Dad holds a half-drunk beer: he knows it's half full, and so does anyone who sees him (PROBLEMS.md)."""
+    from rehearsal import perception, things
+    w = server.load_scenario("thanksgiving")
+    dad = w.char("dad")
+    beer = next(t for t in w.things if t.kind == "beer" and not t.held_by)
+    things.take(w, dad, beer)
+    beer.state = "half full"
+    things.refresh(w)
+    assert dad.holding == ["a beer (half full)"]
+    assert "In your hands: a beer (half full)" in perception.perceive(w, dad)
+
+
+def _rules(**k):
+    from rehearsal.writer import Rules
+    return Rules(**{"possible": True, "why_not": "", "missing_block": "", "kinds": [], "uses": [], "reactions": [], **k})
+
+
+def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
+    """A use made during play is checked like any answer: an object can't appear from nothing (paper must be used
+    up to make a note), kinds must exist, and a reaction only changes the one that reacts."""
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, problems
+    note = UseDraft(on="furniture/surfaces", label="Write a note on {the}", for_each_person=False, if_state="",
+                    if_holding="", blocks=[B(block="go", value="here", on_held=False), B(block="add", value="apple", on_held=False)])
+    assert any("comes from nothing" in x for x in problems(_rules(uses=[note])))
+    paper = note.model_copy(update={"if_holding": "consumable", "blocks": [*note.blocks, B(block="finish", value="", on_held=True)]})
+    assert problems(_rules(uses=[paper])) == []
+    ghost = note.model_copy(update={"blocks": [B(block="becomes", value="ghost", on_held=False)]})
+    assert any("isn't a kind" in x for x in problems(_rules(uses=[ghost])))
+    r = ReactionDraft(label="x", on="electronics", when_state="wet", near="", near_state="", radius=1,
+                      blocks=[B(block="take", value="true", on_held=False)])
+    assert any("isn't allowed in a reaction" in x for x in problems(_rules(reactions=[r])))
+
+
+def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_category():
+    """Saved once (catalog.save_played): every electronics kind gets "Pour {held} on {the}", with the states it
+    sets, and it's still there after the catalog loads again. The reaction runs after the use, with no model."""
+    from rehearsal import catalog, things, uses
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, save
+    pour = UseDraft(on="electronics", label="Pour {held} on {the}", for_each_person=False, if_state="",
+                    if_holding="consumable/drink", blocks=[B(block="go", value="here", on_held=False),
+                                                           B(block="state", value="wet", on_held=False),
+                                                           B(block="finish", value="", on_held=True)])
+    short = ReactionDraft(label="wet electronics short out", on="electronics", when_state="wet", near="", near_state="",
+                          radius=1, blocks=[B(block="state", value="broken", on_held=False)])
+    save(_rules(uses=[pour], reactions=[short]))
+    catalog.reload()
+    assert any(u.label == "Pour {held} on {the}" for u in catalog.KINDS["tv"].uses)
+    assert "wet" in catalog.KINDS["tv"].states and any(u.label == "Pour {held} on {the}" for u in catalog.KINDS["laptop"].uses)
+    w = server.load_scenario("thanksgiving")
+    me, tv = w.player(), next(f for f in w.room.furniture if f.kind == "tv")
+    water = next(t for t in w.things if t.kind == "water")
+    things.take(w, me, water)
+    uses.apply(w, me, uses.find(w, f"{tv.id}:Pour {{held}} on {{the}}"))
+    assert tv.state == "broken" and water not in w.things
+    assert any("short out" in l.text for l in w.log)
+    from rehearsal.reactions import react
+    tv.state = "wet"
+    react(w, me)
+    assert tv.state == "wet"  # each reaction fires once per object
+
+
+def test_a_step_no_use_does_gets_its_use_written_and_planned_again(monkeypatch):
+    """The planner asks for a use ("new:plant16:..."); the writer writes it, it's saved, and the planner plans again
+    with it. Everyone's plans go through here, so it works for people in scenes too."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
+    from rehearsal.writer import BlockDraft as B, Rules, UseDraft
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+
+    def answer(use):
+        st = PlanStep(text="water the plant", move_to="", door="", minutes=1, use=use)
+        return Plans(plans=[ItemPlan(item="do", summary="water the plant", feasible=True, why_not="", steps=[st])])
+
+    water = UseDraft(on="plant", label="Water {the}", for_each_person=False, if_state="", if_holding="",
+                     blocks=[B(block="go", value="here", on_held=False), B(block="state", value="watered", on_held=False)])
+    answers = [answer("new:plant16:water it"), _rules(uses=[water]), answer("plant16:Water {the}")]
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (answers.pop(0), []))
+    p = plan_all("cli", w, [Ask(item="do", who=me.id, words="water the plant")])["do"]
+    assert p.steps[0].use == "plant16:Water {the}" and not p.steps[0].problem and not answers
 
 
 def test_another_persons_planned_step_says_how_others_see_it():

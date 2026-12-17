@@ -126,8 +126,11 @@ Two kinds of source:
   notice the last beer is gone.
 - **Makers** (the coffee machine, a tap): `make` a new object each time.
 
-A use can need something in hand by kind: `if_holding: "lighter"` (any object of the lighter kind in their hands),
-replacing today's text match.
+A use can need something in hand by kind, name or category: `if_holding: "lighter"` (any lighter in their hands),
+`"consumable/drink"` (any drink). It's matched on the object held, not its name in words (`uses.held_thing`).
+
+A block acts on the object the use is on, or with `on_held: true` on that thing in hand. "Pour {held} on {the}" on
+the TV: `state: wet` (the TV), then `finish: ""` with `on_held` (the drink is used up).
 
 ## The model's side
 
@@ -153,9 +156,14 @@ up", "takes a bite", "pulls out"). Scenes with neither cost nothing.
 ## Things people bring out
 
 A scene can't make an object from nothing, but people produce small things all the time: Leo "whips a dinner
-roll behind his back" when nobody was holding a roll. A beat records that with the condition
-`{thing: "new:a dinner roll", condition: "in hand"}`, and the roll appears in that person's hands, a real object
-from then on (eaten, given, put down).
+roll behind his back" when nobody was holding a roll. A step or beat records that in `brings_out`:
+`{what: "a dinner roll", from_where: "the bread basket"}`, and the roll appears in that person's hands, a real
+object from then on (eaten, given, put down). It isn't a condition: a condition changes something that exists.
+
+It's checked when the plan is handed in (`actions.plan_problems`): code checks both fields are there, and a model
+judges whether this person could really take it out here, from there (`bring_out_problems`): their phone from a
+pocket, yes; a dish towel in the backyard, or "a written note" that is really the action itself, no. A no goes
+back to the planner with the reason, like any other mistake in a plan.
 
 If the catalog has no such kind, it's drawn as the plain "thing" box at first. In the background
 (`backend/src/rehearsal/drawer.py`), one model call, about 3 seconds, is shown the things people already carry in

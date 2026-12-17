@@ -1,0 +1,187 @@
+{
+  "objects": {
+    "keycard door": {
+      "category": "structure/doors",
+      "aliases": [
+        "steel door",
+        "vault door"
+      ],
+      "letter": "+",
+      "color": "#7d8590",
+      "default_state": "locked",
+      "states": [
+        "locked",
+        "open",
+        "closed"
+      ],
+      "state_rules": {
+        "locked": {
+          "solid": true,
+          "blocks_sound": true
+        },
+        "closed": {
+          "solid": true,
+          "blocks_sound": true
+        },
+        "open": {
+          "see_through": true
+        }
+      },
+      "in_wall": true,
+      "look": {
+        "locked": [
+          {
+            "rect": [
+              0.0,
+              0.0,
+              "w",
+              "h"
+            ],
+            "fill": "floor"
+          },
+          {
+            "rect": [
+              0.0,
+              16.0,
+              "w",
+              16.0
+            ],
+            "fill": "#7d8590",
+            "stroke": "#4a5058",
+            "width": 2.0
+          },
+          {
+            "rect": [
+              "w/2-4",
+              10.0,
+              8.0,
+              6.0
+            ],
+            "fill": "#dd3333"
+          }
+        ],
+        "closed": [
+          {
+            "rect": [
+              0.0,
+              0.0,
+              "w",
+              "h"
+            ],
+            "fill": "floor"
+          },
+          {
+            "rect": [
+              0.0,
+              16.0,
+              "w",
+              16.0
+            ],
+            "fill": "#7d8590",
+            "stroke": "#4a5058",
+            "width": 2.0
+          },
+          {
+            "rect": [
+              "w/2-4",
+              10.0,
+              8.0,
+              6.0
+            ],
+            "fill": "#33cc33"
+          }
+        ],
+        "open": [
+          {
+            "rect": [
+              0.0,
+              0.0,
+              "w",
+              "h"
+            ],
+            "fill": "floor"
+          },
+          {
+            "rect": [
+              2.0,
+              4.0,
+              8.0,
+              "T-12"
+            ],
+            "fill": "#7d8590"
+          },
+          {
+            "rect": [
+              "w/2-4",
+              10.0,
+              8.0,
+              6.0
+            ],
+            "fill": "#33cc33"
+          }
+        ]
+      },
+      "uses": [
+        {
+          "label": "Swipe the keycard and open {the}",
+          "say": "swipe the keycard; the lock clicks green",
+          "if_state": "locked",
+          "if_holding": "keycard",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.2
+            },
+            {
+              "state": "open"
+            },
+            {
+              "noise": {
+                "sound": "a beep and a heavy lock clunking open",
+                "reach": 6
+              }
+            }
+          ]
+        },
+        {
+          "label": "Open {the}",
+          "if_state": "closed",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "door": "open"
+            },
+            {
+              "wait": 0.1
+            }
+          ]
+        },
+        {
+          "label": "Close {the}",
+          "if_state": "open",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.1
+            },
+            {
+              "state": "locked"
+            },
+            {
+              "noise": {
+                "sound": "a steel door thudding shut and locking",
+                "reach": 6
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

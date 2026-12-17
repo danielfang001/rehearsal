@@ -7,10 +7,11 @@ it's in the engine, the planner, the catalog or the page, it goes there. One cau
 where the fix is, and point to it from the other.
 
 Each entry: what was seen, the cause (checked in the code, not guessed), the fix proposed at the time, the check
-that shows it's fixed (as in PROBLEMS.md: a test, "to write: ..." if it doesn't exist yet), and its status: open,
-partly fixed, or predicted (found by reading code or in hand-made maps, not yet seen in a map the builder made).
-Replica (eval/replica) builds maps from descriptions and checks them; it confirms or clears predicted
-entries. Add new entries at the top of "Entries"; remove an entry when its check passes.
+that shows it's fixed (as in PROBLEMS.md: a test, "to write: ..." if it doesn't exist yet), and its status:
+unchecked (seen, not looked into yet: only what was seen is needed), open, partly fixed, or predicted (found by
+reading code or in hand-made maps, not yet seen in a map the builder made). Replica (eval/replica) builds maps
+from descriptions and checks them; it confirms or clears predicted entries. Add new entries at the top of
+"Entries"; remove an entry when its check passes.
 
 ## Patterns
 
@@ -28,6 +29,9 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   were "sit down at the kitchen table; eat the pancakes; get a glass of water at the sink; walk over to Mom; sit
   next to Dad": nothing from the fridge, nothing made. Across the 10 places, things named in the text went from
   223/306 to 307/323, and player tries only from 39/61 to 40/61.
+- **Seen again:** 2026-12-17, third run (main, cce4f1a): breakfast 1/6 again, the same five refusals; the family
+  fridge again holds only water. Across the places, 7 of the 17 failed tries are food or drink the place would
+  have (milk, cereal, bread, juice, soda, a water jug).
 - **Tags:** missing freedom
 - **Cause:** AGENT_SYSTEM asks for "3-6 things a player would really do in this kind of place" and the builder picks
   them; it picks what the map already supports (sit, walk, the food it just placed). The containers then keep
@@ -58,7 +62,7 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   sidewalk instead.
 - **Tags:** builder tools
 - **Cause:** not found. Checked: loading the saved cafe scenario with the player holding ["Daniel's books"] and
-  `things.migrate` gives the player the books. trial.py also leaves the player out of the text it checks
+  `things.set_up` gives the player the books. trial.py also leaves the player out of the text it checks
   (`if c.is_player: continue`), so it may be that the check never saw what the player holds.
 - **Proposed fix:** reproduce in a builder session (change_person on "you" with holding, then try_scenario) before
   changing anything.

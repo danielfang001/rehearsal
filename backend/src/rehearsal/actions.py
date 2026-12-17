@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal import catalog, llm, uses
-from rehearsal.state import ErrandStep, Furniture, ThingCondition, World
+from rehearsal.state import BringOut, ErrandStep, Furniture, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
 
 
@@ -26,6 +26,7 @@ class PlanStep(BaseModel):
     minutes: float  # time for the step itself, not counting the walk
     use: str = ""  # the one use the step does: "<object id>:<use label>", "held:<kind>:<use>", or "go" / "say" / "wait"
     conditions: list[ThingCondition] = []  # objects whose condition this step changes ("half-eaten", "gone")
+    brings_out: list[BringOut] = []  # something new the person takes out (their phone, a pen from a drawer), checked
     say: str = ""  # what the player says during this step, word for word (they can edit it before it happens), else ""
     checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:marcus", "has:cooler:beer"
     if_fails: Literal["stop", "skip"] = "stop"  # the step can't happen: drop the rest of the plan, or go on without it
@@ -91,6 +92,11 @@ Answer `plans`, one per item, `item` exactly as given, with:
   `use`: every step does exactly one use, and only what a use does happens. One of the OBJECT USES,
   "<object id>:<use label>" exactly as listed (opening or closing a door is the door's own use); a HELD USE (below);
   or """ + uses.OWN_RULE + """. A step that does two things is two steps.
+  When the object is here but none of its uses does what the step needs, don't stand in a use that does
+  something else ("Throw {the} away" isn't watering a plant; "Drink {the}", which finishes it, isn't drinking
+  half) and don't stand in "act" or "wait": write "new:<object id, or the kind of the thing in hand>:<what the step
+  does to it, in a few words>": "new:plant23:water it with the water in hand", "new:beer:drink half of it". The
+  game then writes that use and plans again; if it can't, that step won't happen.
   Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
   {name}@marcus" hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The
@@ -103,17 +109,19 @@ Answer `plans`, one per item, `item` exactly as given, with:
   still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
   condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). Finishing
-  something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Someone bringing out a
-  small thing they had on them that isn't listed (their phone, a roll they stole): {thing: "new:<what it is>",
-  condition: "in hand"}, and it's in their hands. Usually [].
+  something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Only objects listed
+  here, by id. Usually [].
+  `brings_out`: something small the person takes out that no object here holds, each {what, from_where}: their
+  phone from their pocket, a pen from a kitchen drawer nobody listed. Only what they'd really have on them or find
+  right there; it's checked, and what they couldn't have goes back to you. Usually [].
   `say`: words said during the step. For "do": if the action includes speaking ("give her the apple and tell her
   to eat"), the exact words the player says, short and natural, in their voice ("You should eat something.");
   words the player put in quotes are copied exactly; the player can edit them before it happens. Otherwise "".
 - Use what the person already holds. Holding an apple, "offer Grandma some fruit" is one step that gives that
   apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it.
-- `feasible`: false if no listed use does what the words say, or it's impossible here (no such object,
-  physically absurd). Then `steps` is [] and `why_not` says why in one short sentence. Never stand in "act" or
-  "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
+- `feasible`: false if it's impossible here (no such object, physically absurd). Then `steps` is [] and `why_not`
+  says why in one short sentence. Something a listed use doesn't do but the objects here could is feasible, with
+  a "new:" step for it. Never stand in "act" or "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
   happens."""
 
 
@@ -143,7 +151,7 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
     return plan_all(backend, w, [Ask(item="do", who=w.player().id, words=text)])["do"]
 
 
-def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
+def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dict[str, ActionPlan]:
     """Plan what everyone wants to do, in one call: the player's Do, or a scene's beats and errands. Each problem
     (a step with no use, a use that isn't there, an item left out) goes back to the planner to fix, in the same
     conversation (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
@@ -151,19 +159,82 @@ def plan_all(backend: str, w: World, asks: list[Ask]) -> dict[str, ActionPlan]:
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
         for a in asks)
-    answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p)])
+    judged: dict = {}  # what the model said about things taken out, so a retry doesn't ask again
+    answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p, backend, judged)])
     got = {p.item: p for p in answer.plans}
-    for item, i, x in plan_problems(w, asks, answer):
+    for item, i, x in plan_problems(w, asks, answer, backend, judged):
         p = got.get(item)
         if p is None or i is None:
             got[item] = ActionPlan(summary=next(a.words for a in asks if a.item == item), steps=[], feasible=False, why_not=x)
         else:
             p.steps[i].problem = x
+    wanted = [(item, st) for item, p in got.items() if p.feasible for st in p.steps if st.use.startswith(uses.NEW) and not st.problem]
+    if write and wanted:  # uses nobody has written yet: a model writes them (writer.py), then plan again with them
+        from rehearsal import writer
+        words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
+        if writer.write(backend, w, words, [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]):
+            return plan_all(backend, w, asks, write=False)
+    for p in got.values():  # still no use for it: the step is honest about it, and doesn't run
+        for st in p.steps:
+            if st.use.startswith(uses.NEW) and not st.problem:
+                st.problem = "no use does this yet: " + st.use[len(uses.NEW):].partition(":")[2].strip()
     return {a.item: ActionPlan(**got[a.item].model_dump(exclude={"item"})) for a in asks}
 
 
-def plan_problems(w: World, asks: list[Ask], answer: Plans) -> list[tuple[str, int | None, str]]:
-    """What's wrong with the planner's answer, each as (item, step index or None, the problem in words for it)."""
+class Plausible(BaseModel):
+    item: int
+    ok: bool
+    why: str  # if not: why they couldn't, in one short sentence the planner can act on
+
+
+class Plausibles(BaseModel):
+    items: list[Plausible]
+
+
+PLAUSIBLE_SYSTEM = """You check a life sim. A person in it takes something out that the game doesn't list anywhere.
+Decide, for each one, whether they could really take it out right here, right now, from where it says: their own
+things on them (phone, keys, wallet, a tissue), and what a home keeps where they are (a pen in a kitchen drawer, a
+baster in the kitchen of the one cooking) are fine. Not: something too big to carry, something that wouldn't be
+there (a dish towel in the backyard), something the scene says isn't there, or a thing that's really the action
+itself (pulling out "a written note"). You get what the person perceives."""
+
+
+def where_step(w: World, who: str, steps: list[PlanStep], i: int) -> tuple[int, int]:
+    """Where the person is when step i happens: the last place a step up to it walks to (its move_to, or the object
+    its use is on), else where they stand now."""
+    from rehearsal.world_map import resolve
+    for st in reversed(steps[:i + 1]):
+        if st.move_to and (t := resolve(w, st.move_to, who)):
+            return t
+        fid = st.use.partition(":")[0]
+        f = next((x for x in w.room.furniture if x.id == fid), None)
+        if f:
+            return f.x, f.y
+    return tuple(w.char(who).pos)
+
+
+def bring_out_problems(backend: str, w: World, items: list[tuple[str, str, tuple[int, int], BringOut]], seen: dict) -> dict[str, str]:
+    """For each (key, person id, where they are by then, thing taken out): why they couldn't, or nothing if they
+    could. Judged by a model from what they'd perceive there, once per thing (`seen` remembers answers across the
+    planner's tries)."""
+    from rehearsal.perception import perceive
+    ask = [(k, who, at, b) for k, who, at, b in items if (who, at, b.what, b.from_where) not in seen]
+    if ask and backend != "mock":
+        def there(who, at):  # the person as they'd be at that spot
+            return perceive(w, w.char(who).model_copy(update={"pos": [at[0], at[1]]}))
+        lines = [f"{i}. {w.char(who).name} takes out {b.what!r} from {b.from_where!r}. Where they are by then, they perceive:\n"
+                 f"{there(who, at)}" for i, (_, who, at, b) in enumerate(ask)]
+        got = llm.ask_json(backend, PLAUSIBLE_SYSTEM, f"PREMISE: {w.premise}\n\n" + "\n\n".join(lines), Plausibles)
+        answers = {p.item: p for p in got.items}
+        for i, (_, who, at, b) in enumerate(ask):
+            p = answers.get(i)
+            seen[(who, at, b.what, b.from_where)] = "" if p is None or p.ok else p.why
+    return {k: seen.get((who, at, b.what, b.from_where), "") for k, who, at, b in items}
+
+
+def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", judged: dict | None = None) -> list[tuple[str, int | None, str]]:
+    """What's wrong with the planner's answer, each as (item, step index or None, the problem in words for it).
+    With a backend, things people take out are judged by a model (bring_out_problems)."""
     wanted = {a.item: a for a in asks}
     out: list[tuple[str, int | None, str]] = []
     seen = set()
@@ -185,6 +256,22 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans) -> list[tuple[str, i
                     for i, st in enumerate(p.steps) if not st.others_see.strip()]
         out += [(p.item, i, x) for i, st in enumerate(p.steps)
                 for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say, st.door)]
+        ids = {f.id for f in [*w.room.furniture, *w.things]}
+        for i, st in enumerate(p.steps):
+            name = f'item "{p.item}" step {i + 1} ("{st.text}")'
+            out += [(p.item, i, f"{name}: condition on {ch.thing!r}, which isn't an object here. Conditions are only for "
+                                "listed objects; to take out something new, use brings_out.")
+                    for ch in st.conditions if ch.thing not in ids]
+            out += [(p.item, i, f"{name}: brings_out needs both what it is and where it comes from.")
+                    for b in st.brings_out if not b.what.strip() or not b.from_where.strip()]
+            if backend:
+                at = where_step(w, who.id, p.steps, i)
+                items = [(f"{p.item}#{i}#{j}", who.id, at, b) for j, b in enumerate(st.brings_out) if b.what.strip() and b.from_where.strip()]
+                for k, why in bring_out_problems(backend, w, items, judged if judged is not None else {}).items():
+                    if why:
+                        b = items[[x[0] for x in items].index(k)][3]
+                        out.append((p.item, i, f"{name}: {w.char(who.id).name} can't take out {b.what!r} from {b.from_where!r}: "
+                                                f"{why} Do it another way, or say it can't be done."))
     out += [(item, None, f'item "{item}" has no plan.') for item in wanted if item not in seen]
     return out
 
@@ -213,8 +300,8 @@ def place_description(w: World) -> str:
               for f in w.room.furniture if f.kind not in ("wall", "glass", "tree") and not catalog.in_wall(f)]
     lines.append("OBJECTS: " + ", ".join(things))
     lines.append("OBJECT USES (<object id> (name, state): use | use. Name one as <object id>:<use>. A use ending in @<person id> is "
-                 "done for someone: put their id there. \"(if holding ...)\" is not part of the name, it says when the use "
-                 "works): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
+                 "done for someone: put their id there. \"(if holding ...)\" and \"(when <state>)\" are not part of the name: "
+                 "they say when the use works, so a \"(when open)\" use needs an earlier step that opens it): " + uses.listing(w, w.room.furniture + [t for t in w.things if t.held_by]))
     lines.append("HELD USES (what each kind here can be used for once the player holds it, with its category; name one "
                  "as held:<kind or category>:<use>): " + uses.held_listing(w, w.player()))
     seats = []
@@ -312,7 +399,7 @@ def _use_items(w: World, thing: Furniture, x: int, y: int) -> list[MenuItem]:
     items: list[MenuItem] = []
     me = w.player()
     for u in uses.uses_of(thing, me, w):
-        item = uses.held(u, me)
+        item = uses.held(u, me, w)
         if u.prefill:
             items.append(MenuItem(label=uses.fill(u.label, thing, item=item), prefill=uses.fill(u.prefill, thing, item=item), mode="do"))
             continue

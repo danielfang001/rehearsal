@@ -318,6 +318,7 @@ function showPreview(p: ActionPlan, editing = false) {
       s.door ? `door ${s.door}${s.through ? ", going through" : ""}` : "",
       s.use ? `uses ${s.use}` : "",
       s.conditions?.length ? `changes ${s.conditions.map((c) => `${c.thing}: ${c.condition}`).join(", ")}` : "",
+      s.brings_out?.length ? `takes out ${s.brings_out.map((b) => `${b.what} (from ${b.from_where})`).join(", ")}` : "",
       `${s.minutes} min`,
       s.checks?.length ? `checks ${s.checks.join(", ")}` : "",
       `if it fails: ${s.if_fails ?? "stop"}`,

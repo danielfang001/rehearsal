@@ -18,3 +18,9 @@ Replica and replay compare against recordings of real life (a floor plan, a phot
 turn a recording into something the game can test, but never invents the reference, and never writes it by
 looking at our own map, because then the test only asks for what the map already has. Freedom and replica's
 part 1 are the exception: their tests are things we think of and write by hand.
+
+## Running them after a change
+
+The suites run on each version of the game: `/release` (.claude/skills/release) runs them on one commit of main,
+compares with the last version and tags it (v0.0.1, v0.0.2...). Merging into main (`/merge-main`) runs only the
+free checks. `python3 eval/suggest.py` says what changed since each suite last ran, without running anything. Every run is a row in [RUNS.md](RUNS.md).

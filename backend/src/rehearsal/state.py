@@ -527,6 +527,13 @@ class Moment(BaseModel):
     text: str
 
 
+class BringOut(BaseModel):
+    """Something small a person takes out that no object here holds: their phone from a pocket, a pen from a drawer
+    nobody listed. Checked before it happens (actions.plan_problems): a model judges whether they could."""
+    what: str  # "a pen", "Mom's baster"
+    from_where: str  # "her apron pocket", "the kitchen drawer"
+
+
 class ThingCondition(BaseModel):
     """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
     "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
@@ -546,6 +553,7 @@ class Beat(BaseModel):
     door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
     use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
     conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
+    brings_out: list[BringOut] = []  # something new they take out, checked (BringOut)
     causes: list[str]  # ids of the clip's outcome items that this beat brings about
     problem: SkipJsonSchema[str] = ""  # set by the game: what the model still got wrong; the beat only says its words
 
@@ -615,6 +623,7 @@ class World(BaseModel):
     seed: int = 0
     turn: int = 0
     clock: int = 0  # seconds since start
+    fired: list[str] = []  # reactions that already happened, once per object (reactions.react)
     room: Room
     things: list[Furniture] = []  # objects off the map: in someone's hands or inside another object
     characters: list[Character]
@@ -628,9 +637,9 @@ class World(BaseModel):
 
     @model_validator(mode="after")
     def _things_in_hands(self):
-        """Old saves and scenarios hold text ("a coffee"): make it real objects."""
+        """Fill containers and make `holding` words ("a coffee") real objects (things.set_up)."""
         from rehearsal import things
-        things.migrate(self)
+        things.set_up(self)
         return self
 
     def char(self, cid: str) -> Character:

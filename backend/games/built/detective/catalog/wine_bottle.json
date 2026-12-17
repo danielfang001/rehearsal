@@ -1,0 +1,76 @@
+{
+  "objects": {
+    "wine bottle": {
+      "category": "consumable/drink/alcohol",
+      "aliases": [
+        "bottle of wine",
+        "bottle of red"
+      ],
+      "color": "#2e4a2e",
+      "look": [
+        {
+          "rrect": [
+            "T/2-5",
+            10.0,
+            10.0,
+            28.0
+          ],
+          "r": 4.0,
+          "fill": "#2e4a2e",
+          "stroke": "#1a2a1a"
+        },
+        {
+          "rect": [
+            "T/2-2",
+            5.0,
+            4.0,
+            7.0
+          ],
+          "fill": "#2e4a2e"
+        },
+        {
+          "rect": [
+            "T/2-5",
+            20.0,
+            10.0,
+            8.0
+          ],
+          "fill": "#e8dcc0"
+        }
+      ],
+      "uses": [
+        {
+          "label": "Pour a glass from {the}",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "make": "wine glass"
+            }
+          ]
+        },
+        {
+          "label": "Pour out the last of {the}",
+          "effects": [
+            {
+              "go": "here"
+            },
+            {
+              "wait": 0.5
+            },
+            {
+              "make": "wine glass"
+            },
+            {
+              "finish": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

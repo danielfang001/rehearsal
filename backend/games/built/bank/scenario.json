@@ -1,0 +1,1651 @@
+{
+ "scenario_id": "the_friday_job_at_harbor_savings",
+ "title": "The Friday job at Harbor Savings",
+ "premise": "You're Jules. It's Friday, 3:35 pm, 25 minutes before Harbor Savings closes. The cash cart in the vault room is loaded with deposit bags for the armoured-car pickup at 4:15, and nobody here has met this week's courier. No weapons: only talk, timing and nerve. The vault room's steel door opens only with the manager Dolores's keycard, which she wears on a lanyard. At 3:50 she goes to the break room to phone head office and sets the keycard on the table. At 3:55 Hank the guard goes out the back door for a ten-minute smoke in the alley. Marcus the new teller believes anyone who sounds official, but he tells Dolores everything. Ida, the customer, notices everything and talks. Tess, waiting on the bench, is an off-duty cop.",
+ "setting": "Friday afternoon, 3:35 pm, at Harbor Savings, a small neighbourhood bank branch that closes at 4:00. The week's deposits are bagged for the courier pickup at 4:15. In the lobby, the security guard stands by the glass front door, a woman waits her turn on the bench, and an elderly customer is at the counter with a jar of coins. A young teller works his window; the branch manager is at her desk in her glass-walled office.",
+ "player_goal": "Get the deposit bags out of the vault room and out of the building before 4:15 without anyone raising the alarm, or walk away clean if it turns.",
+ "start_time": "15:35",
+ "room": {
+  "width": 26,
+  "height": 32,
+  "tiles": [
+   "..........................",
+   "..........................",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaa",
+   "..bbbbbbbbbbbbbbbbbbbbbb..",
+   "..bcccccccbdddbeeeeeeeeb..",
+   "..bcccccccbdddbeeeeeeeeb..",
+   "..bccccbbbbdddbeeeeeeeeb..",
+   "..bccccbkkbdddbeeeeeeeeb..",
+   "..bccccbkkbdddbeeeeeeeeb..",
+   "..bbbbbbbbbbbbbbbbbbbbbb..",
+   "..bffffffffffffffffffffb..",
+   "..bffffffffffffffffffffb..",
+   "..bffffffffffffffffffffb..",
+   "..bffffffffffffffffffffb..",
+   "..bfffffffffffffbbbbbbbb..",
+   "..bggggggggggggbbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bgggggggggggggbhhhhhhb..",
+   "..bbbbbbbbbbbbbbbbbbbbbb..",
+   "iiiiiiiiiiiiiiiiiiiiiiiiii",
+   "iiiiiiiiiiiiiiiiiiiiiiiiii",
+   "jjjjjjjjjjjjjjjjjjjjjjjjjj",
+   "jjjjjjjjjjjjjjjjjjjjjjjjjj",
+   "jjjjjjjjjjjjjjjjjjjjjjjjjj",
+   "..........................",
+   ".........................."
+  ],
+  "key": {
+   "a": {
+    "floor": "#4a4d55",
+    "area": "alley",
+    "wall": false
+   },
+   "b": {
+    "floor": "",
+    "area": "",
+    "wall": true
+   },
+   "c": {
+    "floor": "#d9d2bd",
+    "area": "break room",
+    "wall": false
+   },
+   "d": {
+    "floor": "#d9d2bd",
+    "area": "back hallway",
+    "wall": false
+   },
+   "e": {
+    "floor": "#b8b8b8",
+    "area": "vault room",
+    "wall": false
+   },
+   "f": {
+    "floor": "#9aa3b5",
+    "area": "tellers' area",
+    "wall": false
+   },
+   "g": {
+    "floor": "#ece9e2",
+    "area": "lobby",
+    "wall": false
+   },
+   "h": {
+    "floor": "#9aa3b5",
+    "area": "manager's office",
+    "wall": false
+   },
+   "i": {
+    "floor": "#c8c2b4",
+    "area": "sidewalk",
+    "wall": false
+   },
+   "j": {
+    "floor": "#4a4d55",
+    "area": "street",
+    "wall": false
+   },
+   "k": {
+    "floor": "#e4e6ea",
+    "area": "staff toilet",
+    "wall": false
+   }
+  },
+  "building": {
+   "x": 2,
+   "y": 5,
+   "w": 22,
+   "h": 20
+  },
+  "outdoors": [],
+  "furniture": [
+   {
+    "id": "front_door",
+    "label": "the glass front door",
+    "kind": "door",
+    "x": 9,
+    "y": 24,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "front_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "office_door",
+    "label": "the manager's office door",
+    "kind": "door",
+    "x": 16,
+    "y": 20,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "office_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "back_door",
+    "label": "the steel back door",
+    "kind": "door",
+    "x": 12,
+    "y": 5,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "back_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "hall_door",
+    "label": "the staff door to the back hallway",
+    "kind": "door",
+    "x": 12,
+    "y": 11,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "hall_door",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "teller_counter",
+    "label": "the teller counter",
+    "kind": "counter",
+    "x": 4,
+    "y": 17,
+    "w": 11,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "teller_counter",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "waiting_bench",
+    "label": "the waiting bench",
+    "kind": "bench",
+    "x": 3,
+    "y": 19,
+    "w": 1,
+    "h": 3,
+    "state": "",
+    "landmark": "bench",
+    "spec": "waiting_bench",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "dolores_desk",
+    "label": "Dolores's desk",
+    "kind": "desk",
+    "x": 19,
+    "y": 20,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "manager_desk",
+    "spec": "dolores_desk",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair",
+    "label": "",
+    "kind": "chair",
+    "x": 19,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "dolores_desk",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "break_table",
+    "label": "the break room table",
+    "kind": "desk",
+    "x": 5,
+    "y": 8,
+    "w": 2,
+    "h": 1,
+    "state": "",
+    "landmark": "break_table",
+    "spec": "break_table",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair2",
+    "label": "",
+    "kind": "chair",
+    "x": 5,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "break_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair3",
+    "label": "",
+    "kind": "chair",
+    "x": 6,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "break_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "chair4",
+    "label": "",
+    "kind": "chair",
+    "x": 5,
+    "y": 7,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "break_table",
+    "spec_n": -1,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "lobby_plant",
+    "label": "",
+    "kind": "plant",
+    "x": 3,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "lobby_plant",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "vault_door",
+    "label": "the vault room's steel door",
+    "kind": "keycard door",
+    "x": 14,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "locked",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "break_door",
+    "label": "the break room door",
+    "kind": "door",
+    "x": 10,
+    "y": 7,
+    "w": 1,
+    "h": 1,
+    "state": "open",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_door",
+    "label": "the staff toilet door",
+    "kind": "door",
+    "x": 10,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "counter_gate",
+    "label": "the swing gate at the end of the counter",
+    "kind": "door",
+    "x": 15,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "closed",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "glass2",
+    "label": "the office's glass wall",
+    "kind": "glass wall",
+    "x": 16,
+    "y": 18,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "glass3",
+    "label": "the office's glass wall",
+    "kind": "glass wall",
+    "x": 16,
+    "y": 19,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "glass4",
+    "label": "the office's glass wall",
+    "kind": "glass wall",
+    "x": 16,
+    "y": 21,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "glass5",
+    "label": "the office's glass wall",
+    "kind": "glass wall",
+    "x": 16,
+    "y": 22,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "glass6",
+    "label": "the office's glass wall",
+    "kind": "glass wall",
+    "x": 16,
+    "y": 23,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "break_counter",
+    "label": "the break room counter",
+    "kind": "counter",
+    "x": 3,
+    "y": 6,
+    "w": 3,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet",
+    "label": "the staff toilet",
+    "kind": "toilet",
+    "x": 8,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "toilet_sink",
+    "label": "the little sink",
+    "kind": "sink",
+    "x": 8,
+    "y": 9,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "cash_cart",
+    "label": "the cash cart of deposit bags",
+    "kind": "cash cart",
+    "x": 18,
+    "y": 8,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "cash_cart",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {
+     "deposit bag": 6
+    }
+   },
+   {
+    "id": "teller1_stool",
+    "label": "teller window 1 stool",
+    "kind": "chair",
+    "x": 6,
+    "y": 16,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "teller_window_1",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "teller2_stool",
+    "label": "teller window 2 stool (Marcus)",
+    "kind": "chair",
+    "x": 11,
+    "y": 16,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "marcus_window",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "coffee_machine",
+    "label": "the coffee machine",
+    "kind": "coffee machine",
+    "x": 4,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "coin_jar",
+    "label": "Ida's jar of coins",
+    "kind": "coin jar",
+    "x": 6,
+    "y": 17,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   }
+  ],
+  "areas": [
+   {
+    "name": "staff toilet",
+    "x": 8,
+    "y": 9,
+    "w": 2,
+    "h": 2,
+    "door": "",
+    "desc": "Tiny staff toilet with a sink.",
+    "floor": "#e4e6ea",
+    "outside": false
+   },
+   {
+    "name": "back hallway",
+    "x": 11,
+    "y": 6,
+    "w": 3,
+    "h": 5,
+    "door": "",
+    "desc": "Narrow staff hallway behind the tellers, steel back door to the alley at its north end.",
+    "floor": "#d9d2bd",
+    "outside": false
+   },
+   {
+    "name": "break room",
+    "x": 3,
+    "y": 6,
+    "w": 7,
+    "h": 5,
+    "door": "break_door",
+    "desc": "Small staff break room: a table with chairs and a coffee machine.",
+    "floor": "#d9d2bd",
+    "outside": false
+   },
+   {
+    "name": "vault room",
+    "x": 15,
+    "y": 6,
+    "w": 8,
+    "h": 5,
+    "door": "vault_door",
+    "desc": "Vault room behind a locked steel door; a cash cart of deposit bags waits for the 4:15 courier pickup.",
+    "floor": "#b8b8b8",
+    "outside": false
+   },
+   {
+    "name": "manager's office",
+    "x": 17,
+    "y": 17,
+    "w": 6,
+    "h": 7,
+    "door": "office_door",
+    "desc": "Glass-walled manager's office off the lobby; Dolores Reyes's desk.",
+    "floor": "#9aa3b5",
+    "outside": false
+   },
+   {
+    "name": "lobby",
+    "x": 3,
+    "y": 17,
+    "w": 13,
+    "h": 7,
+    "door": "",
+    "desc": "Public lobby with a glass front door, a waiting bench and a long counter with two teller windows.",
+    "floor": "#ece9e2",
+    "outside": false
+   },
+   {
+    "name": "tellers' area",
+    "x": 3,
+    "y": 12,
+    "w": 20,
+    "h": 5,
+    "door": "hall_door",
+    "desc": "Behind the counter: the tellers' stations, staff only.",
+    "floor": "#9aa3b5",
+    "outside": false
+   },
+   {
+    "name": "sidewalk",
+    "x": 0,
+    "y": 25,
+    "w": 26,
+    "h": 2,
+    "door": "",
+    "desc": "Sidewalk in front of Harbor Savings.",
+    "floor": "#c8c2b4",
+    "outside": true
+   },
+   {
+    "name": "alley",
+    "x": 0,
+    "y": 2,
+    "w": 26,
+    "h": 3,
+    "door": "",
+    "desc": "Narrow back alley behind the bank where the staff smoke.",
+    "floor": "#4a4d55",
+    "outside": true
+   },
+   {
+    "name": "street",
+    "x": 0,
+    "y": 27,
+    "w": 26,
+    "h": 3,
+    "door": "",
+    "desc": "The street in front of the branch.",
+    "floor": "#4a4d55",
+    "outside": true
+   },
+   {
+    "name": "lawn",
+    "x": 0,
+    "y": 0,
+    "w": 26,
+    "h": 32,
+    "door": "",
+    "desc": "grass around the building",
+    "floor": "#7aa65a",
+    "outside": true
+   }
+  ],
+  "spots": {
+   "bench": [
+    3,
+    22
+   ],
+   "manager_desk": [
+    20,
+    21
+   ],
+   "break_table": [
+    6,
+    7
+   ],
+   "cash_cart": [
+    18,
+    9
+   ],
+   "teller_window_1": [
+    6,
+    15
+   ],
+   "marcus_window": [
+    11,
+    15
+   ]
+  },
+  "floors": []
+ },
+ "characters": [
+  {
+   "id": "you",
+   "name": "You",
+   "role": "Jules, a stranger walking in off the street",
+   "color": "#4f8cff",
+   "is_player": true,
+   "start": "sidewalk"
+  },
+  {
+   "id": "dolores",
+   "name": "Dolores Reyes",
+   "role": "the branch manager",
+   "color": "#e0884f",
+   "traits": [
+    "proud of her branch",
+    "hates surprises from head office",
+    "brisk and in control",
+    "sticks to procedure"
+   ],
+   "private": "You've run Harbor Savings for years and it's the tidiest branch in the district. You wear the vault room keycard on a lanyard round your neck; only it opens the vault room's steel door. The week's deposits are bagged on the cash cart in the vault room for the armoured-car pickup at 4:15. You haven't met this week's courier; the armoured-car company changes them often. At about 3:50 you have to phone head office from the break room about the quarter's figures, and you dread it. You don't know the person who's about to walk in.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 0,
+    "marcus": 30,
+    "hank": 35,
+    "ida": 25,
+    "tess": 10
+   },
+   "thoughts": [
+    {
+     "label": "Dreading the call to head office",
+     "mood": -5,
+     "minutes_left": 30.0
+    }
+   ],
+   "activity": "going over the end-of-week figures at her desk",
+   "start": "chair",
+   "voice": "Crisp, polite, managerial; 'Can I help you?' that means 'what do you want'.",
+   "today": "Friday close and a call with head office she's dreading.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "bob",
+    "hair_color": "dark brown",
+    "glasses": true,
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A bit upset: goes clipped and formal, quotes procedure, asks for ID. Really upset: tells Hank to see you out and picks up the phone to call head office or the police.",
+   "holding": [
+    "keycard",
+    "phone"
+   ],
+   "routines": [
+    {
+     "what": "walks to the break room, puts her keycard down on the break room table, and makes a call to head office on her phone",
+     "steps": [
+      {
+       "text": "walks to the break room",
+       "move_to": "break_table",
+       "use": "go",
+       "minutes": 0.3
+      },
+      {
+       "text": "puts her keycard down on the break room table",
+       "move_to": "at:break_table",
+       "use": "held:keycard:Put {the} down",
+       "minutes": 0.1
+      },
+      {
+       "text": "makes a call on her phone",
+       "use": "held:phone:Make a call on {the}",
+       "minutes": 5.0,
+       "say": "Hi, it's Dolores Reyes at the branch."
+      }
+     ],
+     "at": "15:50"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "Branch running smoothly from my office",
+     "mood": 2,
+     "area": "manager's office"
+    }
+   ],
+   "profile": "dolores"
+  },
+  {
+   "id": "marcus",
+   "name": "Marcus Bell",
+   "role": "a teller",
+   "color": "#c0504d",
+   "traits": [
+    "chatty",
+    "eager to please",
+    "believes anyone who sounds official",
+    "tells Dolores everything"
+   ],
+   "private": "You're 24 and two weeks into this job. You want to do well and you're nervous of getting things wrong in front of Dolores, your manager, so you check everything with her and tell her whatever happens. You know the armoured car comes at 4:15 for the deposit bags on the cash cart in the vault room, and that only Dolores's keycard opens the vault room. You don't know who this week's courier is. You're serving Mrs. Kim with her coin jar, and a woman on the bench is waiting to cash a cheque.",
+   "base_mood": 60,
+   "opinion_base": {
+    "you": 10,
+    "dolores": 50,
+    "hank": 40,
+    "ida": 35,
+    "tess": 10
+   },
+   "thoughts": [
+    {
+     "label": "Almost the weekend",
+     "mood": 4,
+     "minutes_left": 60.0
+    }
+   ],
+   "activity": "serving Mrs. Kim at his teller window",
+   "start": "marcus_window",
+   "voice": "Friendly, fast, a bit too much detail; says 'oh for sure' and 'let me just check'.",
+   "today": "Second Friday close ever; wants it to go smoothly.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "masc",
+    "skin": "",
+    "hair": "short",
+    "hair_color": "",
+    "age": "young",
+    "marking_hex": ""
+   },
+   "when_upset": "A bit upset: gets flustered and says he has to check with his manager. Really upset: goes straight to Dolores's office and tells her everything.",
+   "routines": [
+    {
+     "what": "counts the coins in Ida's jar of coins on the teller counter",
+     "steps": [
+      {
+       "text": "counts the coins in Ida's jar",
+       "move_to": "at:coin_jar",
+       "use": "coin_jar:Count the coins in {the}",
+       "minutes": 5.0
+      }
+     ],
+     "every": 10.0,
+     "start": "15:35",
+     "end": "15:50"
+    }
+   ],
+   "profile": "marcus"
+  },
+  {
+   "id": "hank",
+   "name": "Hank Kowalski",
+   "role": "the security guard",
+   "color": "#b36bd4",
+   "traits": [
+    "hard of hearing",
+    "easygoing",
+    "counting the days to retirement",
+    "creature of habit"
+   ],
+   "private": "You're 61 and you retire next month after years guarding this branch. Your hearing isn't what it was and you often miss what people say unless they face you. You stand by the front door and greet people. Every afternoon around 3:55 you slip out the steel back door to the alley for a ten-minute smoke; Dolores pretends not to notice. You have your cigarettes and lighter in your pocket.",
+   "base_mood": 55,
+   "opinion_base": {
+    "you": 5,
+    "dolores": 40,
+    "marcus": 30,
+    "ida": 40,
+    "tess": 10
+   },
+   "thoughts": [
+    {
+     "label": "Only a few weeks left",
+     "mood": 5,
+     "minutes_left": 120.0
+    }
+   ],
+   "activity": "standing by the front door",
+   "start": "lobby",
+   "voice": "Slow, friendly, says 'Eh?' and 'Come again?'; talks a bit loud.",
+   "today": "Wants a smoke; thinking about his retirement.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "masc",
+    "skin": "",
+    "hair": "short",
+    "hair_color": "grey",
+    "beard": "moustache",
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A bit upset: stops joking and plants himself by the door with his arms folded. Really upset: walks you to the door and fetches Dolores.",
+   "holding": [
+    "cigarette",
+    "lighter"
+   ],
+   "conditions": [
+    {
+     "label": "hard of hearing",
+     "effects": {
+      "hearing": 0.4
+     }
+    }
+   ],
+   "routines": [
+    {
+     "what": "goes out the steel back door to the alley and smokes a cigarette",
+     "steps": [
+      {
+       "text": "opens the counter gate and goes through",
+       "use": "counter_gate:Open {the}",
+       "door": "counter_gate:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "walks down the back hallway",
+       "move_to": "back hallway",
+       "use": "go",
+       "minutes": 0.3
+      },
+      {
+       "text": "opens the steel back door and steps out into the alley",
+       "use": "back_door:Open {the}",
+       "door": "back_door:open",
+       "minutes": 0.1
+      },
+      {
+       "text": "lights a cigarette and smokes it",
+       "move_to": "alley",
+       "use": "act",
+       "minutes": 5.0
+      }
+     ],
+     "needs": [
+      "cigarette",
+      "lighter"
+     ],
+     "at": "15:55"
+    }
+   ],
+   "bothers": [
+    {
+     "label": "A quiet smoke in the alley",
+     "mood": 4,
+     "area": "alley"
+    }
+   ],
+   "profile": "hank"
+  },
+  {
+   "id": "ida",
+   "name": "Ida Kim",
+   "role": "an elderly customer",
+   "color": "#d4a72c",
+   "traits": [
+    "notices everything",
+    "loves to talk",
+    "sharp memory",
+    "nosy"
+   ],
+   "private": "You've banked here for decades and know everyone by name. You're depositing a jar of coins you've saved, and you're in no hurry. You notice everything: faces, shoes, who goes where, and you love telling people about it, especially Dolores and Hank.",
+   "base_mood": 65,
+   "opinion_base": {
+    "you": 0,
+    "dolores": 40,
+    "marcus": 45,
+    "hank": 50,
+    "tess": 5
+   },
+   "thoughts": [],
+   "activity": "depositing her jar of coins at the teller counter",
+   "start": "lobby",
+   "voice": "Warm, chatty, full of stories; 'Oh, I know you, don't I?'",
+   "today": "Banking her coin jar; nowhere to be.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "bun",
+    "hair_color": "white",
+    "glasses": true,
+    "age": "older",
+    "marking_hex": ""
+   },
+   "when_upset": "A bit upset: gets huffy and loudly remarks on it to whoever's near. Really upset: tells Dolores and Hank exactly what she saw, in detail.",
+   "profile": "ida"
+  },
+  {
+   "id": "tess",
+   "name": "Tess Alvarez",
+   "role": "an off-duty police officer, a customer",
+   "color": "#58b368",
+   "traits": [
+    "observant",
+    "calm",
+    "notices people who are where they shouldn't be",
+    "patient"
+   ],
+   "private": "You're a police officer, off duty and in plain clothes, waiting on the bench to cash a cheque before the weekend. Nobody here knows you're a cop and you don't advertise it. Habit means you watch the room: who comes in, where they go, whether they belong there. Someone behind the counter or in the back who isn't staff gets your attention; you'd quietly check before making a fuss.",
+   "base_mood": 50,
+   "opinion_base": {
+    "you": 0,
+    "dolores": 10,
+    "marcus": 10,
+    "hank": 10,
+    "ida": 15
+   },
+   "thoughts": [
+    {
+     "label": "Slow line on a Friday",
+     "mood": -2,
+     "minutes_left": 30.0
+    }
+   ],
+   "activity": "sitting on the waiting bench, waiting her turn at the counter",
+   "start": "waiting_bench",
+   "voice": "Even, short sentences, asks casual questions that aren't casual.",
+   "today": "Off duty, wants to cash her cheque and go home.",
+   "looks": {
+    "species": "person",
+    "breed": "",
+    "ears": "",
+    "size": "",
+    "presentation": "femme",
+    "skin": "",
+    "hair": "ponytail",
+    "hair_color": "black",
+    "age": "adult",
+    "marking_hex": ""
+   },
+   "when_upset": "A bit upset: gets up and watches you openly, asks pointed questions. Really upset: shows her badge, tells you to stop where you are, and phones it in.",
+   "holding": [
+    "cheque",
+    "phone"
+   ],
+   "bothers": [
+    {
+     "label": "Someone's back there who isn't staff",
+     "mood": -6,
+     "person": "you",
+     "area": "tellers' area"
+    }
+   ],
+   "profile": "tess"
+  }
+ ],
+ "events": [
+  {
+   "id": "coins_spill",
+   "earliest_minute": 6.0,
+   "text": "Ida's coin jar tips over on the counter and a stream of coins clatters across the lobby floor.",
+   "everyone": true,
+   "needs": [
+    "ida"
+   ],
+   "at": "",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "shout",
+   "thoughts": {
+    "ida": {
+     "label": "Embarrassed about the spilled coins",
+     "mood": -3,
+     "minutes_left": 10.0
+    },
+    "marcus": {
+     "label": "Now he has to recount everything",
+     "mood": -2,
+     "minutes_left": 10.0
+    }
+   },
+   "moves": {}
+  },
+  {
+   "id": "tess_called",
+   "earliest_minute": 8.0,
+   "text": "Marcus calls the next customer, and the woman on the bench gets up and comes to the counter with her cheque.",
+   "everyone": false,
+   "needs": [
+    "tess",
+    "marcus"
+   ],
+   "at": "",
+   "perceived_by": [
+    "hearing",
+    "seeing"
+   ],
+   "loudness": "talk",
+   "thoughts": {
+    "tess": {
+     "label": "Finally, her turn",
+     "mood": 3,
+     "minutes_left": 15.0
+    }
+   },
+   "moves": {
+    "tess": "lobby"
+   }
+  },
+  {
+   "id": "courier_call",
+   "earliest_minute": 12.0,
+   "text": "Dolores's phone rings: the courier company confirming the 4:15 pickup and saying this week's courier is a new hire.",
+   "everyone": false,
+   "needs": [
+    "dolores"
+   ],
+   "at": "",
+   "perceived_by": [
+    "hearing"
+   ],
+   "loudness": "talk",
+   "thoughts": {
+    "dolores": {
+     "label": "A new courier, on a Friday. Wonderful.",
+     "mood": -3,
+     "minutes_left": 20.0
+    }
+   },
+   "moves": {}
+  }
+ ],
+ "catalog": {
+  "objects": {
+   "coffee machine": {
+    "category": "appliances/kitchen",
+    "color": "#2d2d2d",
+    "on_top": true,
+    "look": [
+     {
+      "rrect": [
+       8.0,
+       6.0,
+       32.0,
+       36.0
+      ],
+      "r": 3.0,
+      "fill": "#2d2d2d"
+     },
+     {
+      "rect": [
+       16.0,
+       26.0,
+       16.0,
+       10.0
+      ],
+      "fill": "#555555"
+     },
+     {
+      "circle": [
+       34.0,
+       12.0,
+       2.0
+      ],
+      "fill": "#33cc33"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Make a coffee at {the}",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "noise": {
+         "sound": "the coffee machine gurgling",
+         "reach": 5
+        }
+       },
+       {
+        "wait": 1.0
+       },
+       {
+        "make": "coffee"
+       }
+      ]
+     }
+    ]
+   },
+   "coin jar": {
+    "category": "containers",
+    "aliases": [
+     "jar of coins"
+    ],
+    "color": "#c8dde6",
+    "on_top": true,
+    "portable": true,
+    "look": [
+     {
+      "rrect": [
+       14.0,
+       10.0,
+       20.0,
+       28.0
+      ],
+      "r": 5.0,
+      "fill": "#c8dde6",
+      "stroke": "#7a9aa8"
+     },
+     {
+      "rect": [
+       16.0,
+       20.0,
+       16.0,
+       16.0
+      ],
+      "fill": "#c9a227"
+     }
+    ],
+    "uses": [
+     {
+      "label": "Count the coins in {the}",
+      "say": "count out the coins",
+      "effects": [
+       {
+        "wait": 4.0
+       }
+      ]
+     }
+    ]
+   },
+   "glass wall": {
+    "category": "structure/walls",
+    "letter": "=",
+    "solid": true,
+    "see_through": true,
+    "color": "#a9d6f5",
+    "blocks_sound": true,
+    "in_wall": true,
+    "look": [
+     {
+      "rect": [
+       0.0,
+       16.0,
+       "w",
+       16.0
+      ],
+      "fill": "#a9d6f5",
+      "stroke": "#7aa9c9",
+      "when": {
+       "wall": "flat"
+      }
+     },
+     {
+      "rect": [
+       16.0,
+       0.0,
+       16.0,
+       "h"
+      ],
+      "fill": "#a9d6f5",
+      "stroke": "#7aa9c9",
+      "when": {
+       "wall": "upright"
+      }
+     }
+    ]
+   },
+   "keycard door": {
+    "category": "structure/doors",
+    "aliases": [
+     "steel door",
+     "vault door"
+    ],
+    "letter": "+",
+    "color": "#7d8590",
+    "default_state": "locked",
+    "states": [
+     "locked",
+     "open",
+     "closed"
+    ],
+    "state_rules": {
+     "locked": {
+      "solid": true,
+      "blocks_sound": true
+     },
+     "closed": {
+      "solid": true,
+      "blocks_sound": true
+     },
+     "open": {
+      "see_through": true
+     }
+    },
+    "in_wall": true,
+    "look": {
+     "locked": [
+      {
+       "rect": [
+        0.0,
+        0.0,
+        "w",
+        "h"
+       ],
+       "fill": "floor"
+      },
+      {
+       "rect": [
+        0.0,
+        16.0,
+        "w",
+        16.0
+       ],
+       "fill": "#7d8590",
+       "stroke": "#4a5058",
+       "width": 2.0
+      },
+      {
+       "rect": [
+        "w/2-4",
+        10.0,
+        8.0,
+        6.0
+       ],
+       "fill": "#dd3333"
+      }
+     ],
+     "closed": [
+      {
+       "rect": [
+        0.0,
+        0.0,
+        "w",
+        "h"
+       ],
+       "fill": "floor"
+      },
+      {
+       "rect": [
+        0.0,
+        16.0,
+        "w",
+        16.0
+       ],
+       "fill": "#7d8590",
+       "stroke": "#4a5058",
+       "width": 2.0
+      },
+      {
+       "rect": [
+        "w/2-4",
+        10.0,
+        8.0,
+        6.0
+       ],
+       "fill": "#33cc33"
+      }
+     ],
+     "open": [
+      {
+       "rect": [
+        0.0,
+        0.0,
+        "w",
+        "h"
+       ],
+       "fill": "floor"
+      },
+      {
+       "rect": [
+        2.0,
+        4.0,
+        8.0,
+        "T-12"
+       ],
+       "fill": "#7d8590"
+      },
+      {
+       "rect": [
+        "w/2-4",
+        10.0,
+        8.0,
+        6.0
+       ],
+       "fill": "#33cc33"
+      }
+     ]
+    },
+    "uses": [
+     {
+      "label": "Swipe the keycard and open {the}",
+      "say": "swipe the keycard; the lock clicks green",
+      "if_state": "locked",
+      "if_holding": "keycard",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.2
+       },
+       {
+        "state": "open"
+       },
+       {
+        "noise": {
+         "sound": "a beep and a heavy lock clunking open",
+         "reach": 6
+        }
+       }
+      ]
+     },
+     {
+      "label": "Open {the}",
+      "if_state": "closed",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "door": "open"
+       },
+       {
+        "wait": 0.1
+       }
+      ]
+     },
+     {
+      "label": "Close {the}",
+      "if_state": "open",
+      "effects": [
+       {
+        "go": "here"
+       },
+       {
+        "wait": 0.1
+       },
+       {
+        "state": "locked"
+       },
+       {
+        "noise": {
+         "sound": "a steel door thudding shut and locking",
+         "reach": 6
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ }
+}

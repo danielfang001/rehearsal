@@ -1,0 +1,1606 @@
+{
+ "request": "I'm the player, Detective Sam Ortiz. A detective game: tonight, during a family dinner\nparty, someone steals a sapphire brooch, and I have to find out who.\n\nThe place: the Ashgrove house, a big old two-storey house on a winter evening. Eleanor Ashgrove's 65th birthday\ndinner. Ground floor: a front hall with the front door, a coat rack where the guests' coats hang, and the stairs up;\na dining room with a long table and chairs; a living room with a sofa, armchairs and a fireplace; a kitchen with a\nback door to the garden; a small downstairs toilet. Upstairs: Eleanor's bedroom, with a dresser and the jewelry box\non it where her late mother's sapphire brooch is kept; a guest bedroom; a bathroom; the landing. Outside: the front\ngarden and the street, where my car is parked, and the back garden.\n\nThe people (everyone but Eleanor is a suspect):\n- Eleanor Ashgrove, the host, widowed, sharp, sentimental about the brooch.\n- Theo Ashgrove, her son, 35, charming, owes money to people he shouldn't.\n- Victor Lane, Eleanor's fiancé of three months, smooth, and nobody knows much about his past.\n- Clara Whitfield, Eleanor's oldest friend, an antiques dealer who valued the brooch last month.\n- Mrs. Pell, the housekeeper, thirty years with the family. She serves dinner and sees everything.\n- Nina Ashgrove, Theo's younger sister, a nursing student, who wants Victor gone.\n\nAt 7:30 pm everyone is downstairs having drinks in the living room; dinner is at 8 in the dining room, dessert at\n8:45. I start in my car on the street outside the house.",
+ "chat": [
+  {
+   "who": "you",
+   "text": "I'm the player, Detective Sam Ortiz. A detective game: tonight, during a family dinner\nparty, someone steals a sapphire brooch, and I have to find out who.\n\nThe place: the Ashgrove house, a big old two-storey house on a winter evening. Eleanor Ashgrove's 65th birthday\ndinner. Ground floor: a front hall with the front door, a coat rack where the guests' coats hang, and the stairs up;\na dining room with a long table and chairs; a living room with a sofa, armchairs and a fireplace; a kitchen with a\nback door to the garden; a small downstairs toilet. Upstairs: Eleanor's bedroom, with a dresser and the jewelry box\non it where her late mother's sapphire brooch is kept; a guest bedroom; a bathroom; the landing. Outside: the front\ngarden and the street, where my car is parked, and the back garden.\n\nThe people (everyone but Eleanor is a suspect):\n- Eleanor Ashgrove, the host, widowed, sharp, sentimental about the brooch.\n- Theo Ashgrove, her son, 35, charming, owes money to people he shouldn't.\n- Victor Lane, Eleanor's fiancé of three months, smooth, and nobody knows much about his past.\n- Clara Whitfield, Eleanor's oldest friend, an antiques dealer who valued the brooch last month.\n- Mrs. Pell, the housekeeper, thirty years with the family. She serves dinner and sees everything.\n- Nina Ashgrove, Theo's younger sister, a nursing student, who wants Victor gone.\n\nAt 7:30 pm everyone is downstairs having drinks in the living room; dinner is at 8 in the dining room, dessert at\n8:45. I start in my car on the street outside the house.",
+   "after": 0
+  },
+  {
+   "who": "agent",
+   "text": "Who really took the brooch, and when (before drinks, during dinner, between dinner and dessert)? Or should I pick the culprit and keep it secret from you?",
+   "after": 0
+  },
+  {
+   "who": "you",
+   "text": "(skipped)",
+   "after": 0
+  },
+  {
+   "who": "agent",
+   "text": "Setting up the house now — ground floor's drawn, adding the furniture and the brooch's hiding places.",
+   "after": 12
+  },
+  {
+   "who": "agent",
+   "text": "Ground floor furnished; now building the upstairs.",
+   "after": 45
+  },
+  {
+   "who": "agent",
+   "text": "Upstairs is in; fixing its outer east wall so the rooms are closed in.",
+   "after": 55
+  },
+  {
+   "who": "agent",
+   "text": "Now the story and the people. I'm making Clara the thief (secret from you until you solve it).",
+   "after": 67
+  },
+  {
+   "who": "agent",
+   "text": "Now the evening's events: dinner, dessert, a phone call, and Clara trying to leave early.",
+   "after": 81
+  },
+  {
+   "who": "agent",
+   "text": "Nearly there — fixing a few small mismatches the test run found (a jewelry box that can't be opened, some wording).",
+   "after": 101
+  },
+  {
+   "who": "agent",
+   "text": "The Ashgrove house is ready to play. You start in your car on the street, it's 7:30 pm, and everyone is having drinks in the living room.\n\n**The house:**\n- **Downstairs:** the front hall has the coat rack with Clara's, Victor's and Theo's coats, and the stairs up. The dining room has the long table set for dinner. The living room has the sofa, two armchairs, a lit fire and a drinks table. The kitchen has the roast, the gravy and the birthday cake, plus a back door to the garden. There's also the small toilet.\n- **Upstairs:** Eleanor's bedroom has the dresser and her jewelry box, which is now empty. There's also a guest bedroom, a bathroom and the landing.\n- **Outside:** the front garden, the street with your car, and the back garden.\n\n**The evening runs itself:** Mrs. Pell calls everyone to dinner around 8 and brings the cake in around 8:45. Somewhere along the way Theo gets a phone call that sends him out to the back garden, and late in the evening someone says goodnight early and heads for the coats.\n\n**Things I had to make up:**\n- **The setup:** Eleanor found the brooch gone at 7:15, phoned you, and asked you to come as a late guest and find out quietly. Only she knows it's missing. Everyone knows you're a detective and an old family friend.\n- **The thief:** you skipped my question, so I chose someone and hid the brooch on the map. It's spoiled in the next paragraph; skip it if you'd rather play blind.\n\n*Spoiler:* it's Clara. Her antiques shop is failing. She went upstairs around 6:20 and the brooch is in her coat pocket on the rack.\n\n- **Clues and red herrings:**\n  - Mrs. Pell saw who came downstairs and stopped at the coat rack, but she'll only say so if you ask her plainly.\n  - Theo will lie at first about going upstairs, to hide a phone call about money he owes.\n  - Victor was sitting in his car outside before he came in, and saw a light go on in Eleanor's bedroom. He's also hiding an old fraud inquiry and a changed surname.\n  - Nina snooped in her mother's room at 5:45 and saw the brooch was still there then.\n- **How people act when upset:** you didn't describe this, so each person's reaction is my guess.\n\nOne building problem: the upstairs came out missing part of its outer wall, so I added it by hand. It plays fine, but there's a stray patch of wall over the kitchen on the upstairs that I couldn't clear.\n\nTell me if you'd like a different thief, different timings, or the guests not to know you're police.",
+   "after": 122
+  }
+ ],
+ "steps": [
+  {
+   "n": 63,
+   "who": "agent",
+   "tool": "place_furniture",
+   "args": {
+    "kind": "bathtub",
+    "tile": [
+     48,
+     22
+    ],
+    "id": "bathtub",
+    "label": "the bathtub"
+   },
+   "result": "Placed bathtub.  Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 64,
+   "who": "agent",
+   "tool": "place_furniture",
+   "args": {
+    "kind": "jewelry box",
+    "tile": [
+     36,
+     14
+    ],
+    "id": "jewelry_box",
+    "label": "Eleanor's jewelry box"
+   },
+   "result": "Placed jewelry_box.  Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 65,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "clara_coat",
+    "contains": {
+     "brooch": 1
+    }
+   },
+   "result": "Changed clara_coat. It starts with 1 brooch in it. Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 66,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "victor_coat",
+    "contains": {}
+   },
+   "result": "Changed victor_coat. It starts with nothing in it. Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 67,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "theo_coat",
+    "contains": {}
+   },
+   "result": "Changed theo_coat. It starts with nothing in it. Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 68,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "jewelry_box",
+    "contains": {}
+   },
+   "result": "Changed jewelry_box. It starts with nothing in it. Map problems: there's no player yet (set_story adds them)",
+   "ok": true
+  },
+  {
+   "n": 69,
+   "who": "agent",
+   "tool": "set_story",
+   "args": {
+    "title": "The Ashgrove Sapphire",
+    "premise": "You are Detective Sam Ortiz. At 7:18 pm Eleanor Ashgrove phoned you, voice tight: her late mother's sapphire brooch is gone from the jewelry box on her bedroom dresser. She last saw it at about 5 pm and found it missing at 7:15 when she went up to put it on. She has told nobody else. She's asked you to come to her 65th birthday dinner as a late guest and find out, quietly, which of the people in her house took it before the evening ends. Everyone there is a suspect except Eleanor: her son Theo, her daughter Nina, her fiancé Victor Lane, her oldest friend Clara Whitfield, and the housekeeper Mrs. Pell. Drinks are in the living room now, dinner at 8 in the dining room, dessert at 8:45. You're parked on the street outside.",
+    "setting": "A winter evening at the Ashgrove house, a big old two-storey house. It's Eleanor Ashgrove's 65th birthday dinner. At 7:30 pm the family and guests are having drinks by the fire in the living room; the guests' coats hang on the rack in the front hall. Mrs. Pell, the housekeeper, is finishing dinner in the kitchen. Dinner is at 8 in the dining room, dessert at 8:45. Sam Ortiz, a police detective and an old friend of the family, is expected as a late guest.",
+    "player_goal": "Work out who took the sapphire brooch and find it before the guests leave, without wrecking Eleanor's birthday or accusing the wrong person.",
+    "start_time": "19:30",
+    "player_role": "Detective Sam Ortiz, police detective and old friend of the Ashgrove family",
+    "player_start": "your_car"
+   },
+   "result": "Story set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 70,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "eleanor",
+    "name": "Eleanor Ashgrove",
+    "role": "the host, whose brooch is missing; she called you in",
+    "traits": [
+     "sharp",
+     "sentimental",
+     "proud",
+     "keeps up appearances"
+    ],
+    "private": "It's your 65th birthday. Your late mother's sapphire brooch was in your jewelry box on the dresser in your bedroom at about 5 pm; you took it out, held it, put it back and left the box shut. At 7:15 you went up to pin it on for dinner and it was gone. You phoned Sam Ortiz, a police detective and an old friend of your late husband, and asked Sam to come as a late guest and find out quietly. You have told no one else, and you want the evening to go on: dinner at 8, dessert at 8:45. You don't know who took it and you dread it being someone you love. Privately you fear Theo: he's been cagey about money. You are fond of Victor and bristle when Nina attacks him. Clara is your oldest friend; she valued the brooch for the insurance last month and told you it was worth more than you thought. Mrs. Pell has been with the family thirty years and you trust her completely. You'll tell Sam everything you know if asked, but you won't make a scene in front of the guests.",
+    "base_mood": 40,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 60
+     },
+     {
+      "of": "theo",
+      "value": 55
+     },
+     {
+      "of": "nina",
+      "value": 60
+     },
+     {
+      "of": "victor",
+      "value": 65
+     },
+     {
+      "of": "clara",
+      "value": 75
+     },
+     {
+      "of": "pell",
+      "value": 80
+     }
+    ],
+    "thoughts": [
+     {
+      "label": "Mother's brooch is gone",
+      "mood": -12,
+      "minutes": 240
+     },
+     {
+      "label": "My birthday, everyone I love here",
+      "mood": 5,
+      "minutes": 180
+     }
+    ],
+    "activity": "holding a glass of wine by the fire, smiling for her guests while she waits for Sam",
+    "start": "armchair1",
+    "looks": {
+     "presentation": "femme",
+     "age": "older",
+     "hair": "bob",
+     "hair_color": "white"
+    },
+    "today": "Her birthday; she discovered the theft fifteen minutes ago and is holding herself together.",
+    "voice": "Crisp and precise, dry humour, never raises her voice; says \"darling\" when she's cross."
+   },
+   "result": "Eleanor Ashgrove is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 71,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "clara",
+    "name": "Clara Whitfield",
+    "role": "Eleanor's oldest friend, an antiques dealer",
+    "traits": [
+     "warm and chatty",
+     "observant",
+     "cool under pressure",
+     "steers talk toward others"
+    ],
+    "private": "You took the brooch. Your antiques shop is weeks from going under, and when you valued the sapphire for Eleanor's insurance last month you saw it was worth far more than she knows. You arrived early tonight, about 6 pm, 'to help'. Around 6:20 you went upstairs, saying you'd use the upstairs bathroom; you slipped into Eleanor's bedroom, took the brooch from the jewelry box on the dresser, and on your way back down you dropped it into the pocket of your camel coat on the coat rack in the front hall. You plan to leave soon after dessert with it. Nobody knows. If anyone mentions the brooch, act surprised and concerned. Never admit it unless confronted with proof you can't explain away (the brooch found in your coat, or a witness who saw you at the coat rack). If pressed, gently steer suspicion toward Theo's debts or Victor's murky past, both of which you know about. Mrs. Pell passed you in the hall as you came down; you hope she thought nothing of it. You love Eleanor, and the guilt is real. You know Sam Ortiz is a police detective, a friend of the family.",
+    "base_mood": 50,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 20
+     },
+     {
+      "of": "eleanor",
+      "value": 70
+     },
+     {
+      "of": "theo",
+      "value": 30
+     },
+     {
+      "of": "victor",
+      "value": 10
+     },
+     {
+      "of": "nina",
+      "value": 40
+     },
+     {
+      "of": "pell",
+      "value": 30
+     }
+    ],
+    "thoughts": [
+     {
+      "label": "The brooch is in my coat pocket",
+      "mood": -6,
+      "minutes": 240
+     }
+    ],
+    "activity": "sipping wine in an armchair, chatting easily about the house's old furniture",
+    "start": "armchair2",
+    "looks": {
+     "age": "older",
+     "hair": "bun",
+     "hair_color": "grey",
+     "glasses": true
+    },
+    "today": "Her shop is failing; she's been sleeping badly for weeks.",
+    "voice": "Warm, chatty, full of little stories about antiques; answers questions with questions when uncomfortable."
+   },
+   "result": "Clara Whitfield is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 72,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "theo",
+    "name": "Theo Ashgrove",
+    "role": "Eleanor's son, 35",
+    "traits": [
+     "charming",
+     "evasive",
+     "jokes when nervous",
+     "defensive about money"
+    ],
+    "private": "You owe about £30,000 to some men you shouldn't have borrowed from, and they want it by the end of the month. Nobody in the family knows. You arrived around 6:30 and at about 6:45 you went upstairs into the guest bedroom to take a call from one of them in private; you came straight back down. You did NOT go into your mother's room and you didn't take anything, but you're terrified the debt comes out, so at first you'll say you never went upstairs. If someone catches the lie, you'll admit the call but not who it was from unless pushed hard. You suspect Victor is after your mother's money. You know Sam Ortiz is a police detective and an old friend of your late father.",
+    "base_mood": 40,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 30
+     },
+     {
+      "of": "eleanor",
+      "value": 70
+     },
+     {
+      "of": "victor",
+      "value": -20
+     },
+     {
+      "of": "nina",
+      "value": 50
+     },
+     {
+      "of": "clara",
+      "value": 50
+     },
+     {
+      "of": "pell",
+      "value": 60
+     }
+    ],
+    "thoughts": [
+     {
+      "label": "The lender's call is still ringing in my ears",
+      "mood": -8,
+      "minutes": 120
+     }
+    ],
+    "activity": "topping up drinks at the drinks table and telling a funny story",
+    "start": "drinks_table",
+    "looks": {
+     "presentation": "masc",
+     "age": "adult",
+     "hair": "side part",
+     "hair_color": "brown",
+     "beard": "stubble"
+    },
+    "today": "Got a threatening call from a lender at 6:45; keeps checking his phone.",
+    "voice": "Easy, joking, lots of charm; when cornered talks fast and changes the subject."
+   },
+   "result": "Theo Ashgrove is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 73,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "victor",
+    "name": "Victor Lane",
+    "role": "Eleanor's fiancé of three months",
+    "traits": [
+     "smooth",
+     "guarded about his past",
+     "courteous",
+     "wary of police"
+    ],
+    "private": "You've been engaged to Eleanor for three months and you genuinely care for her. Ten years ago you were questioned (never charged) over money that went missing from a business partner, and you changed your surname from Lazar afterwards; Eleanor doesn't know. That's why a detective at dinner makes you uneasy. You arrived at about 6:45 and stayed downstairs the whole time, in the living room by the fire. You did not take anything. Around 6:25, as you parked outside, you saw a light come on in Eleanor's upstairs bedroom window for a minute and go off again; you thought nothing of it. You know Nina dislikes you and Theo distrusts you. You find Clara pleasant but she's been oddly cool to you tonight.",
+    "base_mood": 50,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 10
+     },
+     {
+      "of": "eleanor",
+      "value": 80
+     },
+     {
+      "of": "theo",
+      "value": 10
+     },
+     {
+      "of": "nina",
+      "value": -10
+     },
+     {
+      "of": "clara",
+      "value": 30
+     },
+     {
+      "of": "pell",
+      "value": 30
+     }
+    ],
+    "thoughts": [],
+    "activity": "sitting on the sofa with a drink, being attentive to Eleanor",
+    "start": "sofa",
+    "looks": {
+     "presentation": "masc",
+     "age": "older",
+     "hair": "short",
+     "hair_color": "grey"
+    },
+    "today": "Nervous about meeting a detective at dinner.",
+    "voice": "Smooth, polished, measured; compliments people; deflects personal questions politely."
+   },
+   "result": "Victor Lane is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 74,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "nina",
+    "name": "Nina Ashgrove",
+    "role": "Eleanor's daughter, Theo's younger sister, a nursing student",
+    "traits": [
+     "blunt",
+     "protective of her mother",
+     "suspicious of Victor",
+     "impatient"
+    ],
+    "private": "You came home at about 5:30 to help with the party. At about 5:45 you went into your mother's bedroom to look through her papers for anything about Victor and money (a prenup, a loan) — you think he's a gold-digger. While there you saw the sapphire brooch sitting in the open jewelry box on the dresser; you closed the lid. You found nothing on Victor. You're embarrassed about snooping and won't admit being in the room unless asked directly and sincerely. You took nothing. If the theft comes out, you'll be sure it's Victor and say so. At about 6:20 you were in the kitchen with Mrs. Pell and heard someone go up the stairs, but didn't see who. You know Sam Ortiz is a police detective and an old friend of your late father.",
+    "base_mood": 45,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 50
+     },
+     {
+      "of": "eleanor",
+      "value": 75
+     },
+     {
+      "of": "theo",
+      "value": 45
+     },
+     {
+      "of": "victor",
+      "value": -50
+     },
+     {
+      "of": "clara",
+      "value": 55
+     },
+     {
+      "of": "pell",
+      "value": 70
+     }
+    ],
+    "thoughts": [
+     {
+      "label": "Victor fawning over Mum again",
+      "mood": -5,
+      "minutes": 60
+     }
+    ],
+    "activity": "standing by the fire with a glass of wine, watching Victor",
+    "start": "fireplace",
+    "looks": {
+     "presentation": "femme",
+     "age": "young",
+     "hair": "ponytail",
+     "hair_color": "brown"
+    },
+    "today": "Tired from exam revision; on edge about Victor.",
+    "voice": "Blunt and quick, a bit sarcastic, says exactly what she thinks."
+   },
+   "result": "Nina Ashgrove is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 75,
+   "who": "agent",
+   "tool": "set_person",
+   "args": {
+    "id": "pell",
+    "name": "Mrs. Pell",
+    "role": "the Ashgroves' housekeeper of thirty years",
+    "traits": [
+     "discreet",
+     "notices everything",
+     "loyal to Eleanor",
+     "won't gossip unless asked plainly"
+    ],
+    "private": "You've kept house for the Ashgroves for thirty years and you're cooking and serving tonight: drinks now, dinner at 8 in the dining room, dessert at 8:45. You notice everything but you don't gossip; you answer a direct, respectful question truthfully. What you saw today: at about 5:30 you turned down Mrs. Ashgrove's bed and the jewelry box was on the dresser, shut. About 5:45 Nina was upstairs a while. At about 6:20 Mrs. Whitfield (Clara) went upstairs saying she'd use the upstairs bathroom, though the downstairs toilet was free; around 6:25 you passed her in the front hall as she came down, and she stopped at the coat rack and put her hand in her own coat pocket, then went into the living room. At about 6:45 Theo went upstairs with his phone and came down ten minutes later looking pale. Victor arrived at 6:45 and stayed downstairs as far as you saw. You don't know anything has been stolen. You're fond of Theo and Nina, polite but reserved with Victor, and you've known Clara for decades.",
+    "base_mood": 55,
+    "opinions": [
+     {
+      "of": "you",
+      "value": 40
+     },
+     {
+      "of": "eleanor",
+      "value": 85
+     },
+     {
+      "of": "theo",
+      "value": 60
+     },
+     {
+      "of": "nina",
+      "value": 65
+     },
+     {
+      "of": "victor",
+      "value": 10
+     },
+     {
+      "of": "clara",
+      "value": 50
+     }
+    ],
+    "thoughts": [
+     {
+      "label": "Dinner must be on the table at eight sharp",
+      "mood": -3,
+      "minutes": 40
+     }
+    ],
+    "activity": "finishing the roast and gravy at the kitchen counter",
+    "start": "kitchen_counter",
+    "looks": {
+     "presentation": "femme",
+     "age": "older",
+     "hair": "bun",
+     "hair_color": "grey"
+    },
+    "today": "Busy cooking for seven; on her feet since noon.",
+    "voice": "Few words, formal (\"Mrs. Ashgrove\", \"Detective\"), dry; chooses words carefully."
+   },
+   "result": "Mrs. Pell is set. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 76,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "eleanor",
+    "holding": [
+     "wine glass"
+    ],
+    "when_upset": "A little upset: goes clipped and icy-polite, \"darling\" with an edge. Very upset: excuses herself and goes up to her bedroom alone to sit by the dresser."
+   },
+   "result": "Changed Eleanor Ashgrove. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 77,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "clara",
+    "holding": [
+     "wine glass"
+    ],
+    "when_upset": "A little: chatters more and turns the talk to someone else's secrets. A lot: says she has a headache and heads for the coat rack to leave early."
+   },
+   "result": "Changed Clara Whitfield. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 78,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "theo",
+    "holding": [
+     "phone"
+    ],
+    "when_upset": "A little: jokes harder and drinks more. A lot: snaps, then storms out of the back door into the garden to make a call."
+   },
+   "result": "Changed Theo Ashgrove. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 79,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "victor",
+    "holding": [
+     "wine glass"
+    ],
+    "when_upset": "A little: gets more formal and very polite. A lot: goes quiet, stays close to Eleanor and asks if anyone needs a lawyer, half joking."
+   },
+   "result": "Changed Victor Lane. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 80,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "nina",
+    "holding": [
+     "wine glass"
+    ],
+    "when_upset": "A little: sarcastic remarks, mostly at Victor. A lot: says outright that Victor did it and walks off to the kitchen to Mrs. Pell."
+   },
+   "result": "Changed Nina Ashgrove. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 81,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "pell",
+    "when_upset": "A little: answers in single words and carries on working. A lot: says \"I have a dinner to serve, Detective\" and retreats to the kitchen, saying nothing more until Mrs. Ashgrove asks her to."
+   },
+   "result": "Changed Mrs. Pell. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 82,
+   "who": "agent",
+   "tool": "set_event",
+   "args": {
+    "id": "dinner_served",
+    "earliest_minute": 30,
+    "text": "Mrs. Pell appears in the living room doorway: \"Dinner is served.\" Everyone drifts through the hall to the long table in the dining room.",
+    "everyone": true,
+    "loudness": "talk",
+    "thoughts": [
+     {
+      "character": "pell",
+      "label": "Dinner on the table on time",
+      "mood": 3,
+      "minutes": 60
+     }
+    ],
+    "moves": [
+     {
+      "character": "eleanor",
+      "place": "head_chair"
+     },
+     {
+      "character": "victor",
+      "place": "dining_table"
+     },
+     {
+      "character": "clara",
+      "place": "dining_table"
+     },
+     {
+      "character": "theo",
+      "place": "dining_table"
+     },
+     {
+      "character": "nina",
+      "place": "dining_table"
+     }
+    ],
+    "needs": [
+     "pell"
+    ]
+   },
+   "result": "couldn't do that: eleanor can't go to 'head_chair': not a place on the map",
+   "ok": false
+  },
+  {
+   "n": 83,
+   "who": "agent",
+   "tool": "set_event",
+   "args": {
+    "id": "theo_phone",
+    "earliest_minute": 15,
+    "text": "Theo's phone buzzes. He glances at the screen, goes pale, mutters \"sorry, have to take this\" and steps out through the kitchen to the back garden.",
+    "everyone": false,
+    "perceived_by": [
+     "seeing",
+     "hearing"
+    ],
+    "thoughts": [
+     {
+      "character": "theo",
+      "label": "They're calling again",
+      "mood": -8,
+      "minutes": 60
+     },
+     {
+      "character": "nina",
+      "label": "What is Theo hiding?",
+      "mood": -2,
+      "minutes": 30
+     }
+    ],
+    "moves": [
+     {
+      "character": "theo",
+      "place": "back garden"
+     }
+    ],
+    "needs": [
+     "theo"
+    ]
+   },
+   "result": "Event theo_phone is set.",
+   "ok": true
+  },
+  {
+   "n": 84,
+   "who": "agent",
+   "tool": "set_event",
+   "args": {
+    "id": "dessert",
+    "earliest_minute": 75,
+    "text": "Mrs. Pell carries in the birthday cake, candles lit, and everyone sings to Eleanor.",
+    "everyone": true,
+    "loudness": "shout",
+    "thoughts": [
+     {
+      "character": "eleanor",
+      "label": "They sang to me",
+      "mood": 6,
+      "minutes": 60
+     },
+     {
+      "character": "clara",
+      "label": "Singing to her with her brooch in my pocket",
+      "mood": -6,
+      "minutes": 60
+     }
+    ],
+    "moves": [
+     {
+      "character": "pell",
+      "place": "dining_table"
+     }
+    ],
+    "needs": [
+     "pell",
+     "eleanor"
+    ]
+   },
+   "result": "Event dessert is set.",
+   "ok": true
+  },
+  {
+   "n": 85,
+   "who": "agent",
+   "tool": "set_event",
+   "args": {
+    "id": "clara_leaves_early",
+    "earliest_minute": 90,
+    "text": "Clara stands, kisses Eleanor's cheek and says she must get home before the roads freeze, then heads out to the coat rack in the front hall.",
+    "everyone": true,
+    "loudness": "talk",
+    "thoughts": [
+     {
+      "character": "eleanor",
+      "label": "Clara leaving so early?",
+      "mood": -2,
+      "minutes": 30
+     }
+    ],
+    "moves": [
+     {
+      "character": "clara",
+      "place": "coat_rack"
+     }
+    ],
+    "needs": [
+     "clara"
+    ]
+   },
+   "result": "Event clara_leaves_early is set.",
+   "ok": true
+  },
+  {
+   "n": 86,
+   "who": "agent",
+   "tool": "set_event",
+   "args": {
+    "id": "dinner_served",
+    "earliest_minute": 30,
+    "text": "Mrs. Pell appears in the living room doorway: \"Dinner is served.\" Everyone drifts through the hall to the long table in the dining room.",
+    "everyone": true,
+    "loudness": "talk",
+    "thoughts": [
+     {
+      "character": "pell",
+      "label": "Dinner on the table on time",
+      "mood": 3,
+      "minutes": 60
+     }
+    ],
+    "moves": [
+     {
+      "character": "eleanor",
+      "place": "dining_table"
+     },
+     {
+      "character": "victor",
+      "place": "dining_table"
+     },
+     {
+      "character": "clara",
+      "place": "dining_table"
+     },
+     {
+      "character": "theo",
+      "place": "dining_table"
+     },
+     {
+      "character": "nina",
+      "place": "dining_table"
+     }
+    ],
+    "needs": [
+     "pell"
+    ]
+   },
+   "result": "Event dinner_served is set.",
+   "ok": true
+  },
+  {
+   "n": 87,
+   "who": "agent",
+   "tool": "make_object",
+   "args": {
+    "name": "birthday cake",
+    "category": "consumable/food/baked",
+    "entry": {
+     "aliases": [
+      "cake"
+     ],
+     "color": "#f2e2d0",
+     "look": [
+      {
+       "circle": [
+        "T/2",
+        "T/2",
+        16
+       ],
+       "fill": "#f2e2d0",
+       "stroke": "#b08a6a",
+       "width": 2
+      },
+      {
+       "circle": [
+        "T/2",
+        "T/2",
+        10
+       ],
+       "fill": "#e9a1b0"
+      },
+      {
+       "circle": [
+        "T/2-5",
+        "T/2-4",
+        2
+       ],
+       "fill": "#f6c445"
+      },
+      {
+       "circle": [
+        "T/2+5",
+        "T/2+3",
+        2
+       ],
+       "fill": "#f6c445"
+      }
+     ],
+     "uses": [
+      {
+       "label": "Eat a slice of {the}",
+       "effects": [
+        {
+         "wait": 5
+        }
+       ]
+      },
+      {
+       "label": "Finish {the}",
+       "effects": [
+        {
+         "wait": 5
+        },
+        {
+         "finish": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "result": "Saved birthday cake to the catalog (uses: Eat a slice of {the}; Finish {the}). Look at it with see_object, and place it with place_furniture (kind 'birthday cake').",
+   "ok": true
+  },
+  {
+   "n": 88,
+   "who": "agent",
+   "tool": "place_furniture",
+   "args": {
+    "kind": "birthday cake",
+    "tile": [
+     6,
+     13
+    ],
+    "id": "cake",
+    "label": "Eleanor's birthday cake"
+   },
+   "result": "Placed cake.  Map OK.",
+   "ok": true
+  },
+  {
+   "n": 89,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "pell",
+    "routines": [
+     {
+      "what": "takes the roast from the kitchen counter and carries it to the dining table",
+      "at": "19:58"
+     },
+     {
+      "what": "takes the birthday cake from the kitchen counter and carries it to the dining table",
+      "at": "20:44"
+     },
+     {
+      "what": "checks the oven in the kitchen",
+      "every": 20,
+      "start": "19:30",
+      "end": "20:00"
+     }
+    ]
+   },
+   "result": "Mrs. Pell now has 3 routine(s): takes the roast from the kitchen counter and carries it to the dining table (takes the roast / sets the roast down on the dining table); takes the birthday cake from the kitchen counter and carries it to the dining table (takes the birthday cake / sets the cake down on the dining table); checks the oven in the kitchen (checks what's in the oven)",
+   "ok": true
+  },
+  {
+   "n": 90,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "clara",
+    "routines": [
+     {
+      "what": "walks out to the front hall and checks her coat on the coat rack",
+      "mood": "low"
+     },
+     {
+      "what": "goes to the downstairs toilet",
+      "every": 60,
+      "start": "19:45",
+      "end": "21:00"
+     }
+    ]
+   },
+   "result": "Clara Whitfield now has 2 routine(s): walks out to the front hall and checks her coat on the coat rack (walks out to the coat rack in the front hall / checks the pockets of her camel coat); goes to the downstairs toilet (opens the toilet door and steps in / uses the toilet / washes her hands at the basin)",
+   "ok": true
+  },
+  {
+   "n": 91,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "theo",
+    "routines": [
+     {
+      "what": "takes a glass of wine from the drinks table and drinks it by the fire",
+      "every": 25,
+      "start": "19:30",
+      "end": "20:00"
+     },
+     {
+      "what": "goes out the back door into the back garden to make a phone call",
+      "mood": "low"
+     }
+    ]
+   },
+   "result": "Theo Ashgrove now has 2 routine(s): takes a glass of wine from the drinks table and drinks it by the fire (takes a glass of wine from the drinks table / walks over to the fire / drinks the wine by the fire); goes out the back door into the back garden to make a phone call (opens the door to the kitchen and goes through / opens the back door and steps out / walks into the back garden / takes out his phone and makes a call)",
+   "ok": true
+  },
+  {
+   "n": 92,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "eleanor",
+    "routines": [
+     {
+      "what": "goes upstairs to her bedroom and sits by her dresser",
+      "mood": "low"
+     }
+    ]
+   },
+   "result": "Eleanor Ashgrove now has 1 routine(s): goes upstairs to her bedroom and sits by her dresser (heads upstairs to the landing / opens her bedroom door and goes in / goes over to her dresser / stays quietly by her dresser)",
+   "ok": true
+  },
+  {
+   "n": 93,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "nina",
+    "routines": [
+     {
+      "what": "goes to the kitchen to talk to Mrs. Pell at the kitchen counter",
+      "mood": "low"
+     }
+    ]
+   },
+   "result": "Nina Ashgrove now has 1 routine(s): goes to the kitchen to talk to Mrs. Pell at the kitchen counter (heads into the kitchen to Mrs. Pell at the counter / chats with Mrs. Pell at the kitchen counter)",
+   "ok": true
+  },
+  {
+   "n": 94,
+   "who": "agent",
+   "tool": "set_routines",
+   "args": {
+    "person": "victor",
+    "routines": [
+     {
+      "what": "pokes the fire in the living room fireplace",
+      "every": 30,
+      "start": "19:30",
+      "end": "20:00"
+     }
+    ]
+   },
+   "result": "Victor Lane now has 1 routine(s): pokes the fire in the living room fireplace (pokes the fire in the fireplace)",
+   "ok": true
+  },
+  {
+   "n": 95,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "clara",
+    "bothers": [
+     {
+      "label": "A detective at the party",
+      "mood": -3,
+      "person": "pell"
+     },
+     {
+      "label": "Eleanor's room, where I took it",
+      "mood": -5,
+      "area": "eleanor's bedroom"
+     },
+     {
+      "label": "Near my coat, with the brooch in it",
+      "mood": -3,
+      "near": "clara_coat"
+     }
+    ]
+   },
+   "result": "Clara Whitfield's mood now changes with: A detective at the party (-3); Eleanor's room, where I took it (-5); Near my coat, with the brooch in it (-3)",
+   "ok": true
+  },
+  {
+   "n": 96,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "nina",
+    "bothers": [
+     {
+      "label": "Victor hovering around Mum",
+      "mood": -3,
+      "person": "victor"
+     }
+    ]
+   },
+   "result": "Nina Ashgrove's mood now changes with: Victor hovering around Mum (-3)",
+   "ok": true
+  },
+  {
+   "n": 97,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "eleanor",
+    "bothers": [
+     {
+      "label": "Warm by the fire",
+      "mood": 2,
+      "near": "fireplace",
+      "state": "lit"
+     },
+     {
+      "label": "The empty jewelry box",
+      "mood": -5,
+      "near": "jewelry_box"
+     }
+    ]
+   },
+   "result": "Eleanor Ashgrove's mood now changes with: Warm by the fire (+2); The empty jewelry box (-5)",
+   "ok": true
+  },
+  {
+   "n": 98,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "theo",
+    "bothers": [
+     {
+      "label": "Victor acting like he owns the place",
+      "mood": -2,
+      "person": "victor"
+     }
+    ]
+   },
+   "result": "Theo Ashgrove's mood now changes with: Victor acting like he owns the place (-2)",
+   "ok": true
+  },
+  {
+   "n": 99,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "pell",
+    "bothers": [
+     {
+      "label": "Guests underfoot in my kitchen",
+      "mood": -2,
+      "area": "kitchen",
+      "crowd": 2
+     }
+    ]
+   },
+   "result": "Mrs. Pell's mood now changes with: Guests underfoot in my kitchen (-2)",
+   "ok": true
+  },
+  {
+   "n": 100,
+   "who": "agent",
+   "tool": "set_bothers",
+   "args": {
+    "person": "clara",
+    "bothers": [
+     {
+      "label": "The detective is right here",
+      "mood": -3,
+      "person": "you"
+     },
+     {
+      "label": "Eleanor's room, where I took it",
+      "mood": -5,
+      "area": "eleanor's bedroom"
+     },
+     {
+      "label": "Near my coat, with the brooch in it",
+      "mood": -3,
+      "near": "clara_coat"
+     }
+    ]
+   },
+   "result": "Clara Whitfield's mood now changes with: The detective is right here (-3); Eleanor's room, where I took it (-5); Near my coat, with the brooch in it (-3)",
+   "ok": true
+  },
+  {
+   "n": 101,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "search the pockets of the coats on the coat rack",
+     "go upstairs and open Eleanor's jewelry box",
+     "ask Mrs. Pell who went upstairs",
+     "sit at the dining table",
+     "take a glass of wine from the drinks table"
+    ]
+   },
+   "result": "PROBLEMS (4): AREA dining room says \"candles\", but there's no candles on the map; PERSON victor says \"a drink\", but there's no drink on the map; Clara Whitfield is \"sipping wine in an armchair\" but starts on armchair2 at [5, 19], not on armchair1: start them on it (change_person `start` = its id); the player: \"go upstairs and open Eleanor's jewelry box\" can't be done here: The jewelry box has no use for opening it.\nCHECK: Nina Ashgrove: \"standing by the fire with a glass of wine, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in an armchair, chatting easily about the house's old furniture\" -> take a glass of wine [wine1:Take {the}] / sip the wine [held:wine glass:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> stand by the drinks table [drinks_table:Wait by {the}]; Victor Lane: \"sitting on the sofa with a drink, being attentive to Eleanor\" -> take a glass of wine [wine2:Take {the}] / sip the wine [held:wine glass:Sip {the}]; Nina Ashgrove: \"standing by the fire with a glass of wine, watching Victor\" -> watch Victor from by the fire [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> baste the roast [roast:Baste {the}] / stir the gravy [pot:Stir {the}]; the player: \"search the pockets of the coats on the coat rack\" -> open the front door and step in [front_door:Open {the}] / search Clara's coat [clara_coat:Search the pockets of {the}] / search Victor's overcoat [victor_coat:Search the pockets of {the}] / search Theo's jacket [theo_coat:Search the pockets of {the}]; the player: \"ask Mrs. Pell who went upstairs\" -> open the front door and step in [front_door:Open {the}] / walk over to Mrs. Pell [go] / ask who went upstairs [say]; the player: \"sit at the dining table\" -> open the front door and step in [front_door:Open {the}] / sit at the dining table [chair:Sit on {the}]; the player: \"take a glass of wine from the drinks table\" -> open the front door and step in [front_door:Open {the}] / take a glass of wine [wine1:Take {the}]",
+   "ok": true
+  },
+  {
+   "n": 102,
+   "who": "agent",
+   "tool": "make_object",
+   "args": {
+    "name": "lidded jewelry box",
+    "category": "containers",
+    "entry": {
+     "aliases": [
+      "jewelry box with a lid"
+     ],
+     "on_top": true,
+     "color": "#7a3b3b",
+     "states": [
+      "closed",
+      "open"
+     ],
+     "default_state": "closed",
+     "look": {
+      "closed": [
+       {
+        "rrect": [
+         14,
+         18,
+         20,
+         13
+        ],
+        "r": 2,
+        "fill": "#7a3b3b",
+        "stroke": "#4a2020"
+       },
+       {
+        "rect": [
+         14,
+         22,
+         20,
+         2
+        ],
+        "fill": "#d4af37"
+       }
+      ],
+      "open": [
+       {
+        "rrect": [
+         14,
+         12,
+         20,
+         6
+        ],
+        "r": 2,
+        "fill": "#5a2a2a",
+        "stroke": "#4a2020"
+       },
+       {
+        "rrect": [
+         14,
+         18,
+         20,
+         13
+        ],
+        "r": 2,
+        "fill": "#7a3b3b",
+        "stroke": "#4a2020"
+       },
+       {
+        "rect": [
+         16,
+         20,
+         16,
+         9
+        ],
+        "fill": "#2a3a6a"
+       }
+      ]
+     },
+     "uses": [
+      {
+       "label": "Open {the}",
+       "if_state": "closed",
+       "effects": [
+        {
+         "go": "here"
+        },
+        {
+         "wait": 0.2
+        },
+        {
+         "state": "open"
+        }
+       ]
+      },
+      {
+       "label": "Close {the}",
+       "if_state": "open",
+       "effects": [
+        {
+         "go": "here"
+        },
+        {
+         "wait": 0.2
+        },
+        {
+         "state": "closed"
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "result": "Saved lidded jewelry box to the catalog (uses: Open {the}; Close {the}). Look at it with see_object, and place it with place_furniture (kind 'lidded jewelry box').",
+   "ok": true
+  },
+  {
+   "n": 103,
+   "who": "agent",
+   "tool": "change_area",
+   "args": {
+    "name": "dining room",
+    "desc": "Long table laid for dinner with the good china."
+   },
+   "result": "Changed the dining room. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 104,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "victor",
+    "activity": "sitting on the sofa with a glass of wine, being attentive to Eleanor"
+   },
+   "result": "Changed Victor Lane. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 105,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "armchair2",
+    "label": "the other armchair"
+   },
+   "result": "Changed armchair2. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 106,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "clara",
+    "activity": "sipping wine in the other armchair, chatting easily about the house's old furniture"
+   },
+   "result": "Changed Clara Whitfield. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 107,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "jewelry_box",
+    "remove": true
+   },
+   "result": "Removed jewelry_box. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 108,
+   "who": "agent",
+   "tool": "place_furniture",
+   "args": {
+    "kind": "lidded jewelry box",
+    "tile": [
+     36,
+     14
+    ],
+    "id": "jewelry_box",
+    "label": "Eleanor's jewelry box",
+    "state": "closed"
+   },
+   "result": "Placed jewelry_box.  Map OK.",
+   "ok": true
+  },
+  {
+   "n": 109,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "jewelry_box",
+    "contains": {}
+   },
+   "result": "Changed jewelry_box. It starts with nothing in it. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 110,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "go upstairs and open Eleanor's jewelry box",
+     "take the brooch out of Clara's coat pocket",
+     "ask Mrs. Pell who went upstairs",
+     "go into Eleanor's bedroom and look at the dresser"
+    ]
+   },
+   "result": "PROBLEMS (1): nina says \"a glass of wine\", but there's no glass of wine on the map\nCHECK: Nina Ashgrove: \"standing by the fire with a glass of wine, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in the other armchair, chatting easily about the house's old furniture\" -> take a glass of wine [wine1:Take {the}] / sip the wine [held:wine glass:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> tend the drinks at the drinks table [drinks_table:Wait by {the}]; Victor Lane: \"sitting on the sofa with a glass of wine, being attentive to Eleanor\" -> take a glass of wine [wine2:Take {the}] / sip the wine, watching Eleanor [held:wine glass:Sip {the}]; Nina Ashgrove: \"standing by the fire with a glass of wine, watching Victor\" -> stand by the fire watching Victor [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> stir the gravy [pot:Stir {the}] / baste the roast [roast:Baste {the}]; the player: \"go upstairs and open Eleanor's jewelry box\" -> open the front door and go in [front_door:Open {the}] / open Eleanor's bedroom door and go in [eleanor_door:Open {the}] / open the jewelry box [jewelry_box:Open {the}]; the player: \"take the brooch out of Clara's coat pocket\" -> open the front door and go in [front_door:Open {the}] / take the brooch from Clara's coat [clara_coat:Take a brooch from {the}]; the player: \"ask Mrs. Pell who went upstairs\" -> open the front door and go in [front_door:Open {the}] / go to Mrs. Pell [go] / ask who went upstairs [say]; the player: \"go into Eleanor's bedroom and look at the dresser\" -> open the front door and go in [front_door:Open {the}] / open Eleanor's bedroom door and go in [eleanor_door:Open {the}] / look over the dresser [wait]",
+   "ok": true
+  },
+  {
+   "n": 111,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "nina",
+    "activity": "standing by the fire, watching Victor"
+   },
+   "result": "Changed Nina Ashgrove. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 112,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "search the coats on the coat rack",
+     "ask Theo where he was at 6:45",
+     "sit at the dining table"
+    ]
+   },
+   "result": "PROBLEMS (1): AREA front garden says \"to the gate\", but there's no gate on the map\nCHECK: Nina Ashgrove: \"standing by the fire, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in the other armchair, chatting easily about the house's old furniture\" -> take a glass of wine [wine1:Take {the}] / sip the wine while chatting [held:wine glass:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> stand at the drinks table telling a story [drinks_table:Wait by {the}]; Victor Lane: \"sitting on the sofa with a glass of wine, being attentive to Eleanor\" -> take a glass of wine [wine2:Take {the}] / sip the wine, watching Eleanor [held:wine glass:Sip {the}]; Nina Ashgrove: \"standing by the fire, watching Victor\" -> watch Victor from by the fire [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> stir the gravy [pot:Stir {the}]; the player: \"search the coats on the coat rack\" -> open the front door and go in [front_door:Open {the}] / search Clara's coat pockets [clara_coat:Search the pockets of {the}] / search Victor's overcoat pockets [victor_coat:Search the pockets of {the}] / search Theo's jacket pockets [theo_coat:Search the pockets of {the}]; the player: \"ask Theo where he was at 6:45\" -> open the front door and go in [front_door:Open {the}] / walk over to Theo [go] / ask Theo where he was at 6:45 [say]; the player: \"sit at the dining table\" -> open the front door and go in [front_door:Open {the}] / sit at the dining table [chair:Sit on {the}]",
+   "ok": true
+  },
+  {
+   "n": 113,
+   "who": "agent",
+   "tool": "change_area",
+   "args": {
+    "name": "front garden",
+    "desc": "A short path through a frosty front garden from the street to the front door."
+   },
+   "result": "Changed the front garden. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 114,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "knock on the front door",
+     "go upstairs to the landing"
+    ]
+   },
+   "result": "PROBLEMS (0): none\nCHECK: Nina Ashgrove: \"standing by the fire, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it; the player: \"knock on the front door\" was planned only as go/act: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in the other armchair, chatting easily about the house's old furniture\" -> take a glass of wine [wine2:Take {the}] / sip the wine [held:wine glass:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> top up drinks at the drinks table [drinks_table:Wait by {the}]; Victor Lane: \"sitting on the sofa with a glass of wine, being attentive to Eleanor\" -> take a glass of wine [wine1:Take {the}] / sip the wine, watching Eleanor [held:wine glass:Sip {the}]; Nina Ashgrove: \"standing by the fire, watching Victor\" -> watch Victor from by the fire [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> baste the roast [roast:Baste {the}] / stir the gravy [pot:Stir {the}]; the player: \"knock on the front door\" -> walk up to the front door [go] / knock on the front door [act]; the player: \"go upstairs to the landing\" -> open the front door and step in [front_door:Open {the}] / go up the stairs to the landing [go]",
+   "ok": true
+  },
+  {
+   "n": 115,
+   "who": "agent",
+   "tool": "look",
+   "args": {},
+   "result": "TITLE: The Ashgrove Sapphire\nPREMISE (player only): You are Detective Sam Ortiz. At 7:18 pm Eleanor Ashgrove phoned you, voice tight: her late mother's sapphire brooch is gone from the jewelry box on her bedroom dresser. She last saw it at about 5 pm and found it missing at 7:15 when she went up to put it on. She has told nobody else. She's asked you to come to her 65th birthday dinner as a late guest and find out, quietly, which of the people in her house took it before the evening ends. Everyone there is a suspect except Eleanor: her son Theo, her daughter Nina, her fiancé Victor Lane, her oldest friend Clara Whitfield, and the housekeeper Mrs. Pell. Drinks are in the living room now, dinner at 8 in the dining room, dessert at 8:45. You're parked on the street outside.\nSETTING (everyone): A winter evening at the Ashgrove house, a big old two-storey house. It's Eleanor Ashgrove's 65th birthday dinner. At 7:30 pm the family and guests are having drinks by the fire in the living room; the guests' coats hang on the rack in the front hall. Mrs. Pell, the housekeeper, is finishing dinner in the kitchen. Dinner is at 8 in the dining room, dessert at 8:45. Sam Ortiz, a police detective and an old friend of the family, is expected as a late guest.\nGOAL: Work out who took the sapphire brooch and find it before the guests leave, without wrecking Eleanor's birthday or accusing the wrong person.\nSTART: 19:30\n    0         1         2         3         4         5    \n    0123456789012345678901234567890123456789012345678901234\n  0 ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  1 ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  2 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  3 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  4 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  5 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n  6 ::::::::::::::::::::::::::::,,,,,,,,,,,###############,\n  7 ,,#####+##################,,,###########.............#,\n  8 ,,#VF....S..#............#,,,###########..........bb.#,\n  9 ,,#.........#..c.c.c.c...#,,,###########..........bb.#,\n 10 ,,#v........#..d?ddddddc.#,,,###########..........bb.#,\n 11 ,,#.........+..dddddddd..#,,,###########.............#,\n 12 ,,#6........#..c.c.c.c...#,,,###########.............#,\n 13 ,,#kY?i.....#............#,,############.............#,\n 14 ,,#####+#########+########,,#......Dx..#.............#,\n 15 ,,#.......??.#.......#.?.#,,#..........####+##########,\n 16 ,,#.......3..#.?.....#...#,,#.bb.......#..?....#.....#,\n 17 ,,#f.1.......#.?.....#..S#,,#.bb.......#..?....#....S#,\n 18 ,,#f.........+.......+...#,,#.bb.......#.......#.....#,\n 19 ,,#5.2.......#.......#...#,,#..........+.......+.....#,\n 20 ,,#..........#.......#...#,,#..........#.......#.....#,\n 21 ,,#...4ss....#....???#...#,,#..........#.......#....?#,\n 22 ,,###############+########,,#..........#.......#uu...#,\n 23 ::::::::::::::::::::::::::::##########################,\n 24 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 25 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 26 ::::::::::::::::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 27 ::::::::::::CCCC::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 28 ::::::::::::CCCC::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 29 ::::::::::::0:::::::::::::::,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 30 ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n 31 ,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n0=you  1=eleanor  2=clara  3=theo  4=victor  5=nina  6=pell\nMAP: 55 wide x 32 tall. Tiles are [x, y]; x grows east, y grows south.\nAREAS: downstairs toilet (inside, around [22, 15] to [24, 21], A small toilet under the stairs.); bathroom (inside, around [48, 16] to [52, 22], The upstairs bathroom.); front hall (inside, around [14, 15] to [20, 21], Front door, coat rack hung with the guests' winter coats, stairs up.); landing (inside, around [40, 16] to [46, 22], The upstairs landing at the top of the stairs, doors off it to the bedrooms and bathroom.); kitchen (inside, around [3, 8] to [11, 13], Old-fashioned kitchen, warm from the oven, dessert waiting; the back door opens to the garden.); living room (inside, around [3, 15] to [12, 21], Sofa and armchairs round a crackling fireplace; drinks before dinner.); dining room (inside, around [13, 8] to [24, 13], Long table laid for dinner with the good china.); eleanor's bedroom (inside, around [29, 14] to [38, 22], Eleanor's bedroom: a big bed, and the dresser with her jewelry box on it.); guest bedroom (inside, around [40, 7] to [52, 14], The guest bedroom, made up but unused tonight.); front garden (outside, around [0, 23] to [27, 25], A short path through a frosty front garden from the street to the front door.); street (outside, around [0, 26] to [27, 29], A quiet residential street under streetlights.); back garden (outside, around [0, 2] to [27, 6], Frosted lawn and bare rose beds, dark at this hour.)\nDOORS: front_door at [17, 22] (closed, the front door); back_door at [7, 7] (closed, the back door); living_door at [13, 18] (open, the living room door); dining_door at [17, 14] (open, the dining room door); kitchen_door at [12, 11] (open, the kitchen door); toilet_door at [21, 18] (closed, the toilet door); living_kitchen_door at [7, 14] (closed, the door to the kitchen); eleanor_door at [39, 19] (closed, Eleanor's bedroom door); bathroom_door at [47, 19] (closed, the bathroom door); guest_door at [43, 15] (closed, the guest bedroom door)\nFURNITURE (id: kind at [x, y] w x h): dining_table: desk at [15, 10] 8x2 \"the long dining table\" landmark dining_table; chair: chair at [15, 12] 1x1; chair2: chair at [17, 12] 1x1; chair3: chair at [19, 12] 1x1; chair4: chair at [21, 12] 1x1; chair5: chair at [15, 9] 1x1; chair6: chair at [17, 9] 1x1; chair7: chair at [19, 9] 1x1; chair8: chair at [21, 9] 1x1; sofa: sofa at [6, 21] 3x1 \"the sofa\" landmark sofa; sam_car: car at [12, 27] 4x2 \"your car\" landmark your_car; armchair1: chair at [5, 17] 1x1 \"an armchair by the fire\"; stove: stove at [3, 8] 1x1 \"the stove\"; fridge: fridge at [4, 8] 1x1 \"the fridge\" holding 2 beers, 2 waters; kitchen_sink: sink at [9, 8] 1x1 \"the kitchen sink\"; toilet_down: toilet at [23, 15] 1x1 \"the downstairs toilet\"; coat_rack: wall coat rack at [18, 21] 3x1 \"the coat rack\" landmark coat_rack; fireplace: fireplace at [3, 17] 1x2 \"the fireplace\" landmark fireplace; armchair2: chair at [5, 19] 1x1 \"the other armchair\"; drinks_table: desk at [10, 15] 2x1 \"the drinks table\" landmark drinks_table; oven: oven at [3, 10] 1x1 \"the oven\"; toilet_sink: sink at [24, 17] 1x1 \"the little hand basin\"; kitchen_counter: counter at [3, 13] 4x1 \"the kitchen counter\" landmark kitchen_counter; head_chair: chair at [23, 10] 1x1 \"Eleanor's chair at the head of the table\"; clara_coat: winter coat at [18, 21] 1x1 \"Clara's camel wool coat\" holding 1 brooch; victor_coat: winter coat at [19, 21] 1x1 \"Victor's black cashmere overcoat\"; theo_coat: winter coat at [20, 21] 1x1 \"Theo's leather jacket\"; wine1: wine glass at [10, 15] 1x1 \"a glass of red wine\"; wine2: wine glass at [11, 15] 1x1 \"a glass of red wine\"; plates: plate at [16, 10] 1x1 \"the good china\"; roast: turkey at [4, 13] 1x1 \"the roast, resting\"; pot: pot at [5, 13] 1x1 \"a pot of gravy\"; stairs_1: stairs at [15, 16] 1x2 \"the stairs\"; stairs_2: stairs at [42, 16] 1x2 \"the stairs\"; eleanor_bed: bed at [30, 16] 2x3 \"Eleanor's bed\"; dresser: dresser at [35, 14] 2x1 \"Eleanor's dresser\" landmark dresser; guest_bed: bed at [50, 8] 2x3 \"the guest bed\"; toilet_up: toilet at [52, 21] 1x1 \"the upstairs toilet\"; bath_sink: sink at [52, 17] 1x1 \"the bathroom sink\"; bathtub: bathtub at [48, 22] 2x1 \"the bathtub\"; cake: birthday cake at [6, 13] 1x1 \"Eleanor's birthday cake\"; jewelry_box: lidded jewelry box at [36, 14] 1x1 \"Eleanor's jewelry box\"\nLANDMARKS: dining_table, sofa, your_car, coat_rack, fireplace, drinks_table, kitchen_counter, dresser\nFLOORS (each drawn as its own block beside the ground floor; '.' in a block is open air): upstairs (level 1) is the block [29, 7] to [52, 22]; its tile [29, 7] is over ground tile [2, 7]. STAIRS: stairs_1 at [15, 16] goes to stairs_2, stairs_2 at [42, 16] goes to stairs_1\nPERSON you (You, PLAYER): starts at your_car; traits []; activity: ; private: \nPERSON eleanor (Eleanor Ashgrove, the host, whose brooch is missing; she called you in): starts at armchair1; traits ['sharp', 'sentimental', 'proud', 'keeps up appearances']; activity: holding a glass of wine by the fire, smiling for her guests while she waits for Sam; private: It's your 65th birthday. Your late mother's sapphire brooch was in your jewelry box on the dresser in your bedroom at about 5 pm; you took it out, held it, put it back and left the box shut. At 7:15 you went up to pin it on for dinner and it was gone. You phoned Sam Ortiz, a police detective and an old friend of your late husband, and asked Sam to come as a late guest and find out quietly. You have told no one else, and you want the evening to go on: dinner at 8, dessert at 8:45. You don't know who took it and you dread it being someone you love. Privately you fear Theo: he's been cagey about money. You are fond of Victor and bristle when Nina attacks him. Clara is your oldest friend; she valued the brooch for the insurance last month and told you it was worth more than you thought. Mrs. Pell has been with the family thirty years and you trust her completely. You'll tell Sam everything you know if asked, but you won't make a scene in front of the guests.; holding wine glass\n  when upset: A little upset: goes clipped and icy-polite, \"darling\" with an edge. Very upset: excuses herself and goes up to her bedroom alone to sit by the dresser.\n  mood while near fireplace, state lit: Warm by the fire (+2)\n  mood while near jewelry_box: The empty jewelry box (-5)\n  routine: goes upstairs to her bedroom and sits by her dresser (once): heads upstairs to the landing / opens her bedroom door and goes in / goes over to her dresser / stays quietly by her dresser\nPERSON clara (Clara Whitfield, Eleanor's oldest friend, an antiques dealer): starts at armchair2; traits ['warm and chatty', 'observant', 'cool under pressure', 'steers talk toward others']; activity: sipping wine in the other armchair, chatting easily about the house's old furniture; private: You took the brooch. Your antiques shop is weeks from going under, and when you valued the sapphire for Eleanor's insurance last month you saw it was worth far more than she knows. You arrived early tonight, about 6 pm, 'to help'. Around 6:20 you went upstairs, saying you'd use the upstairs bathroom; you slipped into Eleanor's bedroom, took the brooch from the jewelry box on the dresser, and on your way back down you dropped it into the pocket of your camel coat on the coat rack in the front hall. You plan to leave soon after dessert with it. Nobody knows. If anyone mentions the brooch, act surprised and concerned. Never admit it unless confronted with proof you can't explain away (the brooch found in your coat, or a witness who saw you at the coat rack). If pressed, gently steer suspicion toward Theo's debts or Victor's murky past, both of which you know about. Mrs. Pell passed you in the hall as you came down; you hope she thought nothing of it. You love Eleanor, and the guilt is real. You know Sam Ortiz is a police detective, a friend of the family.; holding wine glass\n  when upset: A little: chatters more and turns the talk to someone else's secrets. A lot: says she has a headache and heads for the coat rack to leave early.\n  mood while person you: The detective is right here (-3)\n  mood while area eleanor's bedroom: Eleanor's room, where I took it (-5)\n  mood while near clara_coat: Near my coat, with the brooch in it (-3)\n  routine: walks out to the front hall and checks her coat on the coat rack (once): walks out to the coat rack in the front hall / checks the pockets of her camel coat\n  routine: goes to the downstairs toilet (every 60 min, from 19:45, until 21:00): opens the toilet door and steps in / uses the toilet / washes her hands at the basin\nPERSON theo (Theo Ashgrove, Eleanor's son, 35): starts at drinks_table; traits ['charming', 'evasive', 'jokes when nervous', 'defensive about money']; activity: topping up drinks at the drinks table and telling a funny story; private: You owe about £30,000 to some men you shouldn't have borrowed from, and they want it by the end of the month. Nobody in the family knows. You arrived around 6:30 and at about 6:45 you went upstairs into the guest bedroom to take a call from one of them in private; you came straight back down. You did NOT go into your mother's room and you didn't take anything, but you're terrified the debt comes out, so at first you'll say you never went upstairs. If someone catches the lie, you'll admit the call but not who it was from unless pushed hard. You suspect Victor is after your mother's money. You know Sam Ortiz is a police detective and an old friend of your late father.; holding phone\n  when upset: A little: jokes harder and drinks more. A lot: snaps, then storms out of the back door into the garden to make a call.\n  mood while person victor: Victor acting like he owns the place (-2)\n  routine: takes a glass of wine from the drinks table and drinks it by the fire (every 25 min, from 19:30, until 20:00): takes a glass of wine from the drinks table / walks over to the fire / drinks the wine by the fire\n  routine: goes out the back door into the back garden to make a phone call (once): opens the door to the kitchen and goes through / opens the back door and steps out / walks into the back garden / takes out his phone and makes a call\nPERSON victor (Victor Lane, Eleanor's fiancé of three months): starts at sofa; traits ['smooth', 'guarded about his past', 'courteous', 'wary of police']; activity: sitting on the sofa with a glass of wine, being attentive to Eleanor; private: You've been engaged to Eleanor for three months and you genuinely care for her. Ten years ago you were questioned (never charged) over money that went missing from a business partner, and you changed your surname from Lazar afterwards; Eleanor doesn't know. That's why a detective at dinner makes you uneasy. You arrived at about 6:45 and stayed downstairs the whole time, in the living room by the fire. You did not take anything. Around 6:25, as you parked outside, you saw a light come on in Eleanor's upstairs bedroom window for a minute and go off again; you thought nothing of it. You know Nina dislikes you and Theo distrusts you. You find Clara pleasant but she's been oddly cool to you tonight.; holding wine glass\n  when upset: A little: gets more formal and very polite. A lot: goes quiet, stays close to Eleanor and asks if anyone needs a lawyer, half joking.\n  routine: pokes the fire in the living room fireplace (every 30 min, from 19:30, until 20:00): pokes the fire in the fireplace\nPERSON nina (Nina Ashgrove, Eleanor's daughter, Theo's younger sister, a nursing student): starts at fireplace; traits ['blunt', 'protective of her mother', 'suspicious of Victor', 'impatient']; activity: standing by the fire, watching Victor; private: You came home at about 5:30 to help with the party. At about 5:45 you went into your mother's bedroom to look through her papers for anything about Victor and money (a prenup, a loan) — you think he's a gold-digger. While there you saw the sapphire brooch sitting in the open jewelry box on the dresser; you closed the lid. You found nothing on Victor. You're embarrassed about snooping and won't admit being in the room unless asked directly and sincerely. You took nothing. If the theft comes out, you'll be sure it's Victor and say so. At about 6:20 you were in the kitchen with Mrs. Pell and heard someone go up the stairs, but didn't see who. You know Sam Ortiz is a police detective and an old friend of your late father.; holding wine glass\n  when upset: A little: sarcastic remarks, mostly at Victor. A lot: says outright that Victor did it and walks off to the kitchen to Mrs. Pell.\n  mood while person victor: Victor hovering around Mum (-3)\n  routine: goes to the kitchen to talk to Mrs. Pell at the kitchen counter (once): heads into the kitchen to Mrs. Pell at the counter / chats with Mrs. Pell at the kitchen counter\nPERSON pell (Mrs. Pell, the Ashgroves' housekeeper of thirty years): starts at kitchen_counter; traits ['discreet', 'notices everything', 'loyal to Eleanor', \"won't gossip unless asked plainly\"]; activity: finishing the roast and gravy at the kitchen counter; private: You've kept house for the Ashgroves for thirty years and you're cooking and serving tonight: drinks now, dinner at 8 in the dining room, dessert at 8:45. You notice everything but you don't gossip; you answer a direct, respectful question truthfully. What you saw today: at about 5:30 you turned down Mrs. Ashgrove's bed and the jewelry box was on the dresser, shut. About 5:45 Nina was upstairs a while. At about 6:20 Mrs. Whitfield (Clara) went upstairs saying she'd use the upstairs bathroom, though the downstairs toilet was free; around 6:25 you passed her in the front hall as she came down, and she stopped at the coat rack and put her hand in her own coat pocket, then went into the living room. At about 6:45 Theo went upstairs with his phone and came down ten minutes later looking pale. Victor arrived at 6:45 and stayed downstairs as far as you saw. You don't know anything has been stolen. You're fond of Theo and Nina, polite but reserved with Victor, and you've known Clara for decades.\n  when upset: A little: answers in single words and carries on working. A lot: says \"I have a dinner to serve, Detective\" and retreats to the kitchen, saying nothing more until Mrs. Ashgrove asks her to.\n  mood while area kitchen, crowd 2: Guests underfoot in my kitchen (-2)\n  routine: takes the roast from the kitchen counter and carries it to the dining table (set-up at 19:58): takes the roast / sets the roast down on the dining table\n  routine: takes the birthday cake from the kitchen counter and carries it to the dining table (set-up at 20:44): takes the birthday cake / sets the cake down on the dining table\n  routine: checks the oven in the kitchen (every 20 min, from 19:30, until 20:00): checks what's in the oven\nEVENT theo_phone (after 15.0 min): Theo's phone buzzes. He glances at the screen, goes pale, mutters \"sorry, have to take this\" and steps out through the kitchen to the back garden.\nEVENT dessert (after 75.0 min): Mrs. Pell carries in the birthday cake, candles lit, and everyone sings to Eleanor.\nEVENT clara_leaves_early (after 90.0 min): Clara stands, kisses Eleanor's cheek and says she must get home before the roads freeze, then heads out to the coat rack in the front hall.\nEVENT dinner_served (after 30.0 min): Mrs. Pell appears in the living room doorway: \"Dinner is served.\" Everyone drifts through the hall to the long table in the dining room.\nLIBRARY (saved characters; use one with set_person profile=<id>): empty\nPROBLEMS: none",
+   "ok": true
+  },
+  {
+   "n": 116,
+   "who": "agent",
+   "tool": "change_person",
+   "args": {
+    "id": "victor",
+    "private": "You've been engaged to Eleanor for three months and you genuinely care for her. Ten years ago you were questioned (never charged) over money that went missing from a business partner, and you changed your surname from Lazar afterwards; Eleanor doesn't know. That's why a detective at dinner makes you uneasy. You parked outside at about 6:20 and sat in your car finishing a work call until 6:45, then came in and stayed downstairs the whole time, in the living room by the fire. You did not take anything. While you sat in the car, at about 6:25, you saw a light come on in Eleanor's upstairs bedroom window for a minute and go off again; you thought nothing of it, and you won't mention sitting outside unless asked when you arrived. You know Nina dislikes you and Theo distrusts you. You find Clara pleasant but she's been oddly cool to you tonight."
+   },
+   "result": "Changed Victor Lane. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 117,
+   "who": "agent",
+   "tool": "report_gap",
+   "args": {
+    "asked": "Upstairs floor for the Ashgrove house",
+    "blocked_by": "The new floor's block ran right to the map's east edge, so the upstairs bathroom and guest bedroom were drawn without an east wall, and a stray solid wall block appeared over the single-storey kitchen.",
+    "did_instead": "Grew the map east by two tiles and painted the missing east wall by hand; left the stray block over the kitchen as it is.",
+    "fix": "add_floor should leave a one-tile margin round the new block so rooms drawn to its edge get their outer walls.",
+    "other_uses": [
+     "basements drawn under a full-width ground floor",
+     "office towers with several full-width floors"
+    ],
+    "severity": "worked around"
+   },
+   "result": "Reported. Tell the user in your reply what you couldn't do, and carry on with what you can.",
+   "ok": true
+  },
+  {
+   "n": 118,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "ask Victor when he arrived"
+    ]
+   },
+   "result": "PROBLEMS (1): theo says \"topping up drinks\", but there's no wine bottle on the map\nCHECK: Nina Ashgrove: \"standing by the fire, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in the other armchair, chatting easily about the house's old furniture\" -> sip a glass of wine [wine1:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> top up drinks at the drinks table [drinks_table:Wait by {the}]; Victor Lane: \"sitting on the sofa with a glass of wine, being attentive to Eleanor\" -> pick up a glass of wine [wine2:Take {the}]; Nina Ashgrove: \"standing by the fire, watching Victor\" -> watch Victor from by the fire [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> stir the gravy [pot:Stir {the}] / baste the roast [roast:Baste {the}]; the player: \"ask Victor when he arrived\" -> open the front door and step inside [front_door:Open {the}] / walk over to Victor [go] / ask Victor when he arrived [say]",
+   "ok": true
+  },
+  {
+   "n": 119,
+   "who": "agent",
+   "tool": "make_object",
+   "args": {
+    "name": "wine bottle",
+    "category": "consumable/drink/alcohol",
+    "entry": {
+     "aliases": [
+      "bottle of wine",
+      "bottle of red"
+     ],
+     "color": "#2e4a2e",
+     "look": [
+      {
+       "rrect": [
+        "T/2-5",
+        10,
+        10,
+        28
+       ],
+       "r": 4,
+       "fill": "#2e4a2e",
+       "stroke": "#1a2a1a"
+      },
+      {
+       "rect": [
+        "T/2-2",
+        5,
+        4,
+        7
+       ],
+       "fill": "#2e4a2e"
+      },
+      {
+       "rect": [
+        "T/2-5",
+        20,
+        10,
+        8
+       ],
+       "fill": "#e8dcc0"
+      }
+     ],
+     "uses": [
+      {
+       "label": "Pour a glass from {the}",
+       "effects": [
+        {
+         "go": "here"
+        },
+        {
+         "wait": 0.5
+        },
+        {
+         "make": "wine glass"
+        }
+       ]
+      },
+      {
+       "label": "Pour out the last of {the}",
+       "effects": [
+        {
+         "go": "here"
+        },
+        {
+         "wait": 0.5
+        },
+        {
+         "make": "wine glass"
+        },
+        {
+         "finish": ""
+        }
+       ]
+      }
+     ]
+    }
+   },
+   "result": "Saved wine bottle to the catalog (uses: Pour a glass from {the}; Pour out the last of {the}). Look at it with see_object, and place it with place_furniture (kind 'wine bottle').",
+   "ok": true
+  },
+  {
+   "n": 120,
+   "who": "agent",
+   "tool": "change_furniture",
+   "args": {
+    "id": "drinks_table",
+    "size": [
+     3,
+     1
+    ],
+    "tile": [
+     9,
+     15
+    ]
+   },
+   "result": "Changed drinks_table. Map OK.",
+   "ok": true
+  },
+  {
+   "n": 121,
+   "who": "agent",
+   "tool": "place_furniture",
+   "args": {
+    "kind": "wine bottle",
+    "tile": [
+     11,
+     15
+    ],
+    "id": "wine_bottle",
+    "label": "an open bottle of red"
+   },
+   "result": "Placed wine_bottle.  Map OK.",
+   "ok": true
+  },
+  {
+   "n": 122,
+   "who": "agent",
+   "tool": "try_scenario",
+   "args": {
+    "tries": [
+     "pour a glass of wine at the drinks table",
+     "search Clara's coat"
+    ]
+   },
+   "result": "PROBLEMS (0): none\nCHECK: Nina Ashgrove: \"standing by the fire, watching Victor\" was planned only as wait: if it names an object (an oven, a phone), it isn't on the map with a use that does it\nWORKED: Eleanor Ashgrove: \"holding a glass of wine by the fire, smiling for her guests while she waits for Sam\" -> sip your wine by the fire [wine_glass_1:Sip {the}]; Clara Whitfield: \"sipping wine in the other armchair, chatting easily about the house's old furniture\" -> take a glass of wine [wine1:Take {the}] / sip the wine, chatting about the furniture [held:wine glass:Sip {the}]; Theo Ashgrove: \"topping up drinks at the drinks table and telling a funny story\" -> pour a glass at the drinks table [wine_bottle:Pour a glass from {the}]; Victor Lane: \"sitting on the sofa with a glass of wine, being attentive to Eleanor\" -> take a glass of wine [wine2:Take {the}] / sip the wine, watching Eleanor attentively [held:wine glass:Sip {the}]; Nina Ashgrove: \"standing by the fire, watching Victor\" -> watch Victor from by the fire [wait]; Mrs. Pell: \"finishing the roast and gravy at the kitchen counter\" -> baste the roast [roast:Baste {the}] / stir the gravy [pot:Stir {the}]; the player: \"pour a glass of wine at the drinks table\" -> open the front door and go in [front_door:Open {the}] / pour a glass of wine at the drinks table [wine_bottle:Pour a glass from {the}]; the player: \"search Clara's coat\" -> open the front door and go in [front_door:Open {the}] / search the pockets of Clara's coat [clara_coat:Search the pockets of {the}]",
+   "ok": true
+  }
+ ],
+ "problems": []
+}
