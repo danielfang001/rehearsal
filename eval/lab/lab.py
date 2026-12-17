@@ -193,6 +193,9 @@ if_holding names), not the object the use is on. "Pour {held} on {the}" on elect
 "consumable/drink": go here; state "wet" (the TV); finish "" with on_held (the drink is used up). "Throw {held} at
 {the}": the thing thrown ends up by the target (put, on_held). if_holding may be a kind or a category.
 Every kind you name in add / becomes / make / take_out / finish must exist, or be in `kinds`.
+Nothing comes from nothing: a use that makes a new object (add, make) also uses up or changes what it's made from
+(paper `finish` on_held, then `add` "note"), unless the object already produces that kind (a coffee machine makes
+coffee). If nothing here could make it, the action isn't possible.
 
 A REACTION is what happens by itself, without anyone choosing it: "water near electronics breaks them". It
 belongs to a category or kind (`on`) and fires either when one of them is in a state (`when_state`), or when one
@@ -252,6 +255,30 @@ def _targets(d: str) -> list[str]:
     return [k for k in KINDS if k == d or in_category(k, d)]
 
 
+USED_UP = {"finish", "becomes", "gone", "remove"}  # blocks that use up or change something that exists
+
+
+def makers(kind: str) -> set[str]:
+    """What this kind already produces in the catalog (a coffee machine: coffee): any of its uses with `make`."""
+    k = KINDS.get(kind)
+    return {e.make for u in (k.uses if k else []) for e in u.effects if e.make}
+
+
+def from_nothing(blocks: list[BlockDraft], on: str, label: str) -> list[str]:
+    """A new object (`add`, `make`) must come from something: in the same use, a block uses up or changes the object
+    or the thing in hand, or the object is one that produces that kind. Nothing appears from nothing."""
+    if any(b.block in USED_UP for b in blocks):
+        return []
+    out = []
+    for b in blocks:
+        made = b.value.strip()
+        if b.block == "add" or (b.block == "make" and not all(made in makers(t) for t in _targets(on) or [on])):
+            out.append(f"{label}: {b.block} {made!r} comes from nothing. Say what it's made from: a block that uses up "
+                       "or changes the object or the thing in hand (finish, becomes, gone, remove; on_held for what's "
+                       "in hand). If nothing here could make it, answer possible=false.")
+    return out
+
+
 def check_rules(r: Rules) -> list[str]:
     """What's wrong with the writer's answer, for it to fix (CLAUDE.md, "Reject, don't patch")."""
     if not r.possible:
@@ -272,6 +299,7 @@ def check_rules(r: Rules) -> list[str]:
             out.append(f"use {d.label!r}: if_holding {d.if_holding!r} isn't a kind or category.")
         u, xs = _use(d)
         out += xs
+        out += from_nothing(d.blocks, d.on, f"use {d.label!r}")
         for b in d.blocks:
             if b.block in KIND_VALUES or (b.block == "finish" and b.value.strip()):
                 if b.value.strip() not in KINDS and b.value.strip() not in new:
@@ -289,6 +317,7 @@ def check_rules(r: Rules) -> list[str]:
             out.append(f"reaction {x.label!r}: near {x.near!r} isn't a kind or category.")
         if not x.blocks:
             out.append(f"reaction {x.label!r} has no blocks.")
+        out += from_nothing(x.blocks, x.on, f"reaction {x.label!r}")
         for b in x.blocks:
             if b.on_held:
                 out.append(f"reaction {x.label!r}: on_held isn't allowed in a reaction.")
