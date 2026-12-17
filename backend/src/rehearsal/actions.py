@@ -13,12 +13,13 @@ from pydantic import BaseModel
 from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal import catalog, llm, uses
-from rehearsal.state import Furniture, ThingCondition, World
+from rehearsal.state import ErrandStep, Furniture, ThingCondition, World
 from rehearsal.world_map import SEATS, area_of, blocked, dist, nearest_landmark, resolve, seat_at
 
 
 class PlanStep(BaseModel):
     text: str  # second person, no subject: "close the meeting room door"
+    others_see: str = ""  # the same step as others see it, third person, no subject: "closes the meeting room door"
     move_to: str  # where to go first: landmark, area, "at:<object id>", "near:<id>", "tile:x,y", or "" to stay
     door: str  # "<door id>:open" / "<door id>:closed", or ""
     through: bool = False  # go through the door in this step (closing it behind you)
@@ -72,7 +73,8 @@ You get a list of ITEMS TO PLAN. Each has an `item` name, who does it (their id)
 
 Answer `plans`, one per item, `item` exactly as given, with:
 - `summary`: second person without a subject, short: "close the doors and head outside".
-- `steps` in order. Each step: `text` (short, "close the meeting room door"), `move_to` (where the
+- `steps` in order. Each step: `text` (short, "close the meeting room door"), `others_see` (the same step as
+  others see it, third person without a subject: "closes the meeting room door"), `move_to` (where the
   person goes first: a landmark or area name, "at:<object id>", "near:<character id>", or "" to stay),
   To do something with or next to a person, go to "near:<their id>". To sit at a particular spot on a seat
   (next to someone, at the end of the bench), use the seat's Sit use with `move_to` "tile:x,y", a free spot from
@@ -172,10 +174,28 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans) -> list[tuple[str, i
         if not p.steps:
             out.append((p.item, None, f'item "{p.item}" is feasible but has no steps.'))
         who = w.char(wanted[p.item].who)
+        if not who.is_player:  # the log and the others read it as what they do
+            out += [(p.item, i, f'item "{p.item}" step {i + 1} ("{st.text}") has no others_see.')
+                    for i, st in enumerate(p.steps) if not st.others_see.strip()]
         out += [(p.item, i, x) for i, st in enumerate(p.steps)
                 for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say, st.door)]
     out += [(item, None, f'item "{item}" has no plan.') for item in wanted if item not in seen]
     return out
+
+
+def refusal(p: ActionPlan) -> str:
+    """Why a plan can't run, or "" if it can: not feasible, no steps, or a step still wrong after it was sent back."""
+    if not p.feasible:
+        return p.why_not or "not feasible"
+    if not p.steps:
+        return "no steps"
+    return next((st.problem for st in p.steps if st.problem), "")
+
+
+def errand_steps(p: ActionPlan) -> list[ErrandStep]:
+    """A planned errand as steps the simulator carries out by itself (a scene's errand, a person's routine)."""
+    return [ErrandStep(text=st.others_see or st.text, move_to=st.move_to, use=st.use, door=st.door, minutes=st.minutes, say=st.say,
+                       checks=st.checks) for st in p.steps]
 
 
 def place_description(w: World) -> str:

@@ -118,6 +118,7 @@
    "w": 31,
    "h": 18
   },
+  "outdoors": [],
   "furniture": [
    {
     "id": "door_bath",
@@ -137,7 +138,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_coats",
@@ -157,7 +159,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_den",
@@ -177,7 +180,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_front",
@@ -197,7 +201,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_back",
@@ -217,7 +222,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "sofa14",
@@ -237,7 +243,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tv15",
@@ -257,7 +264,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "plant16",
@@ -277,7 +285,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "counter17",
@@ -297,15 +306,16 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "counter18",
-    "label": "the stove",
+    "label": "the kitchen counter",
     "kind": "counter",
     "x": 23,
     "y": 6,
-    "w": 7,
+    "w": 2,
     "h": 1,
     "state": "",
     "landmark": "",
@@ -317,27 +327,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
-   },
-   {
-    "id": "counter19",
-    "label": "the fridge",
-    "kind": "counter",
-    "x": 32,
-    "y": 6,
-    "w": 2,
-    "h": 2,
-    "state": "",
-    "landmark": "",
-    "spec": "",
-    "spec_n": 0,
-    "carried_by": "",
-    "link": "",
-    "since": [],
-    "held_by": "",
-    "inside": "",
-    "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "bed20",
@@ -357,7 +348,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "sofa21",
@@ -377,7 +369,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "shelf22",
@@ -397,7 +390,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "counter23",
@@ -417,7 +411,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "bin24",
@@ -437,7 +432,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "chair25",
@@ -457,7 +453,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "chair26",
@@ -477,7 +474,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "chair27",
@@ -497,7 +495,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "chair28",
@@ -517,7 +516,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "desk29",
@@ -537,7 +537,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree0",
@@ -557,7 +558,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree1",
@@ -577,7 +579,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree2",
@@ -597,7 +600,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree3",
@@ -617,7 +621,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree4",
@@ -637,7 +642,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree5",
@@ -657,7 +663,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree6",
@@ -677,7 +684,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree7",
@@ -697,7 +705,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "tree8",
@@ -717,7 +726,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "car39",
@@ -737,7 +747,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "car40",
@@ -757,7 +768,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dining_table",
@@ -777,7 +789,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair1",
@@ -797,7 +810,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair2",
@@ -817,7 +831,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair3",
@@ -837,7 +852,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair4",
@@ -857,7 +873,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair5",
@@ -877,7 +894,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dchair6",
@@ -897,7 +915,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "fruit_bowl",
@@ -917,7 +936,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "cooler",
@@ -937,7 +957,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "dads_lighter",
@@ -957,7 +978,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "stairs_down",
@@ -977,7 +999,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "stairs_up",
@@ -997,7 +1020,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_yours",
@@ -1017,7 +1041,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_priyas",
@@ -1037,7 +1062,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "door_upbath",
@@ -1057,7 +1083,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "your_bed",
@@ -1077,7 +1104,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "your_desk",
@@ -1097,7 +1125,8 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
     "id": "priyas_bed",
@@ -1117,13 +1146,14 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
    },
    {
-    "id": "up_sink",
-    "label": "the bathroom sink",
+    "id": "counter_by_stove",
+    "label": "the counter by the stove",
     "kind": "counter",
-    "x": 69,
+    "x": 26,
     "y": 6,
     "w": 2,
     "h": 1,
@@ -1137,7 +1167,178 @@
     "held_by": "",
     "inside": "",
     "condition": "",
-    "filled": false
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "stove",
+    "label": "the stove",
+    "kind": "stove",
+    "x": 28,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "oven",
+    "label": "the oven",
+    "kind": "oven",
+    "x": 29,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": {
+     "turkey": 1
+    }
+   },
+   {
+    "id": "fridge",
+    "label": "the fridge",
+    "kind": "fridge",
+    "x": 32,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "gravy_pot",
+    "label": "the gravy pot",
+    "kind": "pot",
+    "x": 27,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "kitchen_sink",
+    "label": "the kitchen sink",
+    "kind": "sink",
+    "x": 25,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "up_sink",
+    "label": "the bathroom sink",
+    "kind": "sink",
+    "x": 69,
+    "y": 6,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "plate1",
+    "label": "",
+    "kind": "plate",
+    "x": 25,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
+   },
+   {
+    "id": "plate2",
+    "label": "",
+    "kind": "plate",
+    "x": 27,
+    "y": 10,
+    "w": 1,
+    "h": 1,
+    "state": "",
+    "landmark": "",
+    "spec": "",
+    "spec_n": 0,
+    "carried_by": "",
+    "link": "",
+    "since": [],
+    "held_by": "",
+    "inside": "",
+    "condition": "",
+    "filled": false,
+    "contains": null
    }
   ],
   "areas": [
@@ -1407,28 +1608,64 @@
    "today": "up since 6 cooking; the turkey has to come out at exactly 6:15",
    "routines": [
     {
-     "what": "baste the turkey",
+     "what": "baste the turkey: opens the oven and bastes the turkey, muttering",
      "steps": [
       {
-       "text": "opens the oven and bastes the turkey, muttering",
-       "move_to": "at:counter18",
-       "minutes": 2
+       "text": "opens the oven",
+       "move_to": "at:oven",
+       "use": "oven:Open {the}",
+       "minutes": 0.1
+      },
+      {
+       "text": "pulls the turkey out of the oven",
+       "use": "oven:Take a turkey from {the}",
+       "minutes": 0.2
+      },
+      {
+       "text": "bastes the turkey, muttering",
+       "use": "held:turkey:Baste {the}",
+       "minutes": 2.0,
+       "say": "Dry again, of course it's dry..."
+      },
+      {
+       "text": "slides the turkey back into the oven",
+       "use": "held:turkey:Put {the} in the oven",
+       "minutes": 0.2
       }
      ],
-     "every": 15
+     "every": 15.0
     },
     {
-     "what": "set the dining table",
+     "what": "set the dining table: carries plates to the dining table, then hurries back to the stove",
      "steps": [
       {
-       "text": "carries plates to the dining table",
-       "move_to": "at:dining_table",
-       "minutes": 3
+       "text": "takes a plate",
+       "move_to": "at:plate1",
+       "use": "plate1:Take {the}",
+       "minutes": 0.1
+      },
+      {
+       "text": "takes another plate",
+       "move_to": "at:plate2",
+       "use": "plate2:Take {the}",
+       "minutes": 0.1
+      },
+      {
+       "text": "sets a plate on the dining table",
+       "move_to": "dining_table",
+       "use": "held:plate:Put {the} down",
+       "minutes": 0.2
+      },
+      {
+       "text": "sets another plate on the table",
+       "use": "held:plate:Put {the} down",
+       "minutes": 0.2
       },
       {
        "text": "hurries back to the stove",
-       "move_to": "at:counter18",
-       "minutes": 0
+       "move_to": "stove",
+       "use": "go",
+       "minutes": 0.1
       }
      ],
      "start": "18:05"
@@ -1463,29 +1700,47 @@
    "today": "hasn't slept well in weeks; the money is all he thinks about",
    "routines": [
     {
-     "what": "sneak a cigarette behind the shed",
+     "what": "sneak a cigarette behind the shed: mumbles something about checking the gutters, then lights up behind the shed, glancing at the house, then chews a mint and comes back inside",
      "steps": [
       {
-       "text": "mumbles something about checking the gutters",
-       "move_to": "at:door_back",
-       "minutes": 0
+       "text": "gets up off the sofa, mumbling something about checking the gutters",
+       "use": "say",
+       "minutes": 0.1,
+       "say": "Gonna go check the gutters."
       },
       {
-       "text": "lights up behind the shed, glancing at the house",
+       "text": "heads out back toward the shed",
+       "move_to": "shed",
+       "use": "go",
+       "minutes": 0.2
+      },
+      {
+       "text": "lights a cigarette behind the shed",
        "move_to": "at:bin24",
        "use": "bin24:Have a smoke",
-       "minutes": 0
+       "minutes": 5.0
       },
       {
-       "text": "chews a mint and comes back inside",
-       "move_to": "at:sofa14",
-       "minutes": 0
+       "text": "glances nervously back at the house",
+       "use": "act",
+       "minutes": 0.1
+      },
+      {
+       "text": "pops a mint into his mouth and chews",
+       "use": "act",
+       "minutes": 0.3
+      },
+      {
+       "text": "walks back into the house",
+       "move_to": "living room",
+       "use": "go",
+       "minutes": 0.2
       }
      ],
      "needs": [
       "lighter"
      ],
-     "every": 35
+     "every": 35.0
     }
    ]
   },
@@ -1517,20 +1772,33 @@
    "today": "a bit nauseous; the smell of the turkey is not helping",
    "routines": [
     {
-     "what": "step away from the kitchen smells",
+     "what": "step away from the kitchen smells: slips into the bathroom, looking pale, then comes back, smoothing her shirt",
      "steps": [
       {
-       "text": "slips into the bathroom, looking pale",
-       "move_to": "at:door_bath",
-       "minutes": 3
+       "text": "opens the bathroom door and slips inside, looking pale",
+       "use": "door_bath:Open {the}",
+       "door": "door_bath:open",
+       "minutes": 0.1
       },
       {
-       "text": "comes back, smoothing her shirt",
-       "move_to": "at:counter17",
-       "minutes": 0
+       "text": "splashes water on her face at the sink",
+       "move_to": "bathroom",
+       "use": "kitchen_sink:Wash up at {the}",
+       "minutes": 3.0
+      },
+      {
+       "text": "smooths her shirt",
+       "use": "act",
+       "minutes": 0.2
+      },
+      {
+       "text": "comes back to the kitchen",
+       "move_to": "kitchen_island",
+       "use": "go",
+       "minutes": 0.1
       }
      ],
-     "every": 30,
+     "every": 30.0,
      "mood": "low"
     }
    ]
@@ -1566,16 +1834,16 @@
    "today": "three rejections this week",
    "routines": [
     {
-     "what": "get another beer",
+     "what": "get another beer: fishes a beer out of the cooler",
      "steps": [
       {
        "text": "fishes a beer out of the cooler",
-       "move_to": "at:cooler",
+       "move_to": "cooler",
        "use": "cooler:Take a beer from {the}",
-       "minutes": 1
+       "minutes": 0.2
       }
      ],
-     "every": 25
+     "every": 25.0
     }
    ]
   },
@@ -1606,21 +1874,22 @@
    "activity": "on the big sofa, pretending to watch football",
    "routines": [
     {
-     "what": "check on the turkey",
+     "what": "check on the turkey: shuffles into the kitchen to peer at the oven, then shuffles back to the sofa",
      "steps": [
       {
-       "text": "shuffles into the kitchen to peer at the oven",
-       "move_to": "near:mom",
-       "minutes": 2,
-       "say": "Did you salt it?"
+       "text": "gets up, shuffles into the kitchen and peers into the oven",
+       "move_to": "at:oven",
+       "use": "oven:Check what's in {the}",
+       "minutes": 1.0
       },
       {
-       "text": "shuffles back to the sofa",
-       "move_to": "at:sofa14",
-       "minutes": 0
+       "text": "shuffles back and sits down on the big sofa",
+       "move_to": "tile:7,7",
+       "use": "sofa14:Sit on {the}",
+       "minutes": 0.3
       }
      ],
-     "every": 40,
+     "every": 40.0,
      "start": "17:40"
     }
    ],
@@ -1661,21 +1930,28 @@
    "activity": "sprawled on your old bed upstairs, on his phone",
    "routines": [
     {
-     "what": "sneak a snack",
+     "what": "sneak a snack: wanders into the kitchen and grabs some fruit, then heads back upstairs",
      "steps": [
       {
-       "text": "wanders into the kitchen and grabs some fruit",
-       "move_to": "at:counter17",
+       "text": "wanders into the kitchen",
+       "move_to": "kitchen",
+       "use": "go",
+       "minutes": 0.3
+      },
+      {
+       "text": "grabs an apple from the fruit bowl",
+       "move_to": "at:fruit_bowl",
        "use": "fruit_bowl:Take an apple from {the}",
-       "minutes": 1
+       "minutes": 0.1
       },
       {
        "text": "heads back upstairs",
-       "move_to": "at:your_bed",
-       "minutes": 0
+       "move_to": "your_room",
+       "use": "go",
+       "minutes": 0.3
       }
      ],
-     "every": 20
+     "every": 20.0
     }
    ]
   },
@@ -1712,15 +1988,21 @@
    "activity": "lying in the middle of the kitchen floor, staring at the oven",
    "routines": [
     {
-     "what": "beg at the stove",
+     "what": "beg at the stove: sits by the stove and whines",
      "steps": [
       {
-       "text": "sits by the stove and whines",
-       "move_to": "near:mom",
-       "minutes": 2
+       "text": "sits down by the stove, eyes on the pots",
+       "move_to": "stove",
+       "use": "act",
+       "minutes": 0.2
+      },
+      {
+       "text": "whines softly, staring up at the stove",
+       "use": "act",
+       "minutes": 2.0
       }
      ],
-     "every": 10
+     "every": 10.0
     }
    ]
   }

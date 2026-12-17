@@ -360,7 +360,7 @@ def carry_out(backend: str, w: World, draft) -> "SceneOut | list[Beat]":
     steps. What can't be planned stays words only: a beat keeps its line and does nothing (`problem`), an errand
     doesn't start. Each goes in the gap log. A SceneDraft gives a SceneOut, an ExpandDraft its beats."""
     from rehearsal import things
-    from rehearsal.actions import Ask, plan_all
+    from rehearsal.actions import Ask, errand_steps, plan_all, refusal
     ids = {c.id for c in w.characters}
     asks = [Ask(item=f"beat {i + 1}", who=b.character, words=b.action) for i, b in enumerate(draft.beats)
             if b.action.strip() and b.character in ids]
@@ -388,20 +388,18 @@ def carry_out(backend: str, w: World, draft) -> "SceneOut | list[Beat]":
             continue
         for j, st in enumerate(ok):
             beats.append(Beat(at=b.at + j * BEAT_GAP, character=b.character, says=b.says if j == 0 else "",
-                              action=b.action if len(ok) == 1 else st.text, move_to=st.move_to, door=st.door,
+                              action=b.action if len(ok) == 1 else st.others_see or st.text, move_to=st.move_to, door=st.door,
                               use=st.use, conditions=st.conditions, causes=b.causes if j == 0 else []))
     if isinstance(draft, ExpandDraft):
         return beats
     planned = []
     for i, e in enumerate(errands):
         p = plans.get(f"errand {i + 1}")
-        if p is None or not p.feasible or any(st.problem for st in p.steps) or not p.steps:
-            why = (p.why_not or next((st.problem for st in p.steps if st.problem), "")) if p else "not anyone here"
+        why = refusal(p) if p else "not anyone here"
+        if why:
             refused(f"errand {i + 1}", f"{e.character}: {e.goal}", why, "the errand doesn't start")
             continue
-        planned.append(SceneErrand(character=e.character, goal=e.goal, steps=[
-            ErrandStep(text=st.text, move_to=st.move_to, use=st.use, door=st.door, minutes=st.minutes, say=st.say,
-                       checks=st.checks) for st in p.steps]))
+        planned.append(SceneErrand(character=e.character, goal=e.goal, steps=errand_steps(p)))
     return SceneOut(**draft.model_dump(exclude={"beats", "errands"}), beats=beats, errands=planned)
 
 

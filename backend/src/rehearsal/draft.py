@@ -17,7 +17,7 @@ from typing import Callable, Literal
 
 from pydantic import BaseModel, ValidationError
 
-from rehearsal import library
+from rehearsal import library, llm
 from rehearsal.catalog import KINDS, Kind, TileKind, category_list, doorways, in_wall, kind_of
 from rehearsal.catalog import tiles as tiles_of
 from rehearsal.builder import Event, Person, Story, _apply_people, _slug
@@ -51,6 +51,7 @@ class Draft:
         self.steps: list[Step] = []
         self.undo_stack: list[dict] = []
         self.version = 0
+        self.backend = llm.choose_backend()  # for what needs the model: planning routines, trying the scenario
 
     # ------------------------------------------------------------ running operations
 
@@ -128,9 +129,13 @@ class Draft:
         if not any(c.get("is_player") for c in d["characters"]):
             problems.append("there's no player yet (set_story adds them)")
         try:
-            return World.model_validate(d), problems
+            w = World.model_validate(d)
         except ValidationError as e:
             return None, problems + [_plain(e)]
+        from rehearsal.errands import routine_problems
+        problems += [f"{c.name}'s routine \"{r.what}\" can't run: {why}; set it again with set_routines"
+                     for c, r, why in routine_problems(w)]
+        return w, problems
 
 
 class Tool:
@@ -679,7 +684,8 @@ def change_furniture(d: Draft, a: FurnChange) -> str:
     f.state = a.state or f.state
     if a.contains is not None:
         k = KINDS.get(f.kind)
-        if not k or not k.contains:
+        from rehearsal.catalog import in_category
+        if not k or not (k.contains or in_category(f.kind, "containers")):
             raise ValueError(f"{a.id} isn't a container")
         bad = [kd for kd in a.contains if kd not in KINDS]
         if bad:
@@ -864,57 +870,74 @@ def change_person(d: Draft, a: PersonChange) -> str:
     return f"Changed {c['name']}. " + _summary(d)
 
 
+class RoutineWords(BaseModel):
+    """A routine as the builder writes it: what they do, in words, and when. The planner makes the steps."""
+    what: str  # the errand, as they'd do it here: "goes out to the back step for a smoke"
+    needs: list[str] = []
+    every: float = 0
+    start: str = ""
+    end: str = ""
+    at: str = ""
+    mood: Literal["", "low", "high"] = ""
+    need: str = ""
+
+
 class RoutinesSet(BaseModel):
     person: str  # the person's id
-    routines: list[Routine]  # replaces all of theirs; [] removes them
+    routines: list[RoutineWords]  # replaces all of theirs; [] removes them
 
 
 @tool(RoutinesSet, "Set what a person does on their own now and then on this map, as routines (this replaces all "
-      "of theirs). Each routine: `what` (the errand: \"have a smoke on the back step\"), `steps` (each with `text` "
-      "as others see it, \"goes out to the back step\"; optional `move_to` like a plan step: \"at:<furniture id>\", "
-      "\"area:<area>\", \"near:<person id>\"; optional `use`, an object use \"<furniture id>:<label>\" from the "
-      "menu, or for something they'll be holding by then (taken in an earlier step) \"held:<kind or category>:<label>\" "
-      "(\"held:beer:Drink {the}\"), matched when the step runs; optional `checks`, conditions that must hold before "
-      "the step or they give up: \"here:<person id>\", \"has:<object id>:<kind or category>\", \"holding:<kind "
-      "or category>\", \"state:<object id>:<state>\"; optional `say`; and `minutes` spent there), `needs` (things they must hold for it, \"a lighter\"), "
+      "of theirs). Each routine: `what`, the errand in plain words as they'd do it on this map (\"goes out to the "
+      "back step for a smoke\", \"takes a beer from the cooler and drinks it on the sofa\"). The game's planner turns "
+      "it into steps right away, using the objects and their uses on the map, the same planner everyone acts "
+      "through; if it can't (no such object, no use that does it), nothing is set and you get the reason: place "
+      "or make what it needs, or rewrite it. `needs` (things they must hold for it, \"a lighter\"), "
       "`every` (minutes between goes, 0 for once), `start`/`end` (clock times \"19:30\" it can happen between) and "
       "`at` (a set-up: start at exactly this time, for a moment the user wants to rehearse) and `mood` (\"low\": only "
       "when they're upset, from their library 'when upset', e.g. goes quiet and cleans; \"high\": only in a good "
-      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a step that takes time, the game checks they hold what `needs` says; if not, they go back for "
-      "it when it's on the map (an object whose label or kind is that thing), or give up annoyed. The game carries "
-      "routines out by itself when the person has nothing else going on.")
+      "mood) and `need` (only when that need of theirs is low, see set_needs; finishing it fills the need). Before a "
+      "step that takes time, the game checks they hold what `needs` says; if not, they go back for it when it's on "
+      "the map (an object whose label or kind is that thing), or give up annoyed. The game carries routines out by "
+      "itself when the person has nothing else going on.")
 def set_routines(d: Draft, a: RoutinesSet) -> str:
-    from rehearsal import uses
-    from rehearsal.world_map import resolve
+    from rehearsal.actions import Ask, errand_steps, plan_all, refusal
     import re as _re
     c = next((c for c in d.data.get("characters", []) if c["id"] == a.person), None)
     if c is None:
         raise ValueError(f"no person {a.person}")
     if c.get("is_player"):
         raise ValueError("the player does what they choose; routines are for the other people")
-    w, _ = d.world()
     problems = []
     for r in a.routines:
         for t in (r.start, r.end, r.at):
             if t and not _re.fullmatch(r"([01]?\d|2[0-3]):[0-5]\d", t):
                 problems.append(f"{r.what}: {t!r} isn't a clock time like 19:30")
-        if not r.steps:
-            problems.append(f"{r.what}: no steps")
-        for s in r.steps if w else []:
-            if s.move_to and resolve(w, s.move_to, a.person) is None:
-                problems.append(f"{r.what}: can't find the place {s.move_to!r}")
-            if s.use.startswith(uses.HELD):
-                want = s.use[len(uses.HELD):].partition(":")[0]
-                from rehearsal.catalog import is_category
-                if want not in KINDS and not is_category(want):
-                    problems.append(f"{r.what}: no kind or category {want!r} for {s.use!r}")
-            elif s.use and not uses.find(w, s.use):
-                problems.append(f"{r.what}: no use {s.use!r} (see the object's menu in look)")
+        if not r.what.strip():
+            problems.append("a routine has no `what`")
     if problems:
         raise ValueError("; ".join(problems))
-    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in a.routines]
-    return f"{c['name']} now has {len(a.routines)} routine(s): " + "; ".join(r.what for r in a.routines)
-
+    routines = []
+    if a.routines:
+        w, _ = d.world()
+        if w is None:
+            raise ValueError("there's no place yet to plan routines on")
+        if d.backend == "mock":
+            raise ValueError("routines are planned by the model, and there's none offline")
+        plans = plan_all(d.backend, w, [Ask(item=f"errand {i + 1}", who=a.person, words=r.what)
+                                        for i, r in enumerate(a.routines)])
+        for i, r in enumerate(a.routines):
+            p = plans[f"errand {i + 1}"]
+            why = refusal(p)
+            if why:
+                problems.append(f"{r.what!r} can't be done here: {why}")
+                continue
+            routines.append(Routine(**r.model_dump(), steps=errand_steps(p)))
+    if problems:
+        raise ValueError("; ".join(problems) + ". Nothing was set.")
+    c["routines"] = [r.model_dump(exclude={"last"}, exclude_defaults=True) for r in routines]
+    return f"{c['name']} now has {len(routines)} routine(s): " + "; ".join(
+        f"{r.what} ({' / '.join(s.text for s in r.steps)})" for r in routines)
 
 
 class BothersSet(BaseModel):

@@ -38,7 +38,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** the instructions say: the ordinary basics of the place (the room list in "No list of what each
   kind of room has") and what people's activities need are made with make_object when the catalog lacks them,
   the same as what the user asks for. Longer term: those kinds in base.json, so every map gets the same fridge.
-- **Status:** open
+- **Status:** fixed in the instructions and the catalog (2026-12-17): the basics are kinds now, and AGENT_SYSTEM says to
+  make what the catalog lacks with make_object, as for what the user asked. Not yet checked with replica.
 
 ### Small things are never placed: phones, laptops, plates, food, menus
 - **Seen:** 2026-12-17, replica part 1: most of the "text on map" misses are small things people hold or use: Nora "checking her phone", Daniel "working on his laptop", Mom "flipping pancakes",
@@ -52,7 +53,9 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** with "Activities name objects the builder doesn't place": what someone holds or works with in
   their activity is placed (in their hands with change_person `holding`, or on the table or counter they're at),
   made with make_object when missing. A few common kinds in base.json (phone, laptop, plate, pan, menu).
-- **Status:** open
+- **Status:** partly fixed (2026-12-17): phone, laptop, plate, pan, menu, turkey and water are in base.json, and
+  AGENT_SYSTEM says what people do or hold in their activity is on the map. The check that finds what's still
+  missing ("No check that the builder's map works") is next.
 
 ### set_routines offers "area:<name>" as a place, and the game rejects it
 - **Seen:** 2026-12-17, replica part 1, in 3 of 10 builds (hospital, studio, Thanksgiving): the builder's gap log
@@ -91,7 +94,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** plan the routines when they're set, or in the background when the scenario is saved (the
   user's comment in PROBLEMS.md: routines are written ahead, so plan them ahead): `plan_all` on each step; a step
   it can't plan goes back to the builder as a problem.
-- **Status:** open
+- **Status:** fixed (2026-12-17): `set_routines` takes words and plans them at once (the user chose: when set, not in the
+  background); see PROBLEMS.md "A scenario routine's steps skip the planner".
 
 ### No list of what each kind of room has
 - **Seen:** 2026-12-16, freedom maps: a kitchen with no oven or pots (Thanksgiving), a studio kitchen with only
@@ -107,7 +111,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
 - **Proposed fix:** a short list per kind of room in the instructions (kitchen: fridge, stove or oven, sink, a pot;
   bathroom: toilet, sink; bar: bar, fridge or cooler, glasses; office: desks, a coffee counter), and those kinds
   in the catalog with their uses.
-- **Status:** open
+- **Status:** fixed (2026-12-17): fridge, stove, oven, sink, toilet, pot, pan and plate are in base.json with their uses;
+  AGENT_SYSTEM lists the basics of a kitchen, bathroom, bar, office and dining room. Not yet checked with replica.
 
 ### Text names things the map doesn't have, and nothing checks
 - **Seen:** 2026-12-15 and 16: Thanksgiving's setting said football and loud music with the TV off (PROBLEMS.md);

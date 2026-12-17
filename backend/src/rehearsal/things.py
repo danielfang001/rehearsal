@@ -227,7 +227,7 @@ def fill(w: World) -> None:
     for f in w.room.furniture:
         k = catalog.KINDS.get(f.kind)
         start = f.contains if f.contains is not None else (k.contains if k else None)
-        if k and k.contains and not f.filled:
+        if k and start and not f.filled:  # the kind's contents, or this one's (an oven with the turkey in it)
             for kind, n in (start or {}).items():
                 for _ in range(max(0, min(n, 50))):
                     w.things.append(Furniture(id=_new_id(w, kind), kind=kind, x=f.x, y=f.y, inside=f.id))

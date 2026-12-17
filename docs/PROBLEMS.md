@@ -66,6 +66,18 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### "Jordan take a water from the fridge": planned steps read wrong in the log
+- **Seen:** 2026-12-17, playthrough after routines went through the planner: the log said Jordan "take a water
+  from the fridge." The same happened before for a scene's errands and for beats split into several steps.
+- **Tags:** text and world disagree
+- **Cause:** the planner writes a step's `text` for the player ("take a water from the fridge", second person, no
+  subject). `scenes.carry_out` copied it into the errand step and a split beat's action, and the log puts the
+  person's name in front (errands.py, web main.ts "who text").
+- **Proposed fix:** the planner also writes `others_see`, the step as others see it ("takes a water from the
+  fridge"). Errands, routines and split beats use it; a step for another person without it goes back to the
+  planner (`plan_problems`), never filled in by the game.
+- **Status:** fixed as proposed (2026-12-17, branch builder-fixes).
+
 ### "Write on the whiteboard" refused, though the whiteboard has that use
 - **Seen:** 2026-12-17, replica part 1 (office, built by the builder): the player's "write on the whiteboard" was
   refused: "The whiteboard has no use for writing on it here."
@@ -131,7 +143,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   on "act"/"wait" would only turn these into refusals, so Mom would stand still and talk; add it after the objects.
 - **User's comment (2026-12-16):** the cause isn't that we allow "wait"; it's that the game lacks the freedom, so
   the model thinks it can only use wait.
-- **Status:** open
+- **Status:** partly fixed (2026-12-17): the catalog has an oven (open, close, check what's in it), a turkey
+  (baste, carve), a pot (stir, taste), a pan, a fridge, a sink and plates, and Thanksgiving's kitchen has them,
+  with the turkey in the oven. Priya's cheese board isn't there yet. Freedom tests not run again yet.
 
 ### A scenario routine's steps skip the planner: "Mom opens the oven and bastes the turkey" with no oven
 - **Seen:** 2026-12-16, freedom tests on Thanksgiving (most runs): every 15 minutes the log says Mom "opens the
@@ -144,7 +158,12 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   makes the routine not start (and goes in the gap log). Then give Thanksgiving an oven, or rewrite the routine.
 - **User's comment (2026-12-16):** yes, routines don't go through the planner. Routines are written ahead,
   so plan them ahead too, in the background (async), not when each one starts.
-- **Status:** open
+- **User's decision (2026-12-17):** plan them when the builder sets them (`set_routines`), so it hears at once.
+- **Status:** fixed (2026-12-17): the builder writes a routine's words and when; `set_routines` plans them with
+  `plan_all` and sets nothing if one can't be done, with the reason. An older file's routine with a step that
+  fails `uses.problems` is left out when the scenario loads, with a line in the log and the gap log, and is a
+  problem in the builder. Thanksgiving and roommates were planned again this way (their kitchens got real
+  objects first); every routine planned, Mom now opens the oven, takes the turkey out, bastes it and puts it back.
 
 ### "Hand Grandpa his phone" wrote a condition instead of handing it over
 - **Seen:** 2026-12-16, freedom test `test_hand_grandpa_his_phone` (hospital): you hold "Grandpa's phone (handed to
@@ -205,7 +224,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   themselves (catalog.py:505), and `layout.py:261` and `catalog.py:777` look aliases up first. So a kind someone
   makes (workshop, the builder's `make_object`) loses to an older alias of the same name.
 - **Proposed fix:** an alias never shadows a kind: skip aliases that are kind names when building `ALIASES`.
-- **Status:** open
+- **Status:** fixed as proposed (2026-12-17), and counter no longer has those aliases: fridge, stove, oven, sink
+  and toilet are kinds in base.json.
 ### The game repaired the planner's plans, and repairs went wrong
 - **Seen:** 2026-12-16, freedom tests: "hand Grandpa his phone" (the plan check wrote "handed to Grandpa" on the
   phone instead of giving it), "sit at the table near Nora" (the "next to" word list had no "near").

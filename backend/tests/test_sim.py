@@ -1200,9 +1200,9 @@ def test_the_builder_cant_place_an_object_the_catalog_doesnt_have():
     from rehearsal import draft
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
-    out, ok = d.run("place_furniture", {"kind": "toilet", "tile": [5, 5]})
-    assert not ok and "no kind of object called toilet" in out
-    d.data["room"]["furniture"].append({"id": "toilet", "kind": "toilet", "x": 5, "y": 5})
+    out, ok = d.run("place_furniture", {"kind": "jacuzzi", "tile": [5, 5]})
+    assert not ok and "no kind of object called jacuzzi" in out
+    d.data["room"]["furniture"].append({"id": "jacuzzi", "kind": "jacuzzi", "x": 5, "y": 5})
     assert "isn't in the catalog" in d.run("look", {})[0]
 
 
@@ -1396,15 +1396,9 @@ def test_idle_people_start_their_routines():
     w3.char("jordan").routines = [Routine(what="take out the trash", at=later, steps=[ErrandStep(text="takes out the trash")])]
     w3.clock += 31 * 60; tick(w3, 31 * 60)
     assert [l.time for l in w3.log if l.speaker == "jordan"] == [30 * 60]
-    # the builder checks places and uses against the map
+    # a set-up's starting point: what someone holds at the start
     d = draft.Draft()
     d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
-    ok, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "x", "steps": [{"text": "goes", "move_to": "at:nowhere"}]}]})[:2]
-    assert not good and "can't find the place" in ok
-    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretch", "every": 20, "steps": [{"text": "stretches", "minutes": 2}]}]})[:2]
-    assert good and next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretch"
-    assert "routine: stretch (every 20 min): stretches" in d.run("look", {})[0]
-    # a set-up's starting point: what someone holds at the start
     assert d.run("change_person", {"id": "sam", "holding": ["a lighter"]})[1]
     assert d.world()[0].char("sam").holding == ["a lighter"] and "holding a lighter" in d.run("look", {})[0]
     assert d.run("change_person", {"id": "sam", "clear": ["holding"]})[1] and not d.world()[0].char("sam").holding
@@ -2246,16 +2240,56 @@ def test_a_scene_beat_naming_what_is_in_hand_gets_the_one_held_now():
     assert _fill_from_use(w, nothing, w.char("nani")) is None
 
 
-def test_the_builder_accepts_held_uses_by_kind_or_category_only_if_they_exist():
-    from rehearsal import draft
+def test_the_builder_writes_routines_in_words_and_the_planner_makes_their_steps(monkeypatch):
+    """set_routines takes words; the planner makes the steps, as for everyone (BUILDER_PROBLEMS.md "Routines are
+    checked for a valid use only when one is given"). One it can't plan sets nothing and says why."""
+    from rehearsal import actions, draft
+    from rehearsal.actions import ActionPlan
     d = draft.Draft()
-    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
-    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
-        {"text": "drinks", "use": "held:drink:Drink {the}", "checks": ["has:cooler:beer"]}]}]})[:2]
+    d.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in d.data["characters"]:
+        c["routines"] = []
+    d.backend = "cli"
+    asked = []
+
+    def fake_plan_all(backend, w, asks):
+        asked.append([(a.item, a.who, a.words) for a in asks])
+        return {a.item: ActionPlan(summary="", feasible=False, why_not="there's no oven", steps=[]) if "turkey" in a.words
+                else ActionPlan(summary="", feasible=True, why_not="", steps=[_step("stretches", "act")]) for a in asks}
+    monkeypatch.setattr(actions, "plan_all", fake_plan_all)
+    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches by the window", "every": 20}]})[:2]
     assert good, msg
-    msg, good = d.run("set_routines", {"person": "marcus", "routines": [{"what": "x", "steps": [
-        {"text": "drinks", "use": "held:moonshine:Drink {the}"}]}]})[:2]
-    assert not good and "no kind or category 'moonshine'" in msg
+    assert asked == [[("errand 1", "sam", "stretches by the window")]]
+    sam = next(c for c in d.data["characters"] if c["id"] == "sam")
+    assert sam["routines"][0]["steps"][0]["use"] == "act" and sam["routines"][0]["every"] == 20
+    assert "routine: stretches by the window (every 20 min): stretches" in d.run("look", {})[0]
+    # one that can't be planned: nothing changes, and the builder hears why
+    msg, good = d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches"}, {"what": "bastes the turkey"}]})[:2]
+    assert not good and "there's no oven" in msg and "Nothing was set" in msg
+    assert next(c for c in d.data["characters"] if c["id"] == "sam")["routines"][0]["what"] == "stretches by the window"
+    # offline there's no planner: it says so instead of making steps up
+    d.backend = "mock"
+    assert not d.run("set_routines", {"person": "sam", "routines": [{"what": "stretches"}]})[1]
+
+
+def test_a_routine_written_by_hand_that_cant_run_is_left_out_with_a_warning():
+    """An older scenario file's routine with a step that names no use is left out when it loads, with a line the
+    player sees; in the builder it's a problem, so it can't be saved until it's set again."""
+    from rehearsal import draft
+    from rehearsal.state import ErrandStep, Routine
+    from rehearsal.errands import drop_bad_routines, routine_problems
+    w = server.load_scenario("roommates")
+    sam = w.char("sam")
+    sam.routines = [Routine(what="stir the pasta", steps=[ErrandStep(text="stirs the pasta", move_to="")]),
+                    Routine(what="stretch", steps=[ErrandStep(text="stretches", use="act", minutes=1)])]
+    assert [r.what for _, r, _ in routine_problems(w)] == ["stir the pasta"]
+    assert drop_bad_routines(w) == ['Sam\'s routine "stir the pasta" was left out: step 1 ("stirs the pasta") names no use. '
+                                    'Every one does exactly one: one of the OBJECT USES, a HELD USE, or go / say / wait / act.']
+    assert [r.what for r in sam.routines] == ["stretch"]
+    d = draft.Draft(json.loads(json.dumps(w.model_dump(mode="json"))))
+    d.data["characters"][[c["id"] for c in d.data["characters"]].index("sam")]["routines"].append(
+        {"what": "stir the pasta", "steps": [{"text": "stirs the pasta"}]})
+    assert any("stir the pasta" in p for p in d.world()[1])
 
 
 # ---------------------------------------------------------------- senses (docs/SENSES.md)
@@ -2572,3 +2606,28 @@ def test_the_planner_sees_which_seat_spots_are_beside_whom():
     step.move_to = "tile:6,7"
     w2, left = _thanksgiving_steps(step)
     assert tuple(w2.player().pos) == (6, 7) and dist(tuple(w2.player().pos), tuple(w2.char("nani").pos)) <= 1
+
+
+def test_another_persons_planned_step_says_how_others_see_it():
+    """The log shows a character's step as "<name> <others_see>": a step planned for them without it goes back to
+    the planner ("Jordan take a water" read wrong); the player's own steps don't need it."""
+    from rehearsal.actions import ActionPlan, Ask, ItemPlan, Plans, PlanStep, errand_steps, plan_problems
+    w = server.load_scenario("roommates")
+    step = PlanStep(text="take a water from the fridge", move_to="", door="", minutes=0.5, use="wait")
+    plans = Plans(plans=[ItemPlan(item="errand 1", summary="", feasible=True, why_not="", steps=[step]),
+                         ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[step])])
+    asks = [Ask(item="errand 1", who="jordan", words="get a water"), Ask(item="do", who=w.player().id, words="get a water")]
+    assert [(i, x) for i, _, x in plan_problems(w, asks, plans)] == [
+        ("errand 1", 'item "errand 1" step 1 ("take a water from the fridge") has no others_see.')]
+    seen = step.model_copy(update={"others_see": "takes a water from the fridge"})
+    assert errand_steps(ActionPlan(summary="", feasible=True, why_not="", steps=[seen]))[0].text == "takes a water from the fridge"
+
+
+def test_an_alias_never_hides_a_kind_of_that_name():
+    """A kind made later (the workshop, make_object) wins over another kind's alias with the same name."""
+    from rehearsal import catalog
+    catalog.add_entries({"jacuzzi tub": {"category": "plumbing", "aliases": ["spa"], "size": [2, 2],
+                                         "look": [{"rect": [0, 0, "w", "h"], "fill": "#85c1e9"}]}})
+    assert catalog.ALIASES.get("spa") == "jacuzzi tub"
+    catalog.add_entries({"spa": {"category": "plumbing", "size": [1, 1], "look": [{"rect": [0, 0, "w", "h"], "fill": "#85c1e9"}]}})
+    assert "spa" not in catalog.ALIASES and "spa" in catalog.KINDS

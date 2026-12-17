@@ -502,7 +502,7 @@ def _derive() -> None:
     BLOCKING.update(k for k, v in KINDS.items() if v.solid)
     SEATS.update(k for k, v in KINDS.items() if v.seat)
     SEE_THROUGH.update(k for k, v in KINDS.items() if v.see_through)
-    ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases})
+    ALIASES.update({a: k for k, v in KINDS.items() for a in v.aliases if a not in KINDS})  # a kind is never hidden by another's alias
     DEFAULT_SIZE.update({k: v.size for k, v in KINDS.items()})
     LETTERS.update({k: v.letter for k, v in KINDS.items() if v.letter})
     for k in sorted(KINDS):  # no letter of its own: one from its name that nothing else uses

@@ -47,6 +47,9 @@ def load_scenario(name: str) -> World:
         print(f"scenario {name} map problems: {problems}")
     w = World.model_validate(d)
     w.log.append(LogLine(turn=0, kind="system", text=w.premise))
+    from rehearsal.errands import drop_bad_routines
+    for warning in drop_bad_routines(w):  # an older file's routine that would only pretend to happen
+        w.log.append(LogLine(turn=0, kind="system", text=warning))
     return w
 
 
