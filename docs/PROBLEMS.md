@@ -18,7 +18,8 @@ even after a different fix is made: write what was done under "Done".
 ## Patterns
 
 **invented world: the model writes things the game doesn't have.** The scene writer fills gaps with plausible
-details: music that isn't playing, a roll nobody had. No open entries; the general fix is still to do. Done: a thing
+details: music that isn't playing, a roll nobody had. Entries: Dad and the oven; the writer's uses that change
+nothing. The general fix is still to do. Done: a thing
 someone takes out is `brings_out`, judged by a model before it appears, not a condition (docs/OBJECTS.md).
 - General fix in sight: the prompt states what's absent as well as what's there ("quiet: no TV or music on"),
   and a check after the scene catches lines naming things that don't exist (as the object check does now).
@@ -56,6 +57,19 @@ and window, beds, the pot on the stove.
 This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
+
+### Dad talks about Mom at the oven, which he can't hear
+- **Seen:** 2026-12-17, eval/lab sequence "beer" (Thanksgiving, writer on): asked how much beer is left, Dad said
+  "Half" (right), then "Sounds like your mother's guarding the oven again". He's on the sofa; nothing he hears or
+  sees puts anyone at the oven. The sequence's answer checker counted it against what he perceives.
+- **Tags:** invented world
+- **Cause:** not checked in the code yet. The scene writer seems to fill in what it expects at Thanksgiving (Mom at
+  the oven) rather than what Dad perceives.
+- **Proposed fix:** the pattern's general fix: tell the scene writer what each person can't perceive as well as
+  what they can, and check lines that claim to hear or see something against `perception.perceive`.
+- **Check:** `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k sequences` passes 3 of 3 with no answer
+  against perception.
+- **Status:** open. Waits: seen once, a side remark; the cause still has to be checked.
 
 ### The writer saves uses that change nothing anyone reads
 - **Seen:** 2026-12-17, eval/lab sequences with the writer in the game: it saved "Click {held} at {the}, but nothing

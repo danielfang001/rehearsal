@@ -4,6 +4,10 @@ that arm; everyone else, and every question, goes through the real game.
     cd backend && uv run python ../eval/lab/sequences_lab.py 2
 
 Results: eval/lab/runs/<run>/seq_arm<N>.json.
+
+Known gap: the game's drawer (drawer.py), which makes a real kind for a new thing taken out ("a pen" from the desk),
+runs in the server's background, not here. So a thing brought out in a lab run shows as "not a real kind" and fails
+the consistency check: the "note" sequence fails on it.
 """
 import os
 import sys
