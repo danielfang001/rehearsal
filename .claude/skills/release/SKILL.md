@@ -93,7 +93,8 @@ What changed in the results and why (tests or tries that flipped, with the cause
 Problems found / confirmed fixed: titles, with their file.
 ```
 
-Add one row per suite to eval/RUNS.md (date, version, suite, commit, scope, result, run folder). These two files go
+Add one row per suite to eval/RUNS.md, its columns as they are, with the version at the start of the scope
+("v0.0.1: 10 places"). These two files go
 to main by the merge-main flow, on a branch of your own; the tag doesn't wait for them.
 
 ## 6. Tag

@@ -10,10 +10,13 @@ back), a named freedom or replica test with how many runs must pass when only a 
 playthrough step when it's on screen. If the test doesn't exist yet, say so ("to write: ..."). When the check
 passes, the entry is removed; git keeps its history. Keep the pattern's general fix and lesson.
 
+An entry can start with only what was seen and status "unchecked", when there's no time to look further (an AI
+playtest that logs several at once). It gets its cause, fix and check when someone looks.
+
 Each entry has one or more pattern tags. When a tag collects several entries, look for one general fix instead of
-patching each case. Status is one of: open, partly fixed, or predicted (found by reading code, not seen in play;
-wait for play before fixing). Add new entries at the top of "Entries". Keep the proposed fix as it was written,
-even after a different fix is made: write what was done under "Done".
+patching each case. Status is one of: unchecked (seen, not looked into yet), open, partly fixed, or predicted
+(found by reading code, not seen in play; wait for play before fixing). Add new entries at the top of "Entries".
+Keep the proposed fix as it was written, even after a different fix is made: write what was done under "Done".
 
 ## Patterns
 
@@ -48,6 +51,10 @@ only refuse the beat or stand in "act"/"wait". Entries: Mom opens the oven.
 - General fix: give each place the objects and uses for what people do there; the freedom tests show where. For
   maps the builder makes, the fix is in the builder: see BUILDER_PROBLEMS.md.
 
+**page: what the player sees on screen.** Panels, menus, bubbles, text that's hidden, cut or misleading. Found by
+playing in the browser, not by tests on the engine. Entries: the private word, the timeline, the bubbles, the
+repeated thought.
+
 **game can't: no use for something people really do.** The thing is there, but nothing in the catalog does the
 action, so the planner picks a use that's close and the world ends up wrong. Entries: the whiteboard, the TV
 and window, beds, the pot on the stove.
@@ -70,6 +77,61 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Check:** `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k sequences` passes 3 of 3 with no answer
   against perception.
 - **Status:** open. Waits: seen once, a side remark; the cause still has to be checked.
+
+### "Ask Dad for a private word" says it where you stand, so someone else answers
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). I was in the kitchen, Dad on the living room sofa. His right-click menu item "Ask Dad for a
+  private word" put "Hey Dad, do you have a minute? Could we talk somewhere quieter?" in the Say box and said it
+  there, in the kitchen. Mom answered instead. "Walk over to Dad" then a line worked.
+- **Tags:** page
+- **Status:** unchecked
+
+### Mom said Dad had been outside for twenty minutes; the map showed him on the sofa
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns), 5:35 PM. Mom: "Your father's not in here, he's been 'checking the yard' for twenty minutes."
+  Dad was on the living room sofa the whole time, on the map and in his panel.
+- **Tags:** invented world
+- **Status:** unchecked
+
+### The stove is off while Mom cooks gravy on it, and has no "stir"
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Right-click on the stove: "Turn the stove on / Walk over to the stove / Do something with the
+  stove…". The gravy pot exists (typing "keep stirring the gravy" planned it "at the gravy pot"), but nothing on
+  the menu says stir.
+- **Tags:** scenario text contradicts the map, game can't
+- **Status:** unchecked
+
+### The pause line says things the log never shows
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). After turn 1: "Mom hands the player the gravy to stir"; the log has only her line "Stir
+  this", and the player never held the gravy. The player can't tell whether the pause line or the log is true.
+- **Tags:** fake success
+- **Status:** unchecked
+
+### The timeline panel loses its names and covers the kitchen
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). From turn 3 the names on the left of the timeline (top right) are cut ("ou", "lom", "ad"),
+  from turn 4 they're gone. The panel covers the top right corner of the kitchen, where the stove is.
+- **Tags:** page
+- **Status:** unchecked
+
+### Speech bubbles of people side by side overlap
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). At the default zoom bubbles and name tags are too small to read; scrolling to zoom in fixes
+  that. But Dad's and my bubbles, standing next to each other, overlap and the words mix, even zoomed in and with
+  hover (which brings a faded bubble back). The log has the words, so it's readable there.
+- **Tags:** page
+- **Status:** unchecked
+
+### The same thought shows twice
+- **Seen:** 2026-12-17, an AI playing Thanksgiving in the browser from screenshots only (playtest, first game, 12 turns). Mom's thoughts: "Kids whispering behind my back -3" and again "-2", and "Kid wants a serious
+  talk -6" and again "-2". Maybe meant (two events), but it reads as a repeat.
+- **Tags:** page
+- **Status:** unchecked
+
+### A thing's kind was guessed from the last word of its name
+- **Seen:** 2026-12-17, reading code (`things.kind_for`): "a pint", "a lager", "a zippo" became plain things with
+  no uses; only names ending in a kind's name worked ("a cold beer").
+- **Tags:** name matching
+- **Cause:** `kind_for` matched a kind's name or alias exactly, then the kind the name ended with.
+- **Fix:** exact names stay; anything else goes to `pick.pick`, which asks Haiku which carried kind it is or
+  "none". Checked by meaning, not words. With no model (mock), it stays a plain thing for the drawer to make.
+- **Status:** fixed. Test of 21 names: old rule 14 right, Haiku 20 (the miss: `glass` isn't a carried kind, so it
+  wasn't offered). About 2 s per new name with a warm Haiku; answers are kept, so a name costs one call.
 
 ### The writer saves uses that change nothing anyone reads
 - **Seen:** 2026-12-17, eval/lab sequences with the writer in the game: it saved "Click {held} at {the}, but nothing
