@@ -8,7 +8,8 @@ where the fix is, and point to it from the other.
 
 Each entry: what was seen, the cause (checked in the code, not guessed), the fix proposed at the time, the check
 that shows it's fixed (as in PROBLEMS.md: a test, "to write: ..." if it doesn't exist yet), and its status: open,
-partly fixed, or predicted (found by reading code or in hand-made maps, not yet seen in a map the builder made). Replica (eval/replica) builds maps from descriptions and checks them; it confirms or clears predicted
+partly fixed, or predicted (found by reading code or in hand-made maps, not yet seen in a map the builder made).
+Replica (eval/replica) builds maps from descriptions and checks them; it confirms or clears predicted
 entries. Add new entries at the top of "Entries"; remove an entry when its check passes.
 
 ## Patterns
@@ -35,8 +36,8 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
 - **Proposed fix:** the tries cover the place, not the story: at least one try per basic of each room (the fridge:
   "get <what's usually in it>"; the stove: "cook something"; the sink: "wash a dish"), and what each container
   holds is what that place has (a family fridge: milk, juice, eggs), made with make_object when missing.
-- **Check:** replica (`uv run python ../eval/replica/run.py --only breakfast`, then the full run): "get the milk from the fridge",
-  "pour myself some cereal" and "make toast" pass, and player tries overall go up from 40 of 61.
+- **Check:** replica (`uv run python ../eval/replica/run.py --only breakfast`, then the full run): "get the milk
+  from the fridge", "pour myself some cereal" and "make toast" pass, and player tries overall go up from 40 of 61.
 - **Status:** open
 
 ### try_scenario wants one particular seat: Nora at her table, on the other chair, is flagged
@@ -47,8 +48,8 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   flags them unless they're on that object's tiles. "At a table" fits any of its chairs.
 - **Proposed fix:** the model gives every object that fits ("at her table": the table's chairs), and the check
   passes if they start on any of them.
-- **Check:** to write: a test in backend/tests that trial.py's text check passes someone "at her table"
-  on any of its chairs. Then replica (`uv run python ../eval/replica/run.py --only bar`): no such flag in the gap log.
+- **Check:** to write: a test in backend/tests that trial.py's text check passes someone "at her table" on any of
+  its chairs. Then replica (`uv run python ../eval/replica/run.py --only bar`): no such flag in the gap log.
 - **Status:** open
 
 ### change_person `holding` on the player "didn't stick" in try_scenario
@@ -61,8 +62,8 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   (`if c.is_player: continue`), so it may be that the check never saw what the player holds.
 - **Proposed fix:** reproduce in a builder session (change_person on "you" with holding, then try_scenario) before
   changing anything.
-- **Check:** to write: a test in backend/tests that runs change_person on "you" with `holding`, then
-  try_scenario, and finds the player holding it. It has to fail first, or the problem isn't reproduced.
+- **Check:** to write: a test in backend/tests that runs change_person on "you" with `holding`, then try_scenario,
+  and finds the player holding it. It has to fail first, or the problem isn't reproduced.
 - **Status:** predicted
 
 ### set_needs finds the uses that fill a need by words in their labels
@@ -72,6 +73,6 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
   under CLAUDE.md "No word-matching" (a use called "Have a bite of" fills nothing).
 - **Proposed fix:** a need names uses by reference, like plan steps ("<kind>:<use label>" or a category), or
   uses say which need they fill (an effect `fills: "hunger"`), checked when set.
-- **Check:** to write: a test in backend/tests that a use with no need's word in its label ("Have a bite
-  of {the}") fills hunger because it says so, and that `engine.fill_needs` no longer reads labels.
+- **Check:** to write: a test in backend/tests that a use with no need's word in its label ("Have a bite of {the}")
+  fills hunger because it says so, and that `engine.fill_needs` no longer reads labels.
 - **Status:** open: changes how needs work, so not done with the builder fixes.

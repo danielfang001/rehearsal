@@ -22,12 +22,12 @@ details: music that isn't playing, a roll nobody had. No open entries; the gener
 - General fix in sight: the prompt states what's absent as well as what's there ("quiet: no TV or music on"),
   and a check after the scene catches lines naming things that don't exist (as the object check does now).
 
-**name matching: code decides by reading words.** Code turns a name or a piece of text into a choice (a kind,
-a use, a person) by comparing words: equal, ends with, contains. It works for the names its author thought of and
-breaks on the rest ("a pint" isn't a beer, "an apple pie" would be an apple). Done: a thing's kind from its
-name (`things.kind_for`). Found by reading code, still open: label conditions in the catalog (`When.label`), finding held things
-by substring (`things.find_held`, `uses.held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a use's
-label, the area-name floor colours in the browser.
+**name matching: code decides by reading words.** Code turns a name or a piece of text into a choice (a kind, a use,
+a person) by comparing words: equal, ends with, contains. It works for the names its author thought of and breaks on
+the rest ("a pint" isn't a beer, "an apple pie" would be an apple). Done: a thing's kind from its name
+(`things.kind_for`). Found by reading code, still open: label conditions in the catalog (`When.label`), finding held
+things by substring (`things.find_held`, `uses.held`), `GONE` words, `ANIMAL_SOUND`, needs filled by words in a
+use's label, the area-name floor colours in the browser.
 - General fix (started): `pick.pick` asks a small model (Haiku) to choose one of a list by meaning, checks the
   answer is on the list, and sends it back if not. Where a model wrote the words in the first place, it should
   choose from the list itself instead.
@@ -63,8 +63,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Proposed fix:** give the use effects that write the words onto the board (go there, a minute, the board's
   condition or a note: "says: SPRINT PLAN"), so anyone can do it and others can read it. Then check base.json for
   other prefill-only uses.
-- **Check:** `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_office.py -k whiteboard`) passes 3 of 3. To write: a test in
-  backend/tests that every use in base.json is offered to the planner (none with only a `prefill`).
+- **Check:** freedom (`cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_office.py -k whiteboard`)
+  passes 3 of 3. To write: a test in backend/tests that every use in base.json is offered to the planner (none with
+  only a `prefill`).
 - **Status:** open
 
 ### The TV can't be turned down, the window can't be opened
@@ -76,8 +77,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Proposed fix:** a TV volume (states quiet/loud, or a use per step, with the sound's reach following it); a
   window that opens and closes (states, and open lets sound through, like a door). The replica tries list
   more of these as they come up.
-- **Check:** replica (`uv run python ../eval/replica/run.py --only hospital,dorm`): "turn down the TV" and "open the window" pass.
-  To write: freedom tests `test_hospital.py::test_turn_down_his_tv` and one that opens a window.
+- **Check:** replica (`uv run python ../eval/replica/run.py --only hospital,dorm`): "turn down the TV" and "open the
+  window" pass. To write: freedom tests `test_hospital.py::test_turn_down_his_tv` and one that opens a window.
 - **Status:** open
 
 ### Nobody can start lying in bed: Grandpa starts on the visitor's chair
@@ -91,9 +92,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   someone sitting (a seat that's for lying, with its own posture on the map).
 - **Seen again:** 2026-12-17, replica second run (dorm): "sit on my bed" refused: "Your bed can only be lain on, not
   sat on". People sit on the edge of a bed all the time; the same seat fix covers it.
-- **Check:** replica (`uv run python ../eval/replica/run.py --only hospital,dorm`): "sit in the chair next to Grandpa's bed" (Walt
-  starts in his bed) and "sit on my bed" pass. To write: a test in backend/tests that a person who starts at a bed
-  starts in it.
+- **Check:** replica (`uv run python ../eval/replica/run.py --only hospital,dorm`): "sit in the chair next to
+  Grandpa's bed" (Walt starts in his bed) and "sit on my bed" pass. To write: a test in backend/tests that a person
+  who starts at a bed starts in it.
 - **Status:** open
 
 ### "Priya puts the cheese knife down" with nothing in her hands, logged as done
@@ -108,8 +109,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Proposed fix:** `uses.problems` also checks `if_holding` (and `if_state`) against the person when the step is
   planned, so the planner hears "Priya isn't holding anything" and fixes or drops the step.
 - **User's comment (2026-12-16):** the proposed fix is reasonable.
-- **Check:** to write: a test in backend/tests that `uses.problems` sends back "Put down {held}" for
-  someone holding nothing. Then `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_others.py -k priya_sits`) 3 of 3 with no put-down on empty hands.
+- **Check:** to write: a test in backend/tests that `uses.problems` sends back "Put down {held}" for someone holding
+  nothing. Then freedom (`cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_others.py -k priya_sits`)
+  3 of 3 with no put-down on empty hands.
 - **Status:** open
 
 ### "Mom opens the oven a crack" logged as done, planned as "wait"
@@ -117,7 +119,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   crack and peers at the turkey" was planned as `use=wait` at the stove and logged. There's no oven object. In run
   1 the same kind of beat ("opens the oven and bastes the turkey again") was refused.
 - **Tags:** missing freedom, fake success
-- **Cause:** the map doesn't have what people do there. Across all of that night's freedom runs, the beats planned as
+- **Cause:** the map doesn't have what people do there. Across all of that night's freedom runs, the beats planned
+  as
   "act" or "wait" that name an object are nearly all about things Thanksgiving doesn't have: Mom's oven, turkey,
   gravy pot and spoon; Priya's cheese, crackers and platter; Nora's drinks (bar); Tom's tea towel (studio). Where
   the thing exists with a use (the TV, doors, beers, coffee), the planner used it every time. With no use to
@@ -129,9 +132,9 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   on "act"/"wait" would only turn these into refusals, so Mom would stand still and talk; add it after the objects.
 - **User's comment (2026-12-16):** the cause isn't that we allow "wait"; it's that the game lacks the freedom, so
   the model thinks it can only use wait.
-- **Check:** replica (`uv run python ../eval/replica/run.py --only thanksgiving`): "open the oven and check the turkey" passes. To
-  write: a freedom test where Mom and Priya work in the kitchen, passing when none of their beats that name an
-  object is planned as "act" or "wait", 3 of 3.
+- **Check:** replica (`uv run python ../eval/replica/run.py --only thanksgiving`): "open the oven and check the
+  turkey" passes. To write: a freedom test where Mom and Priya work in the kitchen, passing when none of their beats
+  that name an object is planned as "act" or "wait", 3 of 3.
 - **Status:** partly fixed (2026-12-17): the catalog has an oven (open, close, check what's in it), a turkey
   (baste, carve), a pot (stir, taste), a pan, a fridge, a sink and plates, and Thanksgiving's kitchen has them,
   with the turkey in the oven. Priya's cheese board isn't there yet. Freedom tests not run again yet.
@@ -143,8 +146,8 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   side of the door; the next step closed it with you still outside. The log says you stepped in.
 - **Proposed fix:** a door step whose words go in, step in, go through or walk out counts as `through`, checked
   after the planner like `check_plan` does for "next to".
-- **Check:** `cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_office.py -k knock_go_in`) passes 3 of 3: you end inside Dana's
-  office with the door shut.
+- **Check:** freedom (`cd backend && FREEDOM_RUNS=3 uv run pytest ../eval/freedom/test_office.py -k knock_go_in`)
+  passes 3 of 3: you end inside Dana's office with the door shut.
 - **Status:** open
 
 ### Minor breaks for someone whose normal mood is low
@@ -153,6 +156,6 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Cause:** a minor break can come whenever mood is below 35 (`state.BREAKS`). Someone built glum, base mood
   30, would break about every 30 game minutes all evening. No current scenario starts anyone that low.
 - **Proposed fix:** breaks count from the person's own base mood (for example 20 below it), not fixed numbers.
-- **Check:** to write: a test in backend/tests that someone with base mood 30 and nothing going wrong has
-  no break in 2 game hours.
+- **Check:** to write: a test in backend/tests that someone with base mood 30 and nothing going wrong has no break
+  in 2 game hours.
 - **Status:** predicted, not seen: found by reading the code, and no scenario starts anyone below 35. Wait for play.
