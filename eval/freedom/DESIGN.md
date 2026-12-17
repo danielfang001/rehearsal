@@ -43,8 +43,8 @@ def test_hand_dad_a_beer(play):
 
 ## The maps
 
-Our own, in `scenarios/`, in the layout format (rooms in rows, doors, furniture by room and place; see the top of
-`backend/src/rehearsal/layout.py`).
+Our own, in `scenarios/`, in the layout format (rooms in rows, doors, furniture by room and place; see "Layouts" in
+docs/MECHANISMS.md).
 
 **Make a new map with the builder, then change it by hand.** Describe the place to the game's builder agent
 (the way eval/replay runs it, `_builder` in `eval/replay/stages.py`), save its scenario here, then edit what the
