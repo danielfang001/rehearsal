@@ -109,8 +109,10 @@ def nearest_free(w: World, target: Tile, mover: str) -> Tile | None:
 
 def resolve(w: World, where: str, mover: str) -> Tile | None:
     """Turn a place name into a free tile. Accepts a landmark ("coffee_machine"), an area
-    ("kitchen"), "near:<character id>", or "tile:x,y"."""
+    ("kitchen" or "area:kitchen"), "at:<object id>", "near:<character id>", or "tile:x,y"."""
     where = where.strip()
+    if where.startswith("area:"):  # the same as the plain name; tools and prompts have offered both
+        where = where[5:]
     if not where:
         return None
     toward = None

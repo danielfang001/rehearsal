@@ -2733,3 +2733,68 @@ def test_the_builder_cant_finish_with_problems_left(monkeypatch):
     log = (draft.GAPS_DIR / "gaps.jsonl").read_text()
     assert '"kind": "left at finish"' in log and "not tried since the last change" in log
     assert draft.problems_left(s2.draft) and s2.draft.world()[0] is not None  # problems, but it can be played
+
+
+def test_what_someone_starts_holding_is_a_real_kind():
+    """change_person `holding` takes kinds ("a phone", "Dad's lighter"); words with no kind ("two drinks") are
+    sent back, since they'd become a "thing" no use can find. "area:<name>" is a place like the plain name."""
+    from rehearsal import draft
+    from rehearsal.world_map import resolve
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    assert d.run("change_person", {"id": "marcus", "holding": ["his phone"]})[1]
+    msg, ok = d.run("change_person", {"id": "priya", "holding": ["two drinks"]})[:2]
+    assert not ok and "'two drinks'" in msg
+    w = server.load_scenario("thanksgiving")
+    assert resolve(w, "area:kitchen", "mom") == resolve(w, "kitchen", "mom") is not None
+
+
+def test_the_builder_keeps_one_conversation_per_build(monkeypatch):
+    """The first request starts a claude conversation, later ones resume it (it remembers what it did and why);
+    one that can't be resumed starts again with the recent chat. Later prompts say the draft exists."""
+    from rehearsal import agent
+    s = agent.BuildSession("cli")
+    s.draft.data = json.loads(json.dumps(server.load_scenario("roommates").model_dump(mode="json")))
+    for c in s.draft.data["characters"]:
+        c["when_upset"] = "goes quiet"
+    runs = []
+    gone = {"fail": False}
+
+    def fake_run(prompt, session):
+        runs.append((prompt, session))
+        if gone["fail"] and session[0] == "--resume":
+            raise RuntimeError("No conversation found")
+        s._say("agent", "ok")
+    monkeypatch.setattr(s, "_claude_run", fake_run)
+    s.running = True
+    s.chat.append(agent.Message(who="you", text="make it a Friday"))
+    s._run("make it a Friday")
+    s.chat.append(agent.Message(who="you", text="add a plant"))
+    s._run("add a plant")
+    (p1, s1), (p2, s2) = runs
+    assert s1[0] == "--session-id" and s2 == ["--resume", s1[1]]
+    assert "THE DRAFT NOW" in p2 and "There's no draft yet" not in p2 and "EARLIER IN THIS CONVERSATION" not in p2
+    gone["fail"] = True
+    s.chat.append(agent.Message(who="you", text="add a lamp"))
+    s._run("add a lamp")
+    assert runs[-2][1][0] == "--resume" and runs[-1][1][0] == "--session-id" and runs[-1][1][1] != s1[1]
+    assert "EARLIER IN THIS CONVERSATION" in runs[-1][0] and "add a plant" in runs[-1][0]
+
+
+def test_the_builder_cant_set_states_or_event_places_that_dont_exist():
+    """A state an object's kind doesn't have, a mood rule's state likewise, and an event at or moving someone to
+    a place that isn't on the map are sent back, never saved."""
+    from rehearsal import draft
+    d = draft.Draft()
+    d.data = json.loads(json.dumps(server.load_scenario("thanksgiving").model_dump(mode="json")))
+    msg, ok = d.run("change_furniture", {"id": "tv15", "state": "playing"})[:2]
+    assert not ok and "no state 'playing'" in msg and "off, on" in msg
+    assert d.run("change_furniture", {"id": "tv15", "state": "off"})[1]
+    msg, ok = d.run("set_bothers", {"person": "nani", "bothers": [{"label": "TV blaring", "mood": -3, "near": "tv", "state": "loud"}]})[:2]
+    assert not ok and "no state 'loud'" in msg
+    ev = {"id": "timer", "earliest_minute": 5, "text": "The oven timer goes off.", "everyone": False, "thoughts": [], "moves": [], "needs": []}
+    msg, ok = d.run("set_event", {**ev, "at": "the_garage"})[:2]
+    assert not ok and "'the_garage'" in msg
+    msg, ok = d.run("set_event", {**ev, "at": "oven", "moves": [{"character": "mom", "place": "the moon"}]})[:2]
+    assert not ok and "can't go to 'the moon'" in msg
+    assert d.run("set_event", {**ev, "at": "oven", "moves": [{"character": "mom", "place": "at:oven"}]})[1]

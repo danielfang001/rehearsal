@@ -326,6 +326,14 @@ def _in_map(room: Room, ts) -> None:
         raise ValueError(f"{list(bad[0])} is off the map ({room.width}x{room.height}); grow it with resize_map")
 
 
+def _check_state(kind: str, state: str) -> None:
+    """A state given for an object must be one its kind has: anything else matches no use and no mood rule."""
+    k = KINDS.get(kind)
+    if state and k is not None and state not in k.states:
+        raise ValueError(f"a {kind} has no state {state!r}" + (f" (its states: {', '.join(k.states)})" if k.states else
+                                                                " (it has no states)"))
+
+
 def _unique_id(room: Room, base: str) -> str:
     base = _slug(base) or "thing"
     ids = {f.id for f in room.furniture}
@@ -602,6 +610,7 @@ def change_door(d: Draft, a: DoorChange) -> str:
     f = _furn(room, a.id)
     if not in_wall(f):
         raise ValueError(f"{a.id} isn't a door")
+    _check_state(f.kind, a.state)
     if a.remove:
         room.furniture.remove(f)
     else:
@@ -636,6 +645,7 @@ def place_furniture(d: Draft, a: PlaceFurniture) -> str:
     if kind not in catalog.KINDS:
         raise ValueError(f"there's no kind of object called {a.kind}: make it first with make_object, or use one of "
                          + ", ".join(sorted(catalog.KINDS)))
+    _check_state(kind, a.state)
     size = tuple(a.size[:2]) if len(a.size) >= 2 else DEFAULT_SIZE.get(kind, (1, 1))
     if a.tile:
         f = Furniture(id=_unique_id(room, a.id or a.label.removeprefix("the ") or kind), kind=kind, x=a.tile[0], y=a.tile[1],
@@ -685,6 +695,7 @@ class FurnChange(BaseModel):
 def change_furniture(d: Draft, a: FurnChange) -> str:
     room = d.room()
     f = _furn(room, a.id)
+    _check_state(f.kind, a.state)
     riders = _on(room, f)  # things standing on it go where it goes
     if a.remove:
         for g in [f, *riders]:
@@ -839,7 +850,7 @@ class PersonChange(BaseModel):
     start: str = ""
     looks: Looks | None = None  # only the parts given change: {"hair": "bun"}, {"glasses": true}
     profile: str = ""  # link this person to a character in the library
-    holding: list[str] = []  # what they have in their hands at the start: ["a coffee"] (a set-up can leave
+    holding: list[str] = []  # what they have in their hands at the start, each a kind: ["a phone"] (a set-up can leave
     # something they need elsewhere on the map instead: the lighter on the counter, so they go back for it)
     when_upset: str = ""  # for someone with no character file: what they do when upset, a little and a lot
     unsaid: str = ""  # ...and what they never say out loud
@@ -867,6 +878,12 @@ def change_person(d: Draft, a: PersonChange) -> str:
     if a.traits:
         c["traits"] = a.traits
     if a.holding:
+        from rehearsal.things import kind_for
+        unknown = [h for h in a.holding if kind_for(h)[0] == "thing"]
+        if unknown:
+            raise ValueError(f"nothing in the catalog is {', '.join(repr(h) for h in unknown)}: hold a kind the catalog "
+                             "has (\"a phone\", \"Dad's lighter\", \"a beer\"), one at a time per hand, or make it with "
+                             "make_object first")
         c["holding"] = a.holding
     if a.conditions:
         bad = sorted({s for x in a.conditions for s in x.effects if s not in STATS})
@@ -1019,6 +1036,11 @@ def set_bothers(d: Draft, a: BothersSet) -> str:
             problems.append(f"{b.label}: no area {b.area!r} (areas: {', '.join(sorted(areas))})")
         if b.state and not b.near:
             problems.append(f"{b.label}: `state` needs `near`")
+        elif b.state:
+            kinds = {f.kind for f in w.room.furniture if b.near in (f.id, f.kind)}
+            if kinds and not any(b.state in KINDS[k].states for k in kinds if k in KINDS):
+                problems.append(f"{b.label}: {b.near} has no state {b.state!r} (its states: "
+                                + ", ".join(dict.fromkeys(x for k in kinds if k in KINDS for x in KINDS[k].states)) + ")")
     if problems:
         raise ValueError("; ".join(problems))
     c["bothers"] = [b.model_dump(exclude_defaults=True) | {"label": b.label, "mood": max(-10, min(10, b.mood))}
@@ -1108,6 +1130,18 @@ def set_opinion(d: Draft, a: Opinion) -> str:
 @tool(Event, "Add an event that might happen during the scene, or replace one with the same id. Ordinary things "
              "(a phone call, someone dropping by), not big drama.")
 def set_event(d: Draft, a: Event) -> str:
+    from rehearsal.storyteller import place
+    from rehearsal.world_map import resolve
+    w, _ = d.world()
+    ids = {c["id"] for c in d.data.get("characters", [])}
+    problems = [f"no person {x.character!r}" for x in [*a.thoughts, *a.moves] if x.character not in ids]
+    if w is not None:
+        if a.at and place(w, a.at) is None:
+            problems.append(f"`at` {a.at!r} isn't an object, landmark or area on the map")
+        problems += [f"{m.character} can't go to {m.place!r}: not a place on the map" for m in a.moves
+                     if m.character in ids and resolve(w, m.place, m.character) is None]
+    if problems:
+        raise ValueError("; ".join(problems))
     events = [e for e in d.data.get("events", []) if e["id"] != _slug(a.id)]
     d.data = _apply_people({**d.data, "events": []}, None, [], [], [a])
     d.data["events"] = events + d.data["events"]

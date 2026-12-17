@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 from pydantic import BaseModel
 
@@ -193,6 +194,8 @@ class BuildSession:
         self._answer: str | None = None
         self._answered = threading.Event()
         self._proc: subprocess.Popen | None = None
+        self.session_id = ""  # the build's claude conversation, kept across requests
+        self._fresh = ""
 
     def _say(self, who: str, text: str) -> None:
         self.chat.append(Message(who=who, text=text, after=len(self.draft.steps)))
@@ -240,6 +243,7 @@ class BuildSession:
                 self._mock(text)
             else:
                 version = self.draft.version
+                self._fresh = self._prompt(text, fresh=True)  # in case the conversation can't be resumed
                 self._claude(self._prompt(text))
                 if self.draft.version != version:  # it changed the scenario: it can't finish with problems left
                     self._finish()
@@ -266,14 +270,31 @@ class BuildSession:
         for p in problems_left(self.draft):
             log_gap(self.draft, {"kind": "left at finish", "problem": p})
 
-    def _prompt(self, text: str) -> str:
-        recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1])
-        has_draft = bool(self.draft.data.get("layout"))
+    def _prompt(self, text: str, fresh: bool = False) -> str:
+        """A request for the builder. A new conversation (no session yet, or `fresh`) also gets the recent chat;
+        a resumed one remembers it. Both get the draft as it is now: the user may have edited it by hand."""
+        recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1]) if fresh or not self.session_id else ""
+        has_draft = bool(self.draft.data.get("room"))
         return ((f"EARLIER IN THIS CONVERSATION:\n{recent}\n\n" if recent else "")
                 + (f"THE DRAFT NOW:\n{look(self.draft)}\n\n" if has_draft else "There's no draft yet.\n\n")
                 + f"THEIR REQUEST:\n{text}")
 
     def _claude(self, prompt: str) -> None:
+        """One builder run, in the build's one conversation (resumed, so it remembers what it did and why). If
+        the conversation can't be resumed (the server restarted, the session is gone), a new one starts with
+        `self._fresh`, the request with the recent chat."""
+        if self.session_id:
+            said = len(self.chat)
+            try:
+                return self._claude_run(prompt, ["--resume", self.session_id])
+            except RuntimeError:
+                if len(self.chat) != said or not self._fresh:  # it got going: a real failure
+                    raise
+                prompt = self._fresh
+        self.session_id = str(uuid.uuid4())
+        self._claude_run(prompt, ["--session-id", self.session_id])
+
+    def _claude_run(self, prompt: str, session: list[str]) -> None:
         config = {"mcpServers": {"rehearsal": {"command": sys.executable, "args": ["-m", "rehearsal.mcp_tools"],
                                                "env": {"REHEARSAL_URL": self.url, "PYTHONPATH": os.pathsep.join(sys.path)}}}}
         with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
@@ -281,7 +302,7 @@ class BuildSession:
         cmd = ["claude", "-p", "--model", "opus", "--effort", "medium", "--system-prompt", AGENT_SYSTEM,
                "--mcp-config", f.name, "--strict-mcp-config", "--allowedTools", TOOLS, "--tools", "",
                "--output-format", "stream-json", "--verbose", "--disable-slash-commands",
-               "--setting-sources", "", "--no-session-persistence"]
+               "--setting-sources", "", *session]
         env = {**os.environ, "MCP_TOOL_TIMEOUT": "600000"}  # try_scenario and set_routines plan with the model
         self._proc = subprocess.Popen(cmd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         self._proc.stdin.write(prompt)
@@ -304,7 +325,7 @@ class BuildSession:
 
     def _mock(self, text: str) -> None:
         """Offline: a fixed small office, built with the same tools (for tests and the mock backend)."""
-        if not self.draft.data.get("layout"):
+        if not self.draft.data.get("room"):
             self.draft.run("set_layout", MOCK_LAYOUT)
             self.draft.run("set_story", MOCK_PEOPLE["story"])
             for p in MOCK_PEOPLE["people"]:

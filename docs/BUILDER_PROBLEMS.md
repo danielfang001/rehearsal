@@ -24,6 +24,36 @@ doesn't have, or has in another state. Entries: text not checked against the map
 
 ## Entries
 
+### Tools let values into the world that match nothing: states, event places, what people hold
+- **Seen:** 2026-12-17, reading every builder tool after replica part 1 (step 8 of the builder plan).
+- **Tags:** builder tools
+- **Cause:** `place_furniture`, `change_furniture`, `change_door` took any `state` ("playing" for a TV, which no
+  use or mood rule matches); `set_bothers` took any `state` for `near`; `set_event` took any `at` (an unknown
+  one silently became an event with no place, storyteller.fire) and any place in `moves`; `change_person
+  holding` took any words ("two drinks" became a "thing" no use can find, things.kind_for).
+- **Fix:** each is checked and sent back with what's allowed: the kind's states, places that resolve on the map,
+  people who exist, kinds the catalog has.
+- **Status:** fixed (2026-12-17)
+
+### set_needs finds the uses that fill a need by words in their labels
+- **Seen:** 2026-12-17, the same reading.
+- **Tags:** builder tools, word matching
+- **Cause:** `Need.filled_by` is "words of uses that fill it" (["Eat"]), matched against use labels: a debt
+  under CLAUDE.md "No word-matching" (a use called "Have a bite of" fills nothing).
+- **Proposed fix:** a need names uses by reference, like plan steps ("<kind>:<use label>" or a category), or
+  uses say which need they fill (an effect `fills: "hunger"`), checked when set.
+- **Status:** open: changes how needs work, so not done with the builder fixes.
+
+### Later requests told the builder there was no draft, and it forgot its own work
+- **Seen:** 2026-12-17, reading agent.py for step 7 of the builder plan.
+- **Tags:** builder tools
+- **Cause:** `BuildSession._prompt` looked for `data["layout"]`, but a draft keeps its map in `data["room"]`
+  (set_layout saves only the room), so every request after the first said "There's no draft yet." Each request
+  was also a new `claude -p --no-session-persistence` run that saw only the last 11 chat lines.
+- **Fix:** the prompt checks `room`; one claude conversation per build (`--session-id`, then `--resume`), so
+  the builder remembers what it did and why; if it can't be resumed, a new one starts with the recent chat.
+- **Status:** fixed (2026-12-17)
+
 ### The builder could finish with problems left, and tell the user how the system works
 - **Seen:** 2026-12-17, reading agent.py after replica part 1: the builder's "is it ready" message came before any
   check, and nothing stopped it from finishing while `look` listed problems. Its instructions also invited "things
@@ -81,7 +111,8 @@ doesn't have, or has in another state. Entries: text not checked against the map
   `world_map.resolve` reads only `tile:`, `at:`, `near:` and a plain area name. No `area:` case.
 - **Proposed fix:** make the two agree: either `resolve` reads `area:<name>`, or the description says a plain area
   name. One list of place forms that both the tool description and `resolve` use.
-- **Status:** open
+- **Status:** fixed (2026-12-17): `resolve` reads "area:<name>" as the plain name, and set_routines no longer
+  takes places at all (the planner writes them).
 
 ### No check that the builder's map works for what people do in it
 - **Seen:** 2026-12-16, freedom tests: every gap above showed up only when a scene ran. Nothing the builder does
