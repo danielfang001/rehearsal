@@ -64,3 +64,5 @@ contradicts and fix that too.
 
 Text the model reads is not a comment: docstrings on pydantic models (they become the schema's descriptions),
 `Field(description=...)`, tool descriptions and prompts. Keep those, and write them as prompts.
+How to fill a field Claude fills in ("-1 if unknown", "empty keeps it") goes in its `Field(description=...)`,
+never in a `#` comment: Python drops comments, so Claude never sees them.
