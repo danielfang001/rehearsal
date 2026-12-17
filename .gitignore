@@ -10,3 +10,6 @@ playthrough/
 backend/leaks/
 backend/gaps/
 backend/catalog/mine/
+
+# agents' own checkouts
+.claude/worktrees/
