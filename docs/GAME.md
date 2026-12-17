@@ -1,5 +1,7 @@
 # Rehearsal as a game
 
+How to build it without hard-coding each mode: [GAME_FRAMEWORK.md](GAME_FRAMEWORK.md).
+
 A design for turning Rehearsal into something people play for fun, with a campaign and other modes, built on
 what the engine already does. Written 2026-12-17 as research: an ideal to steer toward, not a spec. Where the
 engine can't do something yet, the doc says so in "What it needs".
