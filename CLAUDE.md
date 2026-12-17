@@ -26,10 +26,13 @@ When something goes wrong in play, tell the user in this format, in as few words
 - **Problem:** what the player saw.
 - **Cause:** checked in the code, not guessed.
 - **Fix:** what would change.
+- **Check:** how we'll know it's fixed: a test in backend/tests if the cause is in code, otherwise a named freedom or
+  replica test (and how many runs must pass) or a playthrough step. Say if it still has to be written.
 - **Now or later:** fix now when the fix is general (it fixes a whole kind of problem, not one line of one scene)
   or the game is broken without it, and say why. Otherwise it waits in docs/PROBLEMS.md, and say why it can wait.
 
-Either way, add it to docs/PROBLEMS.md (fixed ones too, so the patterns stay complete).
+Either way, add it to docs/PROBLEMS.md with its check. Remove an entry once its check passes (git keeps the
+history); keep the pattern's general fix.
 
 ## No word-matching
 
