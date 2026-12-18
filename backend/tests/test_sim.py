@@ -1987,6 +1987,23 @@ def test_mood_from_a_nearby_object_needs_the_same_floor():
     assert holds(w, kid, s)
 
 
+def test_a_hand_written_layout_says_what_a_container_holds():
+    """Freedom maps are layouts: their fridge lists its own contents; the model's layout schema doesn't offer it."""
+    from rehearsal import things
+    from rehearsal.layout import Layout, build
+    from rehearsal.state import World
+    lay = json.loads(json.dumps(OFFICE_LAYOUT))
+    lay["furniture"].append({"kind": "fridge", "room": "kitchen", "place": "center", "id": "fridge",
+                             "contains": {"water": 3}})
+    room, _ = build(Layout.model_validate(lay))
+    fridge = next(f for f in room.furniture if f.id == "fridge")
+    assert fridge.contains == {"water": 3}
+    w = World(scenario_id="t", title="t", premise="", setting="", player_goal="", room=room, characters=[])
+    things.set_up(w)
+    assert [o.kind for o in things.inside(w, fridge)] == ["water"] * 3
+    assert "contains" not in json.dumps(Layout.model_json_schema())
+
+
 def test_containers_start_with_their_kind_or_their_own_contents():
     """A scenario's own contents win over the kind's; a "filled" mark counts in saves, not in scenarios."""
     from rehearsal import draft, things

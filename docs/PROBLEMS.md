@@ -72,14 +72,17 @@ This and fake success are what the freedom tests (eval/freedom) look for.
   test_soda_from_the_fridge_then_bin_the_can and test_put_the_sandwich_back_in_the_fridge refused: "The fridge
   only has beers and waters, no sandwich." The refusals are honest: those fridges hold only that.
 - **Tags:** test fix
-- **Cause:** PR #7 made `fridge` its own kind with `contains: {beer: 2, water: 2}` (catalog/base.json). Before, it
-  was an alias of `counter`, whose "Get something from {the}" handed over "a drink". The freedom maps
-  (eval/freedom/scenarios: office, studio, roommates) don't say what their fridges hold, so they get the default.
-  There are no soda or sandwich kinds to put in them.
-- **Proposed fix:** add soda and sandwich kinds, and give those maps' fridges `contains` with them.
-- **Check:** the four tests pass, 3 runs each (`FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k "fridge or
-  cold_drink"`).
-- **Status:** open
+- **Cause:** the freedom catalog (eval/freedom/catalog/kinds.json) has its own fridge holding soda and sandwiches.
+  PR #7 added a built-in fridge (beer and water), and a kind in catalog/mine with a built-in name is skipped
+  without a word (`catalog.add_entries`), so the test maps got the built-in one. The same happened to the freedom
+  stove, sink, toilet and phone; their tests still pass on the built-in kinds. The roommates test asked for a soda
+  when its kitchen had no fridge; now it has one, with beer and water.
+- **Proposed fix:** a hand-written layout can say what a container holds (`contains`, not offered to the model);
+  the office and studio fridges list soda and sandwiches; the shadowed kinds leave the freedom catalog; a kind in
+  catalog/mine with a built-in name is logged when skipped; the roommates test asks for a cold drink.
+- **Check:** backend test `test_a_hand_written_layout_says_what_a_container_holds`; the four tests pass, 3 runs
+  each (`FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k "fridge or cold_drink or sandwich"`).
+- **Status:** fixed in code; the freedom check is still to run.
 
 ### Dana is handed a coffee that doesn't exist
 - **Seen:** v0.0.1 freedom run, test_bring_dana_a_coffee: "Make a coffee for Dana" at the counter was cut by an

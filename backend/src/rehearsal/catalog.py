@@ -629,6 +629,8 @@ def reload() -> None:
     for p in sorted(MINE.glob("*.json")) if MINE.exists() else []:
         try:
             d = json.loads(p.read_text())
+            for n in sorted(set(d.get("objects") or {}) & BASE):
+                logging.getLogger("rehearsal").warning("catalog/mine/%s: %s is built in, so this one is skipped", p.name, n)
             add_entries(d.get("objects"), d.get("tiles"))
             for kind, cat in (d.get("sorted") or {}).items():
                 cat = current(cat)
