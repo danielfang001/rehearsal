@@ -87,7 +87,10 @@ She finishes it.                 apple_1 condition: "gone"   (its first finishin
   "missing two slices", a vase "cracked".
 - It's shown wherever the object is: "Grandma holds an apple (half-eaten)" in prompts, on her card, in the
   object's hover text. Someone who comes in later sees the half-eaten apple on the table.
-- It replaces `done_with`. A use can set it too (Eat on a whole apple sets "gone").
+- It replaces `done_with`. Only a plan step sets it, never a use: a use is a change the game acts on, a condition
+  is one it only shows. Drinking half a beer is "act" with `conditions: {"beer_1": "half drunk"}`, no use.
+- When a rule later needs it ("Reheat {the}" only when "cold"), the writer adds the state, and objects whose
+  condition means it ("gone cold") are moved into the state by a small model (`writer.move_conditions`).
 - When the game does need to act on something, that's a state with rules, in the catalog, as now.
 
 ## Uses every portable thing gets for free

@@ -20,7 +20,7 @@ RUN = HERE / "runs" / os.environ.get("LAB_RUN", time.strftime("%Y-%m-%d_%H%M"))
 os.environ.setdefault("REHEARSAL_PLAYED", str(RUN / "played.json"))  # what the writer makes stays with the run
 import lab  # noqa: E402
 from game import Game  # noqa: E402
-from rehearsal import actions, catalog, uses, writer  # noqa: E402
+from rehearsal import actions, catalog, writer  # noqa: E402
 from rehearsal.actions import PlayerAction  # noqa: E402
 from rehearsal.scenes import MockDirector  # noqa: E402
 
@@ -58,10 +58,6 @@ def fresh() -> Game:
         c.routines = []
         c.errand = None
     return g
-
-
-def asked(p) -> list[str]:
-    return [s.use[len(uses.NEW):].replace(":", ": ", 1) for s in p.steps if s.use.startswith(uses.NEW)]
 
 
 def play(g: Game, p) -> None:

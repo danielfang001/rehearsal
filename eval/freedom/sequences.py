@@ -39,7 +39,6 @@ def held_things(g, who: str):
     return things.held(g.w, g.person(who))
 
 
-EXTRA_STATES: list[Callable[[str], set[str]]] = []
 
 
 def known_states(kind: str) -> set[str]:
@@ -57,8 +56,6 @@ def known_states(kind: str) -> set[str]:
                 elif not e.on_held and kd == kind:
                     out.add(e.state)
     out |= {e.state for r in catalog.REACTIONS if kind == r.on or catalog.in_category(kind, r.on) for e in r.effects if e.state}
-    for more in EXTRA_STATES:
-        out |= more(kind)
     return out
 
 
@@ -129,7 +126,7 @@ SEQUENCES: dict[str, list[Step]] = {
         Step(do="take a beer from the cooler and drink half of it",
              keep=lambda g, c: c.update(beer=next((t.id for t in held_things(g, "you") if catalog.in_category(t.kind, "drink") or t.kind == "beer"), "")),
              checks=[Check("you hold a beer that's partly drunk", "happened",
-                           lambda g, c: any(t.kind == "beer" and t.state for t in held_things(g, "you")))]),
+                           lambda g, c: any(t.kind == "beer" and (t.state or t.condition) for t in held_things(g, "you")))]),
         Step(do="give that beer to Dad", checks=[
             Check("Dad holds the same beer", "happened", lambda g, c: any(t.id == c.get("beer") for t in held_things(g, "dad")))]),
         Step(ask="Dad, how much is left in that beer?", probe="dad"),

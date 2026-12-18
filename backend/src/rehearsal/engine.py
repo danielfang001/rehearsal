@@ -208,8 +208,10 @@ def _bring_out(w: World, items, c) -> None:
 
 def _conditions(w: World, changes, c=None) -> None:
     from rehearsal import things
+    from rehearsal.uses import HELD, matches
     for ch in changes:
-        t = things.find(w, ch.thing)
+        want = ch.thing.removeprefix(HELD) if ch.thing.startswith(HELD) else ""
+        t = (next((x for x in things.held(w, c) if matches(x, want)), None) if c else None) if want else things.find(w, ch.thing)
         if t:
             things.set_condition(w, t, ch.condition)
 

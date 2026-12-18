@@ -152,6 +152,11 @@ def bind(w: World, r: str, who: Character) -> tuple[str, str]:
     return (f"{t.id}:{rest}", "") if t else ("", want)
 
 
+def _bare(s: str) -> str:
+    from rehearsal.things import bare
+    return bare(s)
+
+
 def valid_held(w: World, r: str, who: Character) -> bool:
     if not r.startswith(HELD):
         return False
@@ -245,7 +250,8 @@ OWN_RULE = ('one of your own: "go" (walk to `move_to`), "say" (only talk: the wo
             'stretch, cross your arms). Handing, taking, eating, opening are never "act": they are the object\'s use')
 
 
-def problems(w: World, who: Character, name: str, use: str, move_to: str = "", says: str = "", door: str = "") -> list[str]:
+def problems(w: World, who: Character, name: str, use: str, move_to: str = "", says: str = "", door: str = "",
+             coming: set[str] = frozenset()) -> list[str]:
     """In words for the model that wrote it (CLAUDE.md, "Reject, don't patch")."""
     from rehearsal.catalog import in_wall
     from rehearsal.world_map import resolve
@@ -262,8 +268,9 @@ def problems(w: World, who: Character, name: str, use: str, move_to: str = "", s
         target, _, does = u[len(NEW):].partition(":")
         if not does.strip():
             out.append(f'{name}: {u!r} should be "new:<object id or kind>:<what the step does to it>".')
-        elif not any(f.id == target for f in [*w.room.furniture, *w.things]) and target not in KINDS:
-            out.append(f"{name}: {u!r}: {target!r} isn't an object id or a kind.")
+        elif not any(f.id == target for f in [*w.room.furniture, *w.things]) and target not in KINDS \
+                and _bare(target) not in coming:
+            out.append(f"{name}: {u!r}: {target!r} isn't an object id, a kind, or something an earlier step takes out.")
     elif u.startswith(HELD) and not valid_held(w, u, who):
         out.append(f"{name}: {u!r} isn't one of the HELD USES.")
     elif u not in OWN and not u.startswith(HELD) and not known(w, u):

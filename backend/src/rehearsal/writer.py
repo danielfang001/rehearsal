@@ -81,13 +81,16 @@ class ReactionDraft(BaseModel):
 class Rules(BaseModel):
     possible: bool = Field(description="false when the action changes nothing in the world (waving, juggling), or "
                                        "when these blocks can't do it")
-    why_not: str = Field(description="when possible is false: why")
+    why_not: str = Field(description='when possible is false: why. If it only changes how a thing is ("half drunk", '
+                                     '"pushed aside"), it\'s a condition, not a use: "a condition: <the words>"')
     missing_block: str = Field(description="when blocks can't do it: the change the engine would need, in a few "
                                            'words ("" otherwise)')
     kinds: list[KindDraft] = Field(description="new kinds your uses and reactions name; only kinds that don't exist")
     uses: list[UseDraft]
     reactions: list[ReactionDraft] = Field(description="only reactions this action really sets off and that aren't "
                                                        "there already")
+    existing: list[str] = Field([], description='uses already there that do a step (USES THEY HAVE), as "<kind>: '
+                                              '<label>"; then write no new use for that step')
 
 SYSTEM = """You extend the physics of a life sim. Someone wants to do something that no use the game has can do.
 Everything that changes in the world happens through USES on objects; a use is a list of BLOCKS the engine runs.
@@ -98,16 +101,22 @@ BLOCKS (each has one value, as a string):
 
 A use changes two objects with `on_held`. "Pour {held} on {the}" on electronics, if_holding "consumable/drink": go
 here; state "wet" (the TV); finish "" with on_held (the drink is used up).
-Prefer a state to a new kind when the thing stays what it is ("half eaten" banana, "half full" beer); use
-`becomes` when it turns into something else (an orange into a peeled orange).
+A state is something the game acts on: a use only offered in it, a reaction that fires on it, a sound it makes
+("on", "broken", "wet", "lit"). Use one when the thing stays what it is but behaves differently; use `becomes`
+when it turns into something else (an orange into a peeled orange). How a thing only looks or is ("half drunk",
+"pushed aside", "watered") is not a use at all: the planner writes that as a condition, so answer possible=false
+with why_not "a condition: <the words>".
 Every kind you name in add / becomes / make / take_out / finish must exist, or be in `kinds`.
 Nothing comes from nothing: a use that makes a new object (add, make) also uses up or changes what it's made from
 (paper `finish` on_held, then `add` "note"), unless the object already produces that kind (a sink gives water).
-If nothing here could make it, the action isn't possible.
+If nothing here could make it, the action isn't possible. Something they WILL HOLD BY THEN counts as there: if it
+isn't a kind yet, add it to `kinds` (portable) and put the use on it ("Write a note on {the}" on "scrap of paper",
+`becomes` "note").
 
 A REACTION is what happens by itself, without anyone choosing it: "wet electronics short out". Reactions run
 after every use, for everyone, forever, so write them general and true.
 
+If a use that does a step is already there (USES THEY HAVE), put it in `existing` and don't write it again.
 Don't add a use whose blocks claim less or more than the words."""
 
 
@@ -175,13 +184,70 @@ def from_nothing(blocks: list[BlockDraft], on: str, label: str) -> list[str]:
     return out
 
 
+IDLE = {"go", "wait", "noise"}
+
+
+def read_states(on: str, r: Rules | None = None) -> set[str]:
+    out: set[str] = set()
+    for t in _targets(on) or [on]:
+        k = KINDS.get(t)
+        if k:
+            raw = catalog.RAW.get(t)
+            out |= set(catalog.resolve(raw).states if raw else [])
+            out |= set(k.state_rules) | (set(k.look) if isinstance(k.look, dict) else set())
+            out |= {u.if_state for u in k.uses if u.if_state}
+        reactions = [(x.on, x.when_state, x.near, x.near_state) for x in catalog.REACTIONS] + [
+            (x.on, x.when_state, x.near, x.near_state) for x in (r.reactions if r else [])]
+        for r_on, when, near, near_state in reactions:
+            if t == r_on or in_category(t, r_on):
+                out.add(when)
+            if near and (t == near or in_category(t, near)):
+                out.add(near_state)
+    out |= {d.if_state for d in (r.uses if r else []) if d.if_state}
+    return out - {""}
+
+
+def does_nothing(d: UseDraft, r: Rules) -> str:
+    # only that is a condition, which the planner writes (docs/OBJECTS.md)
+    if any(b.block not in IDLE and not (b.block == "state" and not b.on_held) for b in d.blocks):
+        return ""
+    states = [b.value.strip() for b in d.blocks if b.block == "state"]
+    if not states:
+        return "only " + ", ".join(sorted({b.block for b in d.blocks}))
+    read = read_states(d.on, r)
+    return "" if any(x in read for x in states) else "a state nothing reads: " + ", ".join(repr(x) for x in states)
+
+
+def _lasting(effects: list[Effect]) -> list[str]:
+    return sorted(e.model_dump_json(exclude_none=True, exclude={"go", "wait", "noise"}) for e in effects
+                  if e.model_dump(exclude_none=True, exclude={"go", "wait", "noise"}))
+
+
+def same_as(d: UseDraft) -> str:
+    # whatever state it's offered in: "Drink the rest of {the}" when half full is beer's "Drink {the}" again
+    u = use(d)[0]
+    mine = _lasting(u.effects) if u else []
+    if not mine:
+        return ""
+    for t in _targets(d.on):
+        for x in KINDS[t].uses:
+            if x.label != d.label and x.if_holding == d.if_holding and _lasting(x.effects) == mine:
+                return f"{t}: {x.label}"
+    return ""
+
+
 def problems(r: Rules) -> list[str]:
     if not r.possible:
         return []
     out = []
     new = {k.name for k in r.kinds}
-    if not r.uses and not r.reactions:
-        out.append("possible is true but there are no uses or reactions.")
+    if not r.uses and not r.reactions and not r.existing:
+        out.append("possible is true but there are no uses, reactions or existing uses.")
+    for x in r.existing:
+        kind, _, label = x.partition(":")
+        k = KINDS.get(kind.strip())
+        if not k or all(u.label != label.strip() for u in k.uses):
+            out.append(f"existing {x!r}: write it as \"<kind>: <label>\", copying a use listed under USES THEY HAVE.")
     for k in r.kinds:
         if k.name in KINDS:
             out.append(f"kind {k.name!r} already exists: use it, don't list it in kinds.")
@@ -194,6 +260,15 @@ def problems(r: Rules) -> list[str]:
             out.append(f"use {d.label!r}: if_holding {d.if_holding!r} isn't a kind or category.")
         out += use(d)[1]
         out += from_nothing(d.blocks, d.on, f"use {d.label!r}")
+        again = same_as(d)
+        if again:
+            out.append(f"use {d.label!r} changes the same things as {again!r}, which there is already: use that one, "
+                       "and don't write this use.")
+        idle = does_nothing(d, r)
+        if idle:
+            out.append(f"use {d.label!r} changes nothing the game acts on ({idle}). If that's all it does, it's a "
+                       "condition, not a use: answer possible=false with why_not \"a condition: <the words>\". "
+                       "Or make the state one that a use or reaction here reads.")
         for b in d.blocks:
             if (b.block in KIND_VALUES or (b.block == "finish" and b.value.strip())) and b.value.strip() not in {*KINDS, *new}:
                 out.append(f"use {d.label!r}: {b.block} names {b.value!r}, which isn't a kind: add it to kinds.")
@@ -234,22 +309,62 @@ def save(r: Rules) -> list[str]:
             + [f"reaction on {x.on}: {x.label}" for x in reactions])
 
 
-def write(backend: str, w: World, words: list[str], asked: list[str]) -> list[str]:
+def newly_read(r: Rules) -> list[tuple[str, str]]:
+    out = [(d.on, d.if_state) for d in r.uses if d.if_state]
+    out += [(x.on, x.when_state) for x in r.reactions if x.when_state]
+    out += [(x.near, x.near_state) for x in r.reactions if x.near and x.near_state]
+    return out
+
+
+def move_conditions(backend: str, w: World, pairs: list[tuple[str, str]]) -> list[str]:
+    # by meaning, never by comparing words: "lukewarm now" is cold too (docs/OBJECTS.md)
+    from rehearsal import pick, things
+    from rehearsal.uses import state_of
+    moved = []
+    for f in [*w.room.furniture, *w.things]:
+        if not f.condition or f.condition == "gone":
+            continue
+        options = {st: "" for on, st in pairs if (f.kind == on or in_category(f.kind, on)) and st != state_of(f)}
+        if not options:
+            continue
+        what = f.label or f.kind
+        st = pick.pick(f"A {what} is described in these words. Which of its states is it in, if any? Answer none "
+                       "unless the words clearly mean that state.", f.condition, options, backend)
+        if st:
+            moved.append(f"{f.id} ({f.condition}) is now {st}")
+            f.state, f.condition = st, ""
+    if moved:
+        things.refresh(w)
+        log_.warning("conditions moved into states: %s", "; ".join(moved))
+    return moved
+
+
+def _uses_of_named(asked: list[str]) -> str:
+    from rehearsal.things import bare
+    names = {bare(a.partition(":")[0]) for a in asked}
+    return "; ".join(f"{k}: {u.label}" for k, v in KINDS.items() if bare(k) in names for u in v.uses)
+
+
+def write(backend: str, w: World, words: list[str], asked: list[str], holding: list[str] = ()) -> tuple[list[str], str]:
     from rehearsal.actions import place_description
     if not ON or backend == "mock" or not asked:
-        return []
+        return [], ""
     kinds = "; ".join(f"{k} ({v.category})" for k, v in sorted(KINDS.items()))
     prompt = (place_description(w) + f"\n\nKINDS: {kinds}\nCATEGORIES: {', '.join(sorted(catalog.CATEGORIES))}"
               f"\nREACTIONS THERE ALREADY: {'; '.join(x.label for x in catalog.REACTIONS) or '(none)'}"
               "\n\nWHAT THEY WANTED:\n" + "\n".join(f"- {x}" for x in words)
-              + "\nTHE STEPS NO USE DOES YET (object or kind: what the step does):\n" + "\n".join(f"- {a}" for a in asked))
+              + "\nTHE STEPS NO USE DOES YET (object or kind: what the step does):\n" + "\n".join(f"- {a}" for a in asked)
+              + ("\nTHEY WILL HOLD BY THEN (taken out in an earlier step, so not on the map yet; checked as plausible):\n"
+                 + "\n".join(f"- {h}" for h in holding) if holding else "")
+              + (f"\nUSES THEY HAVE: {_uses_of_named(asked)}" if _uses_of_named(asked) else ""))
     r, left = llm.ask_checked(backend, SYSTEM, prompt, Rules, problems, effort="medium")
     if left:
         log_.warning("writer gave up: %s", "; ".join(left))
-        return []
+        return [], ""
     if not r.possible:
         log_.info("writer: not possible: %s %s", r.why_not, f"(needs a block: {r.missing_block})" if r.missing_block else "")
-        return []
-    added = save(r)
+        return [], r.why_not or "not possible"
+    added = save(r) + [f"existing: {x}" for x in r.existing]
+    added += move_conditions(backend, w, newly_read(r))
     log_.warning("writer added: %s", "; ".join(added))
-    return added
+    return added, ""

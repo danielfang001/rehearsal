@@ -1,14 +1,12 @@
 """Freedom lab: three ways to make an unplanned action really happen. See docs/FREEDOM.md "What the lab found"."""
 import json
 import threading
-import time
 from typing import Literal
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, things, uses
-from rehearsal.actions import place_description
-from rehearsal.catalog import KINDS, Effect, Kind, Noise, Use, in_category
+from rehearsal.catalog import KINDS
 from rehearsal.engine import log
 from rehearsal.state import Furniture, World
 from rehearsal.world_map import area_of
@@ -202,10 +200,6 @@ def judge_in_game(backend: str, words: str, before_text: str, told: str, changes
 
 def dump(x) -> str:
     return json.dumps(x, indent=1, default=str)
-
-
-def now() -> float:
-    return time.monotonic()
 
 
 def learned() -> list[str]:

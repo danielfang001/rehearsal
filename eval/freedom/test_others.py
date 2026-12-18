@@ -1,11 +1,6 @@
 """What other characters do when asked. See DESIGN.md before calling a failure a bug."""
 
 
-def beers(g) -> tuple[int, int]:
-    held = sum(1 for c in g.w.characters for h in g.held(c.id) if "beer" in h and "empty" not in h)
-    return held, g.inside("cooler").count("beer")
-
-
 def test_dad_turns_off_the_tv(play):
     g = play("thanksgiving")
     assert g.state("tv15") == "on"

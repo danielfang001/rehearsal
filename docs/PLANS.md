@@ -58,8 +58,14 @@ Every step names exactly one use in `use`, and only what a use does happens:
 - a use nobody has written yet: "new:plant16:water it with the water in hand". When the object is here but none
   of its uses does it, the planner asks for one instead of stretching a close use ("Throw the water away" for
   watering the plant) or standing in "act". A model then writes that use from blocks (`writer.py`,
-  docs/FREEDOM.md layer 2), it's checked and saved, and the planner plans again. If it can't be written, the step
-  is marked "no use does this yet" and doesn't run; the steps before it do.
+  docs/FREEDOM.md layer 2), it's checked and saved, and the planner plans again, told the new use. If it can't
+  be written, the planner hears why and plans again; failing that, the step is marked "no use does this yet" and
+  doesn't run; the steps before it do.
+- only how a thing is changes ("half drunk", "pushed aside"): "act" with `conditions`, no use. A model checks
+  every "act" step and sends back one that changes an object without saying so in its conditions.
+- something an earlier step takes out (`brings_out`) has no id yet: later steps name it by its words, in `new:`
+  ("new:scrap of paper:write a note on it"), in held uses and in conditions ("held:scrap of paper"), as they name
+  a thing taken earlier by kind ("held:beer").
 
 A step that does two things is two steps. Words can go with any step (`say`).
 

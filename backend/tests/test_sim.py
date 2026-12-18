@@ -1,5 +1,5 @@
-import json
 """Offline tests: mock director only, no model calls."""
+import json
 
 import random
 
@@ -2542,7 +2542,7 @@ def test_a_step_no_use_does_yet_is_asked_for_and_doesnt_run(monkeypatch):
     asks = [Ask(item="do", who=me.id, words="water the plant")]
     plans = Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[bad])])
     assert [x for *_, x in plan_problems(w, asks, plans)] == [
-        'item "do" step 1 ("water the plant"): \'new:plant99:water it\': \'plant99\' isn\'t an object id or a kind.']
+        'item "do" step 1 ("water the plant"): \'new:plant99:water it\': \'plant99\' isn\'t an object id, a kind, or something an earlier step takes out.']
     plans.plans[0].steps = [good]
     assert plan_problems(w, asks, plans) == []
     from rehearsal import llm, writer
@@ -2563,7 +2563,7 @@ def test_conditions_are_for_objects_here_and_things_taken_out_are_judged(monkeyp
     asks = [Ask(item="do", who=me.id, words="write Mom a note")]
 
     def plan(**k):
-        st = PlanStep(text="write a note", move_to="", door="", minutes=1, use="act", **k)
+        st = PlanStep(text="write a note", move_to="", door="", minutes=1, use="wait", **k)
         return Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[st])])
 
     got = plan_problems(w, asks, plan(conditions=[ThingCondition(thing="new:a pen", condition="in hand")]))
@@ -2600,7 +2600,7 @@ def test_a_person_knows_the_state_of_what_they_hold():
 
 def _rules(**k):
     from rehearsal.writer import Rules
-    return Rules(**{"possible": True, "why_not": "", "missing_block": "", "kinds": [], "uses": [], "reactions": [], **k})
+    return Rules(**{"possible": True, "why_not": "", "missing_block": "", "kinds": [], "uses": [], "reactions": [], "existing": [], **k})
 
 
 def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
@@ -2616,6 +2616,144 @@ def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
     r = ReactionDraft(label="x", on="electronics", when_state="wet", near="", near_state="", radius=1,
                       blocks=[B(block="take", value="true", on_held=False)])
     assert any("isn't allowed in a reaction" in x for x in problems(_rules(reactions=[r])))
+
+
+def test_the_writer_sends_back_a_use_that_changes_nothing_the_game_acts_on():
+    """Only waiting, a noise, or a state nothing reads is a condition (the planner's), not a use: "Nudge the trash
+    out of sight", "Click the remote, but nothing happens". A state counts once a use or reaction reads it, here or
+    in the same answer."""
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, problems
+    def u(label, *blocks, on="trash"):
+        return UseDraft(on=on, label=label, for_each_person=False, if_state="", if_holding="",
+                        blocks=[B(block=b, value=v, on_held=False) for b, v in blocks])
+    nudge = u("Nudge {the} aside", ("go", "here"), ("state", "pushed out of sight"))
+    click = u("Click at {the}", ("wait", "1"), ("noise", "click"), on="tv")
+    for x in (nudge, click):
+        assert any("changes nothing the game acts on" in p for p in problems(_rules(uses=[x])))
+    wet = u("Splash {the}", ("go", "here"), ("state", "wet"), on="electronics")
+    assert any("nothing reads" in p for p in problems(_rules(uses=[wet])))
+    short = ReactionDraft(label="wet electronics short out", on="electronics", when_state="wet", near="", near_state="",
+                          radius=1, blocks=[B(block="state", value="broken", on_held=False)])
+    assert problems(_rules(uses=[wet], reactions=[short])) == []  # read by the reaction written with it
+
+
+def test_the_writer_sends_back_a_use_the_kind_already_has():
+    """"Drink the rest of {the}" only when half full finishes the beer and leaves an empty bottle: that's beer's own
+    Drink again, whatever state it's offered in. Compared by what the effects change, not by the words."""
+    from rehearsal import catalog
+    from rehearsal.writer import BlockDraft as B, UseDraft, problems
+    drink = next(u for u in catalog.KINDS["beer"].uses if catalog.leftover(u) is not None)
+    rest = UseDraft(on="beer", label="Drink the rest of {the}", for_each_person=False, if_state="half full", if_holding="",
+                    blocks=[B(block="wait", value="3", on_held=False), B(block="finish", value=catalog.leftover(drink), on_held=False)])
+    assert any(f"beer: {drink.label}" in p for p in problems(_rules(uses=[rest])))
+
+
+def test_an_act_step_that_changes_an_object_goes_back_to_the_planner(monkeypatch):
+    """"Write a quick note for Mom" as "act" makes something, which "act" can't: a model says so and the step goes
+    back. A nod doesn't, and an act step that writes the change in `conditions` is fine."""
+    from rehearsal import llm
+    from rehearsal.actions import ActJudged, ActsJudged, Ask, ItemPlan, Plans, PlanStep, plan_problems
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    steps = [PlanStep(text="nod at Dad", move_to="", door="", minutes=1, use="act"),
+             PlanStep(text="write a quick note for Mom", move_to="", door="", minutes=1, use="act")]
+    plans = Plans(plans=[ItemPlan(item="do", summary="note", feasible=True, why_not="", steps=steps)])
+    asked = []
+
+    def judge(backend, system, prompt, schema, **k):
+        asked.append(prompt)
+        return ActsJudged(items=[ActJudged(item=0, changes_object=False, why=""),
+                                 ActJudged(item=1, changes_object=True, why="a note is made")])
+    monkeypatch.setattr(llm, "ask_json", judge)
+    judged: dict = {}
+    got = plan_problems(w, [Ask(item="do", who=me.id, words="write Mom a note")], plans, "cli", judged)
+    assert [(i, "a note is made" in x) for _, i, x in got] == [(1, True)]
+    plan_problems(w, [Ask(item="do", who=me.id, words="write Mom a note")], plans, "cli", judged)
+    assert len(asked) == 1  # the planner's next try doesn't ask again
+
+
+def test_a_condition_can_name_the_thing_in_hand_by_kind():
+    """Take a beer, then drink half: the beer has no id when the plan is written, so the condition names it like a
+    held use does ("held:beer"); it lands on the beer in their hand."""
+    from rehearsal import engine, things
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_problems
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    half = ThingCondition(thing="held:beer", condition="half drunk")
+    st = PlanStep(text="drink half the beer", move_to="", door="", minutes=1, use="wait", conditions=[half])
+    plans = Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[st])])
+    assert plan_problems(w, [Ask(item="do", who=me.id, words="drink half")], plans) == []
+    bad = st.model_copy(update={"conditions": [ThingCondition(thing="held:ghost", condition="x")]})
+    assert plan_problems(w, [Ask(item="do", who=me.id, words="x")], Plans(plans=[plans.plans[0].model_copy(update={"steps": [bad]})]))
+    beer = next(t for t in w.things if t.kind == "beer")
+    things.take(w, me, beer)
+    engine._conditions(w, [half], me)
+    assert beer.condition == "half drunk"
+
+
+def test_a_plan_can_use_what_an_earlier_step_takes_out():
+    """Take out a scrap of paper, then write a note on it: the paper isn't an object or a kind when the plan is
+    written, but a later step may name it (in `new:` and in conditions). Only later steps: not the same one."""
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_problems
+    from rehearsal.state import BringOut, ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    out = PlanStep(text="take out paper", move_to="", door="", minutes=1, use="wait",
+                   brings_out=[BringOut(what="a scrap of paper", from_where="the kitchen drawer")])
+    write = PlanStep(text="write a note on it", move_to="", door="", minutes=1, use="new:scrap of paper:write a note on it")
+    fold = PlanStep(text="fold it", move_to="", door="", minutes=1, use="wait",
+                    conditions=[ThingCondition(thing="held:scrap of paper", condition="folded")])
+    asks = [Ask(item="do", who=me.id, words="write Mom a note")]
+    def plan(*steps):
+        return Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=list(steps))])
+    assert plan_problems(w, asks, plan(out, write, fold)) == []
+    assert len(plan_problems(w, asks, plan(write, out, fold))) == 1  # writing before taking it out
+
+
+def test_the_writer_can_point_to_a_use_that_is_already_there(monkeypatch):
+    """Paper someone will take out already has "Write a note on {the}" (written in another scene): the writer says
+    so, and the planner plans again told that use, as a held use, since the paper isn't on the map yet."""
+    from rehearsal import catalog, llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
+    from rehearsal.state import BringOut
+    from rehearsal.writer import BlockDraft as B, UseDraft, problems, save
+    save(_rules(kinds=[__import__("rehearsal.writer", fromlist=["KindDraft"]).KindDraft(name="scrap of paper", category="other", portable=True)],
+                uses=[UseDraft(on="scrap of paper", label="Write a note on {the}", for_each_person=False, if_state="",
+                               if_holding="", blocks=[B(block="becomes", value="water", on_held=False)])]))
+    assert problems(_rules(existing=["scrap of paper: Write on it"]))  # not a use it has
+    assert problems(_rules(existing=["scrap of paper: Write a note on {the}"])) == []
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    out = PlanStep(text="take out paper", move_to="", door="", minutes=1, use="wait",
+                   brings_out=[BringOut(what="scrap of paper", from_where="the kitchen drawer")])
+    def answer(use):
+        st = PlanStep(text="write a note", move_to="", door="", minutes=1, use=use)
+        return Plans(plans=[ItemPlan(item="do", summary="", feasible=True, why_not="", steps=[out, st])])
+    prompts = []
+    answers = [answer("new:scrap of paper:write a note on it"), _rules(existing=["scrap of paper: Write a note on {the}"]),
+               answer("held:scrap of paper:Write a note on {the}")]
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (prompts.append(p), answers.pop(0))[1:] + ([],))
+    p = plan_all("cli", w, [Ask(item="do", who=me.id, words="write Mom a note")])["do"]
+    assert "held:scrap of paper:Write a note on {the}" in prompts[-1] and not p.steps[1].problem
+
+
+def test_a_condition_that_means_a_new_state_becomes_that_state(monkeypatch):
+    """A rule now reads "cold" on drinks: water "gone cold" (a condition a scene wrote) gets the state, so the
+    rule works on it; water "half drunk" stays as it was. The model decides by meaning, not by the words."""
+    from rehearsal import pick, things
+    from rehearsal.writer import BlockDraft as B, UseDraft, move_conditions, newly_read
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    a, b = things.make(w, me, "water"), things.make(w, me, "water")
+    a.condition, b.condition = "gone cold", "half drunk"
+    asked = []
+    monkeypatch.setattr(pick, "pick", lambda q, words, options, backend=None: asked.append(words) or ("cold" if words == "gone cold" else ""))
+    reheat = UseDraft(on="consumable/drink", label="Reheat {the}", for_each_person=False, if_state="cold", if_holding="",
+                      blocks=[B(block="state", value="hot", on_held=False)])
+    moved = move_conditions("cli", w, newly_read(_rules(uses=[reheat])))
+    assert (a.state, a.condition) == ("cold", "") and (b.state, b.condition) == ("", "half drunk")
+    assert sorted(asked) == ["gone cold", "half drunk"] and len(moved) == 1
 
 
 def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_category():
@@ -2663,6 +2801,29 @@ def test_a_step_no_use_does_gets_its_use_written_and_planned_again(monkeypatch):
     monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (answers.pop(0), []))
     p = plan_all("cli", w, [Ask(item="do", who=me.id, words="water the plant")])["do"]
     assert p.steps[0].use == "plant16:Water {the}" and not p.steps[0].problem and not answers
+
+
+def test_a_new_use_turned_down_goes_back_to_the_planner_with_the_reason(monkeypatch):
+    """The planner asks for "drink half of it"; the writer says it's a condition, not a use. The planner hears why
+    and plans again: "act" with the beer's condition."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    beer = next(t for t in w.things if t.kind == "beer")
+
+    def answer(use, conditions=()):
+        st = PlanStep(text="drink half the beer", move_to="", door="", minutes=1, use=use, conditions=list(conditions))
+        return Plans(plans=[ItemPlan(item="do", summary="drink half", feasible=True, why_not="", steps=[st])])
+
+    prompts = []
+    answers = [answer(f"new:{beer.id}:drink half of it"), _rules(possible=False, why_not="a condition: half drunk"),
+               answer("act", [ThingCondition(thing=beer.id, condition="half drunk")])]
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (prompts.append(p), answers.pop(0))[1:] + ([],))
+    p = plan_all("cli", w, [Ask(item="do", who=me.id, words="drink half the beer")])["do"]
+    assert p.steps[0].use == "act" and p.steps[0].conditions[0].condition == "half drunk" and not p.steps[0].problem
+    assert "a condition: half drunk" in prompts[-1]
 
 
 def test_another_persons_planned_step_says_how_others_see_it():

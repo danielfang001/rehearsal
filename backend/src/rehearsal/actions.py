@@ -31,17 +31,26 @@ class PlanStep(BaseModel):
         'hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The game matches it '
         "when the step runs, so it works for a beer taken from the cooler two steps before;\n"
         "- " + uses.OWN_RULE + ";\n"
-        "- when the object is here but none of its uses does what the step needs: \"new:<object id, or the kind of "
-        'the thing in hand>:<what the step does to it, in a few words>": "new:plant23:water it with the water in '
-        'hand", "new:beer:drink half of it". Don\'t stand in a use that does something else ("Throw {the} away" '
-        'isn\'t watering a plant; "Drink {the}", which finishes it, isn\'t drinking half), and don\'t stand in "act" '
-        'or "wait". The game then writes that use and plans again; if it can\'t, that step won\'t happen.'))
+        "- when the object is here but none of its uses does what the step needs, don't stand in a use that does "
+        'something else ("Throw {the} away" isn\'t watering a plant; "Drink {the}", which finishes it, isn\'t drinking '
+        "half). Two cases. If only how the thing is changes, in words nothing else acts on (half drunk, a bite taken, "
+        'pushed aside, gone cold), that\'s "act" with the change in `conditions`. If the game must act on the change '
+        "(something moves, is made, used up or turned into something else, or the object ends up in a state that "
+        'changes what it does: on, off, broken, wet, lit, open), write "new:<object id, or the kind of the thing in '
+        'hand, or something an earlier step takes out, by its `what`>:<what the step does to it, in a few words>": '
+        '"new:plant23:water it with the water in hand" (the water is used up), "new:scrap of paper:write a note on '
+        'it". The game then writes that use and plans again; if it can\'t, that step won\'t happen.\n'
+        '"act" changes no object except through `conditions`: finding, making, writing, moving or leaving something '
+        'is a use or a "new:" step, and something taken out of a drawer or pocket is `brings_out`.'))
     conditions: list[ThingCondition] = Field([], description=(
-        "Listed objects, by id, whose condition changes in the step without a use: a bite taken (\"half-eaten\"), the "
-        'coffee left to go cold ("gone cold"). Finishing something (eating it up, drinking it) is its use marked '
-        '"(finishes it)", not a condition. Usually [].'))
+        "Objects whose condition changes in the step without a use: a bite taken (\"half-eaten\"), the coffee left to "
+        'go cold ("gone cold"), half a beer drunk ("half drunk"). Name each by id, or as "held:<kind or category>" for '
+        'what the person holds by then ("held:beer"), or "held:<what>" for something an earlier step takes out. A '
+        'condition is only remembered and shown: a TV that\'s "broken" as a condition still plays, so a change the '
+        'game must act on is a use or a "new:" step, never a condition. Finishing something (eating it up, drinking '
+        'it) is its use marked "(finishes it)", not a condition. Usually [].'))
     brings_out: list[BringOut] = Field([], description="Something small the person takes out that no object here "
-                                       "holds: their phone from their pocket, a pen from a kitchen drawer nobody "
+                                       "holds, one thing each: their phone from their pocket, a pen from a kitchen drawer nobody "
                                        "listed. Only what they'd really have on them or find right there; it's "
                                        "checked, and what they couldn't have goes back to you. Usually [].")
     say: str = Field("", description=(
@@ -65,8 +74,9 @@ class ActionPlan(BaseModel):
     steps: list[PlanStep] = Field(description="In order. [] if not feasible.")
     feasible: bool = Field(description=(
         "False if it's impossible here (no such object, physically absurd). Something no listed use does but the "
-        'objects here could is feasible, with a "new:" step for it. Unusual or socially awkward actions are '
-        "feasible: the point is to see what happens."))
+        'objects here could is feasible, with a "new:" step for it, or "act" with `conditions` if only how '
+        'something is changes. Never stand in "act" or "wait" for something no use does. Unusual or socially '
+        "awkward actions are feasible: the point is to see what happens."))
     why_not: str = Field(description="If not feasible: why, in one short sentence.")
 
 
@@ -139,11 +149,15 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
     return plan_all(backend, w, [Ask(item="do", who=w.player().id, words=text)])["do"]
 
 
-def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dict[str, ActionPlan]:
+def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned_down: str = "",
+             written: list[str] = ()) -> dict[str, ActionPlan]:
     """Problems go back to the planner (docs/PLANS.md; CLAUDE.md, "Reject, don't patch")."""
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
-        for a in asks)
+        for a in asks) + (f"\n\nLAST TIME, THESE NEW USES WERE TURNED DOWN: {turned_down}\nPlan those steps another way "
+                          "(\"act\" with `conditions`, or a use that's listed), or leave them out." if turned_down else "") + (
+        "\n\nUSES JUST WRITTEN FOR THESE STEPS (name them exactly like this; a held one works on the thing once it's "
+        "in hand, taken or taken out in an earlier step):\n" + "\n".join(f"- {x}" for x in written) if written else "")
     judged: dict = {}  # so a retry doesn't ask about the same thing taken out again
     answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p, backend, judged)])
     got = {p.item: p for p in answer.plans}
@@ -157,8 +171,24 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dic
     if write and wanted:  # docs/FREEDOM.md
         from rehearsal import writer
         words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
-        if writer.write(backend, w, words, [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]):
-            return plan_all(backend, w, asks, write=False)
+        asked = [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]
+        holding = []
+        for item, st in wanted:
+            steps = got[item].steps
+            holding += [f"{b.what} (taken out of {b.from_where}), for: {st.use[len(uses.NEW):]}"
+                        for x in steps[:steps.index(st)] for b in x.brings_out if b.what.strip()]
+        from rehearsal import catalog
+        before = len(catalog.PLAYED_USES)
+        added, why_not = writer.write(backend, w, words, asked, holding)
+        if added:  # things taken out later aren't on the map, so their new uses aren't listed: name them
+            pairs = [(on, u.label) for on, u in catalog.PLAYED_USES[before:]] + [
+                tuple(x.removeprefix("existing: ").split(": ", 1)) for x in added if x.startswith("existing: ")]
+            refs = [f"{uses.HELD}{on}:{label}" if any(k.portable for t, k in catalog.KINDS.items()
+                                                      if t == on or catalog.in_category(t, on)) else f"{on}: {label}"
+                    for on, label in pairs]
+            return plan_all(backend, w, asks, write=False, written=refs)
+        if why_not:
+            return plan_all(backend, w, asks, write=False, turned_down="; ".join(asked) + f" (why: {why_not})")
     for p in got.values():
         for st in p.steps:
             if st.use.startswith(uses.NEW) and not st.problem:
@@ -212,10 +242,58 @@ def bring_out_problems(backend: str, w: World, items: list[tuple[str, str, tuple
     return {k: seen.get((who, at, b.what, b.from_where), "") for k, who, at, b in items}
 
 
+class ActJudged(BaseModel):
+    item: int
+    changes_object: bool = Field(description="the words change an object in a way its conditions and brings_out "
+                                             "don't already say")
+    why: str = Field(description="if so: what changes, in one short sentence")
+
+
+class ActsJudged(BaseModel):
+    items: list[ActJudged]
+
+
+ACT_SYSTEM = """You check a life sim's planner. "act" steps are things people do with their own bodies that change
+no object: nod, laugh, stretch, cross their arms, look at something, sip from what they hold. A step may also say
+how an object now is (`conditions`: "half drunk") or what the person takes out (`brings_out`): those are fine.
+For each step, decide whether its words change an object in a way that isn't already in its conditions or
+brings_out: something found, made, written, moved, left somewhere, given, eaten or drunk (partly or all), broken,
+turned on. Only what the words say happens in this step."""
+
+
+def act_problems(backend: str, items: list[tuple[str, str, PlanStep]], seen: dict) -> dict[str, str]:
+    def key(name, st):
+        return ("act", name, st.text, tuple((c.thing, c.condition) for c in st.conditions), tuple((b.what, b.from_where) for b in st.brings_out))
+    ask = [(k, name, st) for k, name, st in items if key(name, st) not in seen]
+    if ask and backend != "mock":
+        lines = [f"{i}. {name}: {st.text!r}; conditions: {[(c.thing, c.condition) for c in st.conditions] or 'none'}; "
+                 f"brings_out: {[b.what for b in st.brings_out] or 'none'}" for i, (_, name, st) in enumerate(ask)]
+        got = llm.ask_json(backend, ACT_SYSTEM, "\n".join(lines), ActsJudged)
+        answers = {a.item: a for a in got.items}
+        for i, (_, name, st) in enumerate(ask):
+            a = answers.get(i)
+            seen[key(name, st)] = (a.why or "it changes an object") if a and a.changes_object else ""
+    return {k: seen.get(key(name, st), "") for k, name, st in items}
+
+
+def held_ref(thing: str, coming: set[str] = frozenset()) -> bool:
+    # taken earlier in the same plan, it has no id yet when the plan is written
+    from rehearsal import catalog, things
+    want = thing.removeprefix(uses.HELD) if thing.startswith(uses.HELD) else ""
+    return bool(want) and (want in catalog.KINDS or any(catalog.in_category(k, want) for k in catalog.KINDS)
+                           or things.bare(want) in coming)
+
+
+def coming_before(steps: list[PlanStep], i: int) -> set[str]:
+    from rehearsal.things import bare
+    return {bare(b.what) for st in steps[:i] for b in st.brings_out if b.what.strip()}
+
+
 def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", judged: dict | None = None) -> list[tuple[str, int | None, str]]:
     wanted = {a.item: a for a in asks}
     out: list[tuple[str, int | None, str]] = []
     seen = set()
+    acts: list[tuple[str, str, PlanStep]] = []  # judged in one model call at the end
     for p in answer.plans:
         if p.item not in wanted:
             out.append((p.item, None, f'there is no item "{p.item}": plan only the items listed.'))
@@ -233,13 +311,14 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
             out += [(p.item, i, f'item "{p.item}" step {i + 1} ("{st.text}") has no others_see.')
                     for i, st in enumerate(p.steps) if not st.others_see.strip()]
         out += [(p.item, i, x) for i, st in enumerate(p.steps)
-                for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say, st.door)]
+                for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say,
+                                       st.door, coming_before(p.steps, i))]
         ids = {f.id for f in [*w.room.furniture, *w.things]}
         for i, st in enumerate(p.steps):
             name = f'item "{p.item}" step {i + 1} ("{st.text}")'
             out += [(p.item, i, f"{name}: condition on {ch.thing!r}, which isn't an object here. Conditions are only for "
                                 "listed objects; to take out something new, use brings_out.")
-                    for ch in st.conditions if ch.thing not in ids]
+                    for ch in st.conditions if ch.thing not in ids and not held_ref(ch.thing, coming_before(p.steps, i))]
             out += [(p.item, i, f"{name}: brings_out needs both what it is and where it comes from.")
                     for b in st.brings_out if not b.what.strip() or not b.from_where.strip()]
             if backend:
@@ -250,6 +329,15 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
                         b = items[[x[0] for x in items].index(k)][3]
                         out.append((p.item, i, f"{name}: {w.char(who.id).name} can't take out {b.what!r} from {b.from_where!r}: "
                                                 f"{why} Do it another way, or say it can't be done."))
+                if st.use == "act":
+                    acts.append((f"{p.item}#{i}", w.char(who.id).name, st))
+    if backend and acts:
+        for k, why in act_problems(backend, acts, judged if judged is not None else {}).items():
+            if why:
+                item, _, i = k.rpartition("#")
+                out.append((item, int(i), f'step {int(i) + 1} is "act" but changes an object: {why} "act" changes no '
+                                          "object: use a listed use or a \"new:\" step for it, `conditions` for how a thing "
+                                          "now is, or `brings_out` for something taken out."))
     out += [(item, None, f'item "{item}" has no plan.') for item in wanted if item not in seen]
     return out
 

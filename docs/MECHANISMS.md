@@ -465,8 +465,11 @@ the game reads these from the catalog instead of keeping its own lists. Plan for
   object: pouring a drink on the TV wets the TV and empties the drink.
 - Uses written during play: when the planner asks for a use nobody wrote (`new:<object>:<what>`), `writer.py`
   has a model write it from these blocks, on a kind or a whole category, with any new kind it needs. It's checked
-  (kinds exist, nothing comes from nothing) and saved to `catalog/mine/_played.json`; every kind in that category
-  has it from then on, and the planner plans again. `REHEARSAL_WRITER=off` turns it off.
+  (kinds exist, nothing comes from nothing, it changes something the game acts on) and saved to
+  `catalog/mine/_played.json`; every kind in that category has it from then on, and the planner plans again.
+  `REHEARSAL_WRITER=off` turns it off. A use that only waits, makes a noise, or sets a state nothing reads goes
+  back: that's a condition, which the planner writes itself. When a new rule reads a state, objects whose
+  condition means it get the state (`writer.move_conditions`, decided by a small model).
 - Reactions: what happens by itself, written by the same model: "wet electronics short out" (in a state) or
   "paper next to fire catches" (near something). `reactions.react` runs them after every use, once per object
   (`World.fired`), up to 4 rounds of one setting off the next. No model call.
