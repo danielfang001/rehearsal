@@ -81,6 +81,7 @@ class Rules(BaseModel):
     kinds: list[KindDraft]
     uses: list[UseDraft]
     reactions: list[ReactionDraft]
+    existing: list[str]  # uses already there that do a step, as "<kind>: <label>" (then no new use for that step)
 
 
 SYSTEM = """You extend the physics of a life sim. Someone wants to do something that no use the game has can do.
@@ -106,7 +107,9 @@ with why_not "a condition: <the words>".
 Every kind you name in add / becomes / make / take_out / finish must exist, or be in `kinds`.
 Nothing comes from nothing: a use that makes a new object (add, make) also uses up or changes what it's made from
 (paper `finish` on_held, then `add` "note"), unless the object already produces that kind (a sink gives water).
-If nothing here could make it, the action isn't possible.
+If nothing here could make it, the action isn't possible. Something they WILL HOLD BY THEN counts as there: if it
+isn't a kind yet, add it to `kinds` (portable) and put the use on it ("Write a note on {the}" on "scrap of paper",
+`becomes` "note").
 
 A REACTION is what happens by itself, without anyone choosing it: "wet electronics short out". It belongs to a
 category or kind (`on`) and fires either when one of them is in a state (`when_state`), or when one of them is
@@ -114,6 +117,9 @@ within `radius` tiles of something of a kind or category (`near`, optionally onl
 happen to the one that reacts, and may only be: state, becomes, add, remove, gone, noise, finish. Reactions run
 after every use, for everyone, forever, so write them general and true. Only write reactions this action really
 sets off and that aren't there already.
+
+If a use that does a step is already there (USES THEY HAVE), put it in `existing` as "<kind>: <label>" and
+don't write it again.
 
 Answer possible=false (with why_not) when the action changes nothing in the world (waving, juggling), or when it
 can't be done with these blocks: then also say in `missing_block` what the engine would need. Don't add a use
@@ -250,8 +256,13 @@ def problems(r: Rules) -> list[str]:
         return []
     out = []
     new = {k.name for k in r.kinds}
-    if not r.uses and not r.reactions:
-        out.append("possible is true but there are no uses or reactions.")
+    if not r.uses and not r.reactions and not r.existing:
+        out.append("possible is true but there are no uses, reactions or existing uses.")
+    for x in r.existing:
+        kind, _, label = x.partition(":")
+        k = KINDS.get(kind.strip())
+        if not k or all(u.label != label.strip() for u in k.uses):
+            out.append(f"existing {x!r}: write it as \"<kind>: <label>\", copying a use listed under USES THEY HAVE.")
     for k in r.kinds:
         if k.name in KINDS:
             out.append(f"kind {k.name!r} already exists: use it, don't list it in kinds.")
@@ -348,7 +359,15 @@ def move_conditions(backend: str, w: World, pairs: list[tuple[str, str]]) -> lis
     return moved
 
 
-def write(backend: str, w: World, words: list[str], asked: list[str]) -> tuple[list[str], str]:
+def _uses_of_named(asked: list[str]) -> str:
+    """The uses the kinds a step names already have (the paper someone will take out): so the writer can point to
+    one instead of writing it again."""
+    from rehearsal.things import bare
+    names = {bare(a.partition(":")[0]) for a in asked}
+    return "; ".join(f"{k}: {u.label}" for k, v in KINDS.items() if bare(k) in names for u in v.uses)
+
+
+def write(backend: str, w: World, words: list[str], asked: list[str], holding: list[str] = ()) -> tuple[list[str], str]:
     """Ask for the uses (and kinds, reactions) these steps need. `words`: what each person wanted, `asked`: the
     planner's "<object or kind>: <what>" requests. Saves what passes. Returns what was added, and why not if the
     model said it can't be a use ("a condition: half drunk"), for the planner to hear."""
@@ -359,7 +378,10 @@ def write(backend: str, w: World, words: list[str], asked: list[str]) -> tuple[l
     prompt = (place_description(w) + f"\n\nKINDS: {kinds}\nCATEGORIES: {', '.join(sorted(catalog.CATEGORIES))}"
               f"\nREACTIONS THERE ALREADY: {'; '.join(x.label for x in catalog.REACTIONS) or '(none)'}"
               "\n\nWHAT THEY WANTED:\n" + "\n".join(f"- {x}" for x in words)
-              + "\nTHE STEPS NO USE DOES YET (object or kind: what the step does):\n" + "\n".join(f"- {a}" for a in asked))
+              + "\nTHE STEPS NO USE DOES YET (object or kind: what the step does):\n" + "\n".join(f"- {a}" for a in asked)
+              + ("\nTHEY WILL HOLD BY THEN (taken out in an earlier step, so not on the map yet; checked as plausible):\n"
+                 + "\n".join(f"- {h}" for h in holding) if holding else "")
+              + (f"\nUSES THEY HAVE: {_uses_of_named(asked)}" if _uses_of_named(asked) else ""))
     r, left = llm.ask_checked(backend, SYSTEM, prompt, Rules, problems, effort="medium")
     if left:
         log_.warning("writer gave up: %s", "; ".join(left))
@@ -367,7 +389,7 @@ def write(backend: str, w: World, words: list[str], asked: list[str]) -> tuple[l
     if not r.possible:
         log_.info("writer: not possible: %s %s", r.why_not, f"(needs a block: {r.missing_block})" if r.missing_block else "")
         return [], r.why_not or "not possible"
-    added = save(r)
+    added = save(r) + [f"existing: {x}" for x in r.existing]
     added += move_conditions(backend, w, newly_read(r))
     log_.warning("writer added: %s", "; ".join(added))
     return added, ""

@@ -21,9 +21,10 @@ Keep the proposed fix as it was written, even after a different fix is made: wri
 ## Patterns
 
 **invented world: the model writes things the game doesn't have.** The scene writer fills gaps with plausible
-details: music that isn't playing, a roll nobody had. Entries: Dad and the oven; the writer's uses that change
-nothing. The general fix is still to do. Done: a thing
-someone takes out is `brings_out`, judged by a model before it appears, not a condition (docs/OBJECTS.md).
+details: music that isn't playing, a roll nobody had. Entries: Dad and the oven. The general fix is still to do.
+Done: a thing someone takes out is `brings_out`, judged by a model before it appears, not a condition
+(docs/OBJECTS.md); the writer sends back a use that only waits, makes noise or sets a state nothing reads (it's a
+condition), and one the kind already has.
 - General fix in sight: the prompt states what's absent as well as what's there ("quiet: no TV or music on"),
   and a check after the scene catches lines naming things that don't exist (as the object check does now).
 
@@ -133,18 +134,17 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 - **Status:** fixed. Test of 21 names: old rule 14 right, Haiku 20 (the miss: `glass` isn't a carried kind, so it
   wasn't offered). About 2 s per new name with a warm Haiku; answers are kept, so a name costs one call.
 
-### The writer saves uses that change nothing anyone reads
-- **Seen:** 2026-12-17, eval/lab sequences with the writer in the game: it saved "Click {held} at {the}, but nothing
-  happens" on the TV (only a noise) and "Nudge {the} out of sight with your foot" on trash (a state "pushed out of
-  sight" that nothing reads). They're saved for good, so they pile up in every kind's list.
-- **Tags:** invented world
-- **Cause:** `writer.problems` checks that kinds exist and nothing comes from nothing, not whether a use is worth
-  keeping; the prompt asks for uses that change the world, but nothing checks it.
-- **Proposed fix:** a second model reviews each new use before it's saved ("does this change something people or
-  rules care about, and is it true in general?"); a page to see and remove what was written.
-- **Check:** to write: run eval/lab/sequences_lab.py 2 and list `played.json`; no use whose only effects are wait,
-  noise, or a state nothing reads.
-- **Status:** open. Waits: they don't break play, only clutter the lists.
+### "Tuck it into your pocket" makes the thing disappear
+- **Seen:** 2026-12-18, eval/lab sequence "note": the writer saved "Tuck {the} into your pocket" on scrap of paper
+  and "Fold {the} and tuck it in your pocket" on note, both with `gone`: the thing leaves the world instead of
+  staying with the person.
+- **Tags:** game can't
+- **Cause:** nothing in the engine is "on a person but not in their hands"; `gone` is the closest block.
+- **Proposed fix:** pockets: things a person carries out of their hands (see the pockets idea in FREEDOM.md), and a
+  block that puts a held thing there.
+- **Check:** to write: a test in backend/tests that a thing tucked into a pocket is still with the person and can
+  be taken out again.
+- **Status:** open. Waits: nothing reads a pocketed thing yet, so losing it doesn't break a scene.
 
 ### Nothing puts a thing on top of another object: the pot on the stove, the note on the counter
 - **Seen:** 2026-12-17, eval/lab: "set the pot on the stove" left the pot where it was; "leave the note on the

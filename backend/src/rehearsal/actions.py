@@ -102,6 +102,7 @@ Answer `plans`, one per item, `item` exactly as given, with:
     object ends up in a state that changes what it does (on, off, broken, wet, lit, open). Write
     "new:<object id, or the kind of the thing in hand>:<what the step does to it, in a few words>":
     "new:plant23:water it with the water in hand" (the water is used up), "new:tv15:pour the water over it". The
+    target can be something an earlier step takes out, by its `what`: "new:scrap of paper:write a note on it". The
     game then writes that use and plans again; if it can't, that step won't happen.
   Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
@@ -114,13 +115,14 @@ Answer `plans`, one per item, `item` exactly as given, with:
   `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
   still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id, or
-  "held:<kind or category>" for what the person holds by then, as for held uses: "held:beer">,
+  "held:<kind or category>" for what the person holds by then, as for held uses: "held:beer", or "held:<what>" for
+  something an earlier step takes out>,
   condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). A condition is
   only remembered and shown: a TV that's "broken" as a condition still plays, so a change the game must act on is
   a use (or "new:"), never a condition. Finishing
   something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Only objects listed
   here, by id. Usually [].
-  `brings_out`: something small the person takes out that no object here holds, each {what, from_where}: their
+  `brings_out`: something small the person takes out that no object here holds, one thing each, {what, from_where}: their
   phone from their pocket, a pen from a kitchen drawer nobody listed. Only what they'd really have on them or find
   right there; it's checked, and what they couldn't have goes back to you. Usually [].
   `say`: words said during the step. For "do": if the action includes speaking ("give her the apple and tell her
@@ -162,7 +164,8 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
     return plan_all(backend, w, [Ask(item="do", who=w.player().id, words=text)])["do"]
 
 
-def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned_down: str = "") -> dict[str, ActionPlan]:
+def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned_down: str = "",
+             written: list[str] = ()) -> dict[str, ActionPlan]:
     """Plan what everyone wants to do, in one call: the player's Do, or a scene's beats and errands. Each problem
     (a step with no use, a use that isn't there, an item left out) goes back to the planner to fix, in the same
     conversation (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
@@ -170,7 +173,9 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
         for a in asks) + (f"\n\nLAST TIME, THESE NEW USES WERE TURNED DOWN: {turned_down}\nPlan those steps another way "
-                          "(\"act\" with `conditions`, or a use that's listed), or leave them out." if turned_down else "")
+                          "(\"act\" with `conditions`, or a use that's listed), or leave them out." if turned_down else "") + (
+        "\n\nUSES JUST WRITTEN FOR THESE STEPS (name them exactly like this; a held one works on the thing once it's "
+        "in hand, taken or taken out in an earlier step):\n" + "\n".join(f"- {x}" for x in written) if written else "")
     judged: dict = {}  # what the model said about things taken out, so a retry doesn't ask again
     answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p, backend, judged)])
     got = {p.item: p for p in answer.plans}
@@ -185,9 +190,21 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned
         from rehearsal import writer
         words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
         asked = [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]
-        added, why_not = writer.write(backend, w, words, asked)
-        if added:
-            return plan_all(backend, w, asks, write=False)
+        holding = []  # what they'll have taken out by then: not objects yet, maybe not kinds
+        for item, st in wanted:
+            steps = got[item].steps
+            holding += [f"{b.what} (taken out of {b.from_where}), for: {st.use[len(uses.NEW):]}"
+                        for x in steps[:steps.index(st)] for b in x.brings_out if b.what.strip()]
+        from rehearsal import catalog
+        before = len(catalog.PLAYED_USES)
+        added, why_not = writer.write(backend, w, words, asked, holding)
+        if added:  # plan again, told the new uses: things not here yet (taken out later) have none listed
+            pairs = [(on, u.label) for on, u in catalog.PLAYED_USES[before:]] + [
+                tuple(x.removeprefix("existing: ").split(": ", 1)) for x in added if x.startswith("existing: ")]
+            refs = [f"{uses.HELD}{on}:{label}" if any(k.portable for t, k in catalog.KINDS.items()
+                                                      if t == on or catalog.in_category(t, on)) else f"{on}: {label}"
+                    for on, label in pairs]
+            return plan_all(backend, w, asks, write=False, written=refs)
         if why_not:  # turned down with a reason ("a condition: half drunk"): the planner hears it and plans again
             return plan_all(backend, w, asks, write=False, turned_down="; ".join(asked) + f" (why: {why_not})")
     for p in got.values():  # still no use for it: the step is honest about it, and doesn't run
@@ -283,12 +300,19 @@ def act_problems(backend: str, items: list[tuple[str, str, PlanStep]], seen: dic
     return {k: seen.get(key(name, st), "") for k, name, st in items}
 
 
-def held_ref(thing: str) -> bool:
-    """A condition on something in hand by kind or category ("held:beer"), taken earlier in the same plan: it has
-    no id yet when the plan is written."""
-    from rehearsal import catalog
+def held_ref(thing: str, coming: set[str] = frozenset()) -> bool:
+    """A condition on something in hand by kind or category ("held:beer"), or by what an earlier step takes out
+    ("held:scrap of paper"): taken earlier in the same plan, it has no id yet when the plan is written."""
+    from rehearsal import catalog, things
     want = thing.removeprefix(uses.HELD) if thing.startswith(uses.HELD) else ""
-    return bool(want) and (want in catalog.KINDS or any(catalog.in_category(k, want) for k in catalog.KINDS))
+    return bool(want) and (want in catalog.KINDS or any(catalog.in_category(k, want) for k in catalog.KINDS)
+                           or things.bare(want) in coming)
+
+
+def coming_before(steps: list[PlanStep], i: int) -> set[str]:
+    """What steps before step i take out (`brings_out`), by name: things the person will hold by step i."""
+    from rehearsal.things import bare
+    return {bare(b.what) for st in steps[:i] for b in st.brings_out if b.what.strip()}
 
 
 def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", judged: dict | None = None) -> list[tuple[str, int | None, str]]:
@@ -316,13 +340,14 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
             out += [(p.item, i, f'item "{p.item}" step {i + 1} ("{st.text}") has no others_see.')
                     for i, st in enumerate(p.steps) if not st.others_see.strip()]
         out += [(p.item, i, x) for i, st in enumerate(p.steps)
-                for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say, st.door)]
+                for x in uses.problems(w, who, f'item "{p.item}" step {i + 1} ("{st.text}")', st.use, st.move_to, st.say,
+                                       st.door, coming_before(p.steps, i))]
         ids = {f.id for f in [*w.room.furniture, *w.things]}
         for i, st in enumerate(p.steps):
             name = f'item "{p.item}" step {i + 1} ("{st.text}")'
             out += [(p.item, i, f"{name}: condition on {ch.thing!r}, which isn't an object here. Conditions are only for "
                                 "listed objects; to take out something new, use brings_out.")
-                    for ch in st.conditions if ch.thing not in ids and not held_ref(ch.thing)]
+                    for ch in st.conditions if ch.thing not in ids and not held_ref(ch.thing, coming_before(p.steps, i))]
             out += [(p.item, i, f"{name}: brings_out needs both what it is and where it comes from.")
                     for b in st.brings_out if not b.what.strip() or not b.from_where.strip()]
             if backend:
