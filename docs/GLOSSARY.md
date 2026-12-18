@@ -19,7 +19,13 @@ explaining; change the entry when its meaning changes.
   for anything portable, "Drink {the}" for drinks.
 - **Check**: a condition a plan or errand step needs when it comes, asked of the world then. Example:
   `here:marcus` ("Marcus isn't around" if he left). See docs/PLANS.md.
-- **Condition**: something about a person that changes a stat, with a free label. Example: "hard of hearing",
-  hearing × 0.5. See docs/SENSES.md.
+- **Condition** (of a person): something about a person that changes a stat, with a free label. Example: "hard of
+  hearing", hearing × 0.5. See docs/SENSES.md.
+- **Condition** (of an object): free words on one object that the game stores and shows but never acts on.
+  Example: an apple "half-eaten", a coffee "gone cold"; it's shown as "an apple (half-eaten)". Set by a plan step's
+  `conditions`. "gone" is the one exception: it takes the object away. See docs/OBJECTS.md.
+- **State**: what an object is in, from its kind's list, that the game acts on. One at a time, alongside its
+  condition. Example: the TV "on" (it makes noise, and "Turn the TV off" is offered); a door "closed" (it blocks
+  sight).
 - **Stat**: a number the game reads about a person, from a fixed list (`state.STATS`: hearing, sight).
   Conditions multiply it; 1 is ordinary.
