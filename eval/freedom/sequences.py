@@ -55,7 +55,6 @@ def held_things(g, who: str):
     return things.held(g.w, g.person(who))
 
 
-EXTRA_STATES: list[Callable[[str], set[str]]] = []  # more states some rule can set (eval/lab's reactions)
 
 
 def known_states(kind: str) -> set[str]:
@@ -74,8 +73,6 @@ def known_states(kind: str) -> set[str]:
                 elif not e.on_held and kd == kind:
                     out.add(e.state)
     out |= {e.state for r in catalog.REACTIONS if kind == r.on or catalog.in_category(kind, r.on) for e in r.effects if e.state}
-    for more in EXTRA_STATES:
-        out |= more(kind)
     return out
 
 

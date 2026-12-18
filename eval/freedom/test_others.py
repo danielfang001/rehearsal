@@ -7,12 +7,6 @@ A character may refuse. Before calling a failure a bug, read the record in runs/
 change, or a refused beat that a listed use could do, is a bug."""
 
 
-def beers(g) -> tuple[int, int]:
-    """(beers held by anyone, beers in the cooler)."""
-    held = sum(1 for c in g.w.characters for h in g.held(c.id) if "beer" in h and "empty" not in h)
-    return held, g.inside("cooler").count("beer")
-
-
 # ---------------------------------------------------------------- Thanksgiving
 
 def test_dad_turns_off_the_tv(play):

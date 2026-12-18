@@ -1118,24 +1118,23 @@ def _facts(folder: Path, moment: "Moment") -> dict:
 
 def try_facts(r: dict, others: list[str]) -> dict:
     others = [o.split()[0].lower() for o in others]
-    if True:
-        rows = {}
-        for name, e in r["end"].items():
-            if name.split()[0].lower() not in others:
-                continue
-            st = r["start"][name]
-            rows[name] = {
-                "mood_start": st["mood"], "mood_end": e["mood"], "status": e["status"],
-                "left_by_walkout_rule": any(l["kind"] == "event" and l["text"].startswith(f"{name} has had enough") for l in r["lines"]),
-                "opinion_change": {o: v - st["opinion"].get(o, v) for o, v in e["opinion"].items()},
-                "thoughts_at_end": e.get("thoughts", [])[:5],
-            }
-        effects = [{"who": x["who"], "kind": x["kind"], "label": x["label"], "delta": x["delta"], "about": x["about"]}
-                   for c in r.get("clips", []) for x in c.get("effects", [])
-                   if x["who"].split()[0].lower() in others]
-        return {"setup": r["setup"], "try": r["run"] + 1, "lines": len(r["lines"]), "people": rows,
-                "effects_saved": "effects" in (r.get("clips") or [{}])[0], "effects": effects[:30],
-                "judge": {k: r["judge"].get(k) for k in ("closest", "new_label", "believable", "note")} if r.get("judge") else {}}
+    rows = {}
+    for name, e in r["end"].items():
+        if name.split()[0].lower() not in others:
+            continue
+        st = r["start"][name]
+        rows[name] = {
+            "mood_start": st["mood"], "mood_end": e["mood"], "status": e["status"],
+            "left_by_walkout_rule": any(l["kind"] == "event" and l["text"].startswith(f"{name} has had enough") for l in r["lines"]),
+            "opinion_change": {o: v - st["opinion"].get(o, v) for o, v in e["opinion"].items()},
+            "thoughts_at_end": e.get("thoughts", [])[:5],
+        }
+    effects = [{"who": x["who"], "kind": x["kind"], "label": x["label"], "delta": x["delta"], "about": x["about"]}
+               for c in r.get("clips", []) for x in c.get("effects", [])
+               if x["who"].split()[0].lower() in others]
+    return {"setup": r["setup"], "try": r["run"] + 1, "lines": len(r["lines"]), "people": rows,
+            "effects_saved": "effects" in (r.get("clips") or [{}])[0], "effects": effects[:30],
+            "judge": {k: r["judge"].get(k) for k in ("closest", "new_label", "believable", "note")} if r.get("judge") else {}}
 
 
 def _people_files(folder: Path, moment: "Moment") -> dict:

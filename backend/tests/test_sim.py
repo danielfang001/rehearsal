@@ -1,5 +1,5 @@
-import json
 """Offline tests: mock director only, no model calls."""
+import json
 
 import random
 
