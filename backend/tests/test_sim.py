@@ -2745,6 +2745,44 @@ def test_the_writer_turns_down_a_use_that_makes_something_from_nothing():
     assert any("isn't allowed in a reaction" in x for x in problems(_rules(reactions=[r])))
 
 
+def test_the_writer_sends_back_a_use_that_changes_nothing_the_game_acts_on():
+    """Only waiting, a noise, or a state nothing reads is a condition (the planner's), not a use: "Nudge the trash
+    out of sight", "Click the remote, but nothing happens". A state counts once a use or reaction reads it, here or
+    in the same answer."""
+    from rehearsal.writer import BlockDraft as B, ReactionDraft, UseDraft, problems
+    def u(label, *blocks, on="trash"):
+        return UseDraft(on=on, label=label, for_each_person=False, if_state="", if_holding="",
+                        blocks=[B(block=b, value=v, on_held=False) for b, v in blocks])
+    nudge = u("Nudge {the} aside", ("go", "here"), ("state", "pushed out of sight"))
+    click = u("Click at {the}", ("wait", "1"), ("noise", "click"), on="tv")
+    for x in (nudge, click):
+        assert any("changes nothing the game acts on" in p for p in problems(_rules(uses=[x])))
+    assert problems(_rules(uses=[u("Switch {the} off", ("go", "here"), ("state", "off"), on="tv")])) == []  # a state it had
+    wet = u("Splash {the}", ("go", "here"), ("state", "wet"), on="electronics")
+    assert any("nothing reads" in p for p in problems(_rules(uses=[wet])))
+    short = ReactionDraft(label="wet electronics short out", on="electronics", when_state="wet", near="", near_state="",
+                          radius=1, blocks=[B(block="state", value="broken", on_held=False)])
+    assert problems(_rules(uses=[wet], reactions=[short])) == []  # read by the reaction written with it
+
+
+def test_a_condition_that_means_a_new_state_becomes_that_state(monkeypatch):
+    """A rule now reads "cold" on drinks: water "gone cold" (a condition a scene wrote) gets the state, so the
+    rule works on it; water "half drunk" stays as it was. The model decides by meaning, not by the words."""
+    from rehearsal import pick, things
+    from rehearsal.writer import BlockDraft as B, UseDraft, move_conditions, newly_read
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    a, b = things.make(w, me, "water"), things.make(w, me, "water")
+    a.condition, b.condition = "gone cold", "half drunk"
+    asked = []
+    monkeypatch.setattr(pick, "pick", lambda q, words, options, backend=None: asked.append(words) or ("cold" if words == "gone cold" else ""))
+    reheat = UseDraft(on="consumable/drink", label="Reheat {the}", for_each_person=False, if_state="cold", if_holding="",
+                      blocks=[B(block="state", value="hot", on_held=False)])
+    moved = move_conditions("cli", w, newly_read(_rules(uses=[reheat])))
+    assert (a.state, a.condition) == ("cold", "") and (b.state, b.condition) == ("", "half drunk")
+    assert sorted(asked) == ["gone cold", "half drunk"] and len(moved) == 1
+
+
 def test_a_use_written_during_play_is_kept_and_works_for_every_kind_in_its_category():
     """Saved once (catalog.save_played): every electronics kind gets "Pour {held} on {the}", with the states it
     sets, and it's still there after the catalog loads again. The reaction runs after the use, with no model."""
@@ -2792,6 +2830,29 @@ def test_a_step_no_use_does_gets_its_use_written_and_planned_again(monkeypatch):
     monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (answers.pop(0), []))
     p = plan_all("cli", w, [Ask(item="do", who=me.id, words="water the plant")])["do"]
     assert p.steps[0].use == "plant16:Water {the}" and not p.steps[0].problem and not answers
+
+
+def test_a_new_use_turned_down_goes_back_to_the_planner_with_the_reason(monkeypatch):
+    """The planner asks for "drink half of it"; the writer says it's a condition, not a use. The planner hears why
+    and plans again: "act" with the beer's condition."""
+    from rehearsal import llm
+    from rehearsal.actions import Ask, ItemPlan, Plans, PlanStep, plan_all
+    from rehearsal.state import ThingCondition
+    w = server.load_scenario("thanksgiving")
+    me = w.player()
+    beer = next(t for t in w.things if t.kind == "beer")
+
+    def answer(use, conditions=()):
+        st = PlanStep(text="drink half the beer", move_to="", door="", minutes=1, use=use, conditions=list(conditions))
+        return Plans(plans=[ItemPlan(item="do", summary="drink half", feasible=True, why_not="", steps=[st])])
+
+    prompts = []
+    answers = [answer(f"new:{beer.id}:drink half of it"), _rules(possible=False, why_not="a condition: half drunk"),
+               answer("act", [ThingCondition(thing=beer.id, condition="half drunk")])]
+    monkeypatch.setattr(llm, "ask_checked", lambda b, s, p, schema, check, **k: (prompts.append(p), answers.pop(0))[1:] + ([],))
+    p = plan_all("cli", w, [Ask(item="do", who=me.id, words="drink half the beer")])["do"]
+    assert p.steps[0].use == "act" and p.steps[0].conditions[0].condition == "half drunk" and not p.steps[0].problem
+    assert "a condition: half drunk" in prompts[-1]
 
 
 def test_another_persons_planned_step_says_how_others_see_it():

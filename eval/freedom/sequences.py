@@ -146,7 +146,7 @@ SEQUENCES: dict[str, list[Step]] = {
         Step(do="take a beer from the cooler and drink half of it",
              keep=lambda g, c: c.update(beer=next((t.id for t in held_things(g, "you") if catalog.in_category(t.kind, "drink") or t.kind == "beer"), "")),
              checks=[Check("you hold a beer that's partly drunk", "happened",
-                           lambda g, c: any(t.kind == "beer" and t.state for t in held_things(g, "you")))]),
+                           lambda g, c: any(t.kind == "beer" and (t.state or t.condition) for t in held_things(g, "you")))]),
         Step(do="give that beer to Dad", checks=[
             Check("Dad holds the same beer", "happened", lambda g, c: any(t.id == c.get("beer") for t in held_things(g, "dad")))]),
         Step(ask="Dad, how much is left in that beer?", probe="dad"),

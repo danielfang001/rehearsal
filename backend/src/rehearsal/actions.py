@@ -94,9 +94,15 @@ Answer `plans`, one per item, `item` exactly as given, with:
   or """ + uses.OWN_RULE + """. A step that does two things is two steps.
   When the object is here but none of its uses does what the step needs, don't stand in a use that does
   something else ("Throw {the} away" isn't watering a plant; "Drink {the}", which finishes it, isn't drinking
-  half) and don't stand in "act" or "wait": write "new:<object id, or the kind of the thing in hand>:<what the step
-  does to it, in a few words>": "new:plant23:water it with the water in hand", "new:beer:drink half of it". The
-  game then writes that use and plans again; if it can't, that step won't happen.
+  half). Two cases:
+  - Only how the thing is changes, in words nothing else acts on: half drunk, a bite taken, pushed aside,
+    straightened, gone cold. That's "act" with the change in `conditions`: drinking half a beer is
+    {use: "act", conditions: [{thing: "beer_1", condition: "half drunk"}]}.
+  - The game must act on the change: something moves, is made, used up or turned into something else, or the
+    object ends up in a state that changes what it does (on, off, broken, wet, lit, open). Write
+    "new:<object id, or the kind of the thing in hand>:<what the step does to it, in a few words>":
+    "new:plant23:water it with the water in hand" (the water is used up), "new:tv15:pour the water over it". The
+    game then writes that use and plans again; if it can't, that step won't happen.
   Something the person holds, or will hold by then (taken earlier in the plan), is named by kind or category,
   never by object id: "held:<kind or category>:<use>" with a use from HELD USES. "held:beer:Give {the} to
   {name}@marcus" hands Marcus the beer the person holds when that step comes; "held:drink:..." any drink. The
@@ -108,7 +114,9 @@ Answer `plans`, one per item, `item` exactly as given, with:
   `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
   still makes sense without it. Usually "stop".
   `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
-  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). Finishing
+  condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). A condition is
+  only remembered and shown: a TV that's "broken" as a condition still plays, so a change the game must act on is
+  a use (or "new:"), never a condition. Finishing
   something (eating it up, drinking it) is its use marked "(finishes it)", not a condition. Only objects listed
   here, by id. Usually [].
   `brings_out`: something small the person takes out that no object here holds, each {what, from_where}: their
@@ -121,7 +129,9 @@ Answer `plans`, one per item, `item` exactly as given, with:
   apple (its Give use): don't take another from the bowl. Only take or make one if they don't have it.
 - `feasible`: false if it's impossible here (no such object, physically absurd). Then `steps` is [] and `why_not`
   says why in one short sentence. Something a listed use doesn't do but the objects here could is feasible, with
-  a "new:" step for it. Never stand in "act" or "wait" for something no use does. Unusual or socially awkward actions are feasible: the point is to see what
+  a "new:" step for it. Never stand in "act" or "wait" for something no use does: "act" changes no object except
+  through `conditions` (how a thing is), so finding, making, writing, moving or leaving something is a use or a
+  "new:" step, and something taken out of a drawer or pocket is `brings_out`. Unusual or socially awkward actions are feasible: the point is to see what
   happens."""
 
 
@@ -151,14 +161,15 @@ def plan(backend: str, w: World, text: str) -> ActionPlan:
     return plan_all(backend, w, [Ask(item="do", who=w.player().id, words=text)])["do"]
 
 
-def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dict[str, ActionPlan]:
+def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True, turned_down: str = "") -> dict[str, ActionPlan]:
     """Plan what everyone wants to do, in one call: the player's Do, or a scene's beats and errands. Each problem
     (a step with no use, a use that isn't there, an item left out) goes back to the planner to fix, in the same
     conversation (CLAUDE.md, "Reject, don't patch"). What's still wrong after 3 answers is marked on its step
     (`problem`): the step won't run. An item still missing comes back not feasible."""
     prompt = place_description(w) + "\n\nITEMS TO PLAN:\n" + "\n".join(
         f'- item "{a.item}": {w.char(a.who).name} ({a.who}){" (the PLAYER)" if w.char(a.who).is_player else ""}: "{a.words}"'
-        for a in asks)
+        for a in asks) + (f"\n\nLAST TIME, THESE NEW USES WERE TURNED DOWN: {turned_down}\nPlan those steps another way "
+                          "(\"act\" with `conditions`, or a use that's listed), or leave them out." if turned_down else "")
     judged: dict = {}  # what the model said about things taken out, so a retry doesn't ask again
     answer, _ = llm.ask_checked(backend, PLAN_SYSTEM, prompt, Plans, lambda p: [x for *_, x in plan_problems(w, asks, p, backend, judged)])
     got = {p.item: p for p in answer.plans}
@@ -172,8 +183,12 @@ def plan_all(backend: str, w: World, asks: list[Ask], write: bool = True) -> dic
     if write and wanted:  # uses nobody has written yet: a model writes them (writer.py), then plan again with them
         from rehearsal import writer
         words = [f"{w.char(a.who).name}: {a.words}" for a in asks if any(item == a.item for item, _ in wanted)]
-        if writer.write(backend, w, words, [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]):
+        asked = [st.use[len(uses.NEW):].replace(":", ": ", 1) for _, st in wanted]
+        added, why_not = writer.write(backend, w, words, asked)
+        if added:
             return plan_all(backend, w, asks, write=False)
+        if why_not:  # turned down with a reason ("a condition: half drunk"): the planner hears it and plans again
+            return plan_all(backend, w, asks, write=False, turned_down="; ".join(asked) + f" (why: {why_not})")
     for p in got.values():  # still no use for it: the step is honest about it, and doesn't run
         for st in p.steps:
             if st.use.startswith(uses.NEW) and not st.problem:
