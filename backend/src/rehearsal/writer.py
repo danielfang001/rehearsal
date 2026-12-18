@@ -224,6 +224,26 @@ def does_nothing(d: UseDraft, r: Rules) -> str:
     return "" if any(x in read for x in states) else "a state nothing reads: " + ", ".join(repr(x) for x in states)
 
 
+def _lasting(effects: list[Effect]) -> list[str]:
+    """What a use's effects change, as comparable text: going, waiting and noise left out."""
+    return sorted(e.model_dump_json(exclude_none=True, exclude={"go", "wait", "noise"}) for e in effects
+                  if e.model_dump(exclude_none=True, exclude={"go", "wait", "noise"}))
+
+
+def same_as(d: UseDraft) -> str:
+    """A use the kind already has that changes the same things (whatever state it's offered in): "Drink the rest of
+    {the}" (finish, empty bottle) is beer's "Drink {the}" again. Its label, or ""."""
+    u = use(d)[0]
+    mine = _lasting(u.effects) if u else []
+    if not mine:
+        return ""
+    for t in _targets(d.on):
+        for x in KINDS[t].uses:
+            if x.label != d.label and x.if_holding == d.if_holding and _lasting(x.effects) == mine:
+                return f"{t}: {x.label}"
+    return ""
+
+
 def problems(r: Rules) -> list[str]:
     """What's wrong with the writer's answer, for it to fix."""
     if not r.possible:
@@ -244,6 +264,10 @@ def problems(r: Rules) -> list[str]:
             out.append(f"use {d.label!r}: if_holding {d.if_holding!r} isn't a kind or category.")
         out += use(d)[1]
         out += from_nothing(d.blocks, d.on, f"use {d.label!r}")
+        again = same_as(d)
+        if again:
+            out.append(f"use {d.label!r} changes the same things as {again!r}, which there is already: use that one, "
+                       "and don't write this use.")
         idle = does_nothing(d, r)
         if idle:
             out.append(f"use {d.label!r} changes nothing the game acts on ({idle}). If that's all it does, it's a "

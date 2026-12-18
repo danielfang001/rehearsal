@@ -113,7 +113,8 @@ Answer `plans`, one per item, `item` exactly as given, with:
   "state:<object id>:<state>". A use already fails by itself when it can't happen (an empty cooler, nothing in hand).
   `if_fails`: "stop" if later steps depend on this one (no beer taken, so nothing to give); "skip" if the rest
   still makes sense without it. Usually "stop".
-  `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id>,
+  `conditions`: objects whose condition changes in the step without a listed use, each {thing: <object id, or
+  "held:<kind or category>" for what the person holds by then, as for held uses: "held:beer">,
   condition: a few words}: a bite taken ("half-eaten"), the coffee left to go cold ("gone cold"). A condition is
   only remembered and shown: a TV that's "broken" as a condition still plays, so a change the game must act on is
   a use (or "new:"), never a condition. Finishing
@@ -247,12 +248,57 @@ def bring_out_problems(backend: str, w: World, items: list[tuple[str, str, tuple
     return {k: seen.get((who, at, b.what, b.from_where), "") for k, who, at, b in items}
 
 
+class ActJudged(BaseModel):
+    item: int
+    changes_object: bool  # the words change an object in a way its conditions and brings_out don't already say
+    why: str  # if so: what changes, in one short sentence
+
+
+class ActsJudged(BaseModel):
+    items: list[ActJudged]
+
+
+ACT_SYSTEM = """You check a life sim's planner. "act" steps are things people do with their own bodies that change
+no object: nod, laugh, stretch, cross their arms, look at something, sip from what they hold. A step may also say
+how an object now is (`conditions`: "half drunk") or what the person takes out (`brings_out`): those are fine.
+For each step, decide whether its words change an object in a way that isn't already in its conditions or
+brings_out: something found, made, written, moved, left somewhere, given, eaten or drunk (partly or all), broken,
+turned on. Only what the words say happens in this step."""
+
+
+def act_problems(backend: str, items: list[tuple[str, str, PlanStep]], seen: dict) -> dict[str, str]:
+    """For each (key, person's name, "act" step): what it changes that "act" can't, or nothing. Judged by a model,
+    once per step (`seen` remembers answers across the planner's tries)."""
+    def key(name, st):
+        return ("act", name, st.text, tuple((c.thing, c.condition) for c in st.conditions), tuple((b.what, b.from_where) for b in st.brings_out))
+    ask = [(k, name, st) for k, name, st in items if key(name, st) not in seen]
+    if ask and backend != "mock":
+        lines = [f"{i}. {name}: {st.text!r}; conditions: {[(c.thing, c.condition) for c in st.conditions] or 'none'}; "
+                 f"brings_out: {[b.what for b in st.brings_out] or 'none'}" for i, (_, name, st) in enumerate(ask)]
+        got = llm.ask_json(backend, ACT_SYSTEM, "\n".join(lines), ActsJudged)
+        answers = {a.item: a for a in got.items}
+        for i, (_, name, st) in enumerate(ask):
+            a = answers.get(i)
+            seen[key(name, st)] = (a.why or "it changes an object") if a and a.changes_object else ""
+    return {k: seen.get(key(name, st), "") for k, name, st in items}
+
+
+def held_ref(thing: str) -> bool:
+    """A condition on something in hand by kind or category ("held:beer"), taken earlier in the same plan: it has
+    no id yet when the plan is written."""
+    from rehearsal import catalog
+    want = thing.removeprefix(uses.HELD) if thing.startswith(uses.HELD) else ""
+    return bool(want) and (want in catalog.KINDS or any(catalog.in_category(k, want) for k in catalog.KINDS))
+
+
 def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", judged: dict | None = None) -> list[tuple[str, int | None, str]]:
     """What's wrong with the planner's answer, each as (item, step index or None, the problem in words for it).
-    With a backend, things people take out are judged by a model (bring_out_problems)."""
+    With a backend, things people take out are judged by a model (bring_out_problems), and so are "act" steps that
+    may change an object (act_problems)."""
     wanted = {a.item: a for a in asks}
     out: list[tuple[str, int | None, str]] = []
     seen = set()
+    acts: list[tuple[str, str, PlanStep]] = []  # (item#step, person's name, step): judged together at the end
     for p in answer.plans:
         if p.item not in wanted:
             out.append((p.item, None, f'there is no item "{p.item}": plan only the items listed.'))
@@ -276,7 +322,7 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
             name = f'item "{p.item}" step {i + 1} ("{st.text}")'
             out += [(p.item, i, f"{name}: condition on {ch.thing!r}, which isn't an object here. Conditions are only for "
                                 "listed objects; to take out something new, use brings_out.")
-                    for ch in st.conditions if ch.thing not in ids]
+                    for ch in st.conditions if ch.thing not in ids and not held_ref(ch.thing)]
             out += [(p.item, i, f"{name}: brings_out needs both what it is and where it comes from.")
                     for b in st.brings_out if not b.what.strip() or not b.from_where.strip()]
             if backend:
@@ -287,6 +333,15 @@ def plan_problems(w: World, asks: list[Ask], answer: Plans, backend: str = "", j
                         b = items[[x[0] for x in items].index(k)][3]
                         out.append((p.item, i, f"{name}: {w.char(who.id).name} can't take out {b.what!r} from {b.from_where!r}: "
                                                 f"{why} Do it another way, or say it can't be done."))
+                if st.use == "act":
+                    acts.append((f"{p.item}#{i}", w.char(who.id).name, st))
+    if backend and acts:
+        for k, why in act_problems(backend, acts, judged if judged is not None else {}).items():
+            if why:
+                item, _, i = k.rpartition("#")
+                out.append((item, int(i), f'step {int(i) + 1} is "act" but changes an object: {why} "act" changes no '
+                                          "object: use a listed use or a \"new:\" step for it, `conditions` for how a thing "
+                                          "now is, or `brings_out` for something taken out."))
     out += [(item, None, f'item "{item}" has no plan.') for item in wanted if item not in seen]
     return out
 
