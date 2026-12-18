@@ -45,9 +45,9 @@ class PlanStep(BaseModel):
                                        "listed. Only what they'd really have on them or find right there; it's "
                                        "checked, and what they couldn't have goes back to you. Usually [].")
     say: str = Field("", description=(
-        'Words said during the step, else "". When the player\'s action includes speaking ("give her the apple and '
-        'tell her to eat"), the exact words they say, short and natural, in their voice ("You should eat '
-        'something."); words the player put in quotes are copied exactly. The player can edit them before it '
+        'Only for the player\'s "do" item; "" in every other item and in a step with no speaking. When the '
+        'player\'s action includes speaking ("give her the apple and tell her to eat"), the exact words they say, short and '
+        'natural, in their voice ("You should eat something."); words the player put in quotes are copied exactly. The player can edit them before it '
         "happens."))
     checks: list[str] = Field([], description=(
         "Conditions that must hold when the step comes, checked then. Use them when the words make the step depend "

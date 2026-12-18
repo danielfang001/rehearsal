@@ -73,7 +73,7 @@ class Step(BaseModel):
                     "event: something around them really happens in the middle (food arrives, a phone rings). "
                     "walk: the player walks over to someone (their name goes in text).")
     text: str = Field(description="What's said: the player's line shortened from the transcript, keeping their own "
-                                  "words and way of talking. Or what happens (\"the pizza arrives\"); \"\" for a wait.")
+                                  "words and way of talking. Or what happens (\"the pizza arrives\"); the person's name for a walk; \"\" for a wait.")
     minutes: float = Field(description="How long a wait lasts; 0 for other steps.")
     lines: str = Field(description='The transcript lines it comes from: "1013-1027".')
 
@@ -84,10 +84,10 @@ class Check(BaseModel):
                     "opinion_change: how much `who`'s opinion of `of` changed. mood_change: how much `who`'s mood "
                     "changed.")
     who: str = Field(description="A person's name.")
-    of: str = Field(description="For opinion_change: whose opinion it's about (a name). \"\" otherwise.")
+    of: str = Field(description="For opinion_change: whose opinion it's about (a name); \"\" means the player. \"\" for other kinds.")
     min: float = Field(description="The smallest change that fits; -100 for no limit.")
     max: float = Field(description="The largest change that fits; 100 for no limit.")
-    why: str = Field(description="Why this check fits what happened.")
+    why: str = Field(description="Why this check fits this outcome.")
 
 
 class Moment(BaseModel):

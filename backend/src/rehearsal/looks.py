@@ -65,7 +65,9 @@ class Looks(BaseModel):
                                        "Any other works, drawn plainly")
     ears: str = Field("", description='animals: floppy, pointy, long or none; "" = from the breed or species')
     size: str = Field("", description='animals: small, medium or large; "" = from the breed or species')
-    presentation: Literal["masc", "femme", ""] = ""
+    presentation: Literal["masc", "femme", ""] = Field("", description=(
+        'Only when the person\'s pronouns are clear (from the user or the description), never from their name; '
+        '"" otherwise.'))
     skin: str = Field("", description=f"one of {', '.join(SKIN)}, or a hex colour; \"\" = picked for them")
     hair: str = Field("", description=f"one of {', '.join(HAIR)}; \"\" = picked for them")
     hair_color: str = Field("", description=f"one of {', '.join(HAIR_COLOR)}, or a hex colour; \"\" = picked for "

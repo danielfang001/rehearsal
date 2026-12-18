@@ -60,9 +60,7 @@ class Person(BaseModel):
     profile: str = Field("", description="The id of a character in the library (LIBRARY in look). Their name, looks, "
                          "personality, how they talk, relationships and memories come from there; the fields here are "
                          "their part in this scene. Empty for someone not in the library, or to keep the one they have.")
-    looks: Looks | None = Field(None, description='How they look. Set presentation ("masc"/"femme") only when the '
-                                "person's pronouns are clear (from the user or the description), never from their "
-                                "name; leave anything else out and it's made up. Set a detail "
+    looks: Looks | None = Field(None, description="How they look. Leave anything out and it's made up. Set a detail "
                                 "(hair, beard, glasses, age, skin) when the user describes it. Null keeps how they "
                                 "looked before.")
 

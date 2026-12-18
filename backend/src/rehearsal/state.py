@@ -230,7 +230,7 @@ class Furniture(BaseModel):
     since: list = []
     held_by: str = ""
     inside: str = ""
-    condition: str = ""
+    condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
     filled: bool = False
     contains: dict[str, int] | None = None
 
