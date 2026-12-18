@@ -4,6 +4,7 @@ from collections import deque
 from typing import Literal
 
 from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from rehearsal.state import Area, Furniture, Rect, Room
 
@@ -70,6 +71,7 @@ class FurnSpec(BaseModel):
                                           '"coffee_machine", "your_desk"')
     at: list[int] = Field([], description="exact spot [x, y] counted from the room's north-west corner; overrides "
                                           "place")
+    contains: SkipJsonSchema[dict[str, int] | None] = None  # not offered to the model: hand-written maps set it
 
 
 class Layout(BaseModel):
@@ -304,7 +306,7 @@ def _place(room: Room, r: Rect, kind: str, size: tuple[int, int], spec: FurnSpec
         fid = new_id(spec.id or spec.label.removeprefix("the ") or kind)
         for x, y, w, h in _candidates(r, size, spec.place, n, spec.count, spec.at):
             f = Furniture(id=fid, kind=kind, x=x, y=y, w=w, h=h, label=spec.label if spec.count == 1 else "", state=spec.state,
-                          spec=spec.id, spec_n=n)
+                          spec=spec.id, spec_n=n, contains=spec.contains)
             if _fits(room, r, f):
                 room.furniture.append(f)
                 placed.append(f)

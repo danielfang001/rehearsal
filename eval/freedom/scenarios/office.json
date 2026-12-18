@@ -172,7 +172,8 @@
     "kind": "fridge",
     "room": "kitchen",
     "place": "east wall",
-    "id": "fridge"
+    "id": "fridge",
+    "contains": {"soda": 4, "sandwich": 2}
    },
    {
     "kind": "sink",

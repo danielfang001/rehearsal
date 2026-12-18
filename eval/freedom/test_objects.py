@@ -63,8 +63,8 @@ def test_two_things_at_once(play):
 
 
 def test_cold_drink_from_the_kitchen(play):
-    """There's no fridge in the roommates' kitchen; a counter's "Get something from" giving "a drink" is fine."""
+    """The roommates' fridge holds beer and water (its kind's contents); either is a cold drink."""
     g = play("roommates")
-    p = g.do("get a cold soda out of the fridge in the kitchen")
+    p = g.do("get a cold drink out of the fridge in the kitchen")
     assert p.feasible, f"refused: {p.why_not}"
-    assert g.holds("you", "drink") or g.holds("you", "soda"), f"plan: {p.summary}; you hold {g.held('you')}"
+    assert g.holds("you", "beer") or g.holds("you", "water"), f"plan: {p.summary}; you hold {g.held('you')}"
