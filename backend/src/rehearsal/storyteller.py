@@ -1,9 +1,4 @@
-"""Rule-based storyteller: drops a scripted complication into the scene now and then.
-
-Rules: at most one event per turn, never before its earliest_minute on the game clock, a 35%
-chance each turn once allowed, and a certain fire 5 game minutes after that, so every event
-eventually happens. Later this is the part to replace with a smarter director.
-"""
+"""Rule-based storyteller: drops a scenario's scripted events into the game now and then."""
 
 import random
 
@@ -27,7 +22,6 @@ def maybe_fire(w: World, rng: random.Random) -> None:
 
 
 def place(w: World, name: str):
-    """The tile an event happens at: an object's, a landmark's, or the middle of an area. None if unknown."""
     f = next((f for f in w.room.furniture if f.id == name), None)
     if f:
         return (f.x + f.w // 2, f.y + f.h // 2)
@@ -44,7 +38,7 @@ def fire(w: World, event_id: str) -> None:
     w.fired_events.append(ev.id)
     involved = [c for c in {*ev.thoughts, *ev.moves} if w.char(c).status == "present"]
     at = place(w, ev.at) if ev.at else None
-    if at is None:  # no place: the people in it and whoever sees them (or everyone)
+    if at is None:
         log(w, "event", ev.text, about=involved, everyone=ev.everyone)
     else:  # from a place, noticed by the senses it reaches (docs/SENSES.md)
         from rehearsal.perception import sensed

@@ -22,6 +22,17 @@ oven a crack"). Entries: the builder's tries skip the room's fixtures.
 
 ## Entries
 
+### An unknown floor name paints wood, and a floor made in the session isn't known
+- **Seen:** 2026-12-17, reading code while moving field notes into descriptions (comment cleanup). Predicted.
+- **Cause:** `layout._floor` turns any floor name it doesn't know into wood, with no error (`layout.py:242`).
+  The names it knows (`layout.FLOORS`) are read from the catalog once, when the server starts, so a floor made
+  with `make_tile` paints as wood until a restart, though `make_tile` says to paint with it.
+- **Proposed fix:** refuse an unknown floor name with the reason, and read the floors from the catalog at the
+  moment of the call (CLAUDE.md, "Reject, don't patch").
+- **Check:** to write: a test in backend/tests that runs `make_tile`, then `paint` with the new floor and gets
+  it, and `paint` with a made-up name and is refused.
+- **Status:** predicted.
+
 ### The builder's own tries skip the room's fixtures, so try_scenario passes while ordinary things fail
 - **Seen:** 2026-12-17, replica part 1, second run (builder-fixes): breakfast passed the builder's try_scenario,
   then failed 5 of replica's 6 tries: "get the milk from the fridge" ("The fridge only has water"), "pour myself

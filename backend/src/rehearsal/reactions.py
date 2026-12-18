@@ -1,8 +1,4 @@
-"""What happens by itself (docs/FREEDOM.md, layer 3): reactions in the catalog, run after every use by anyone.
-
-Water poured on the TV makes it wet; "wet electronics short out" then makes it broken, with no model call. A
-reaction fires once per object (and per thing it's near), recorded in World.fired; a chain stops after 4 rounds.
-"""
+"""What happens by itself: reactions in the catalog, run after every use (docs/FREEDOM.md, layer 3)."""
 from rehearsal import catalog, uses
 from rehearsal.catalog import Reaction, in_category
 from rehearsal.state import Character, Furniture, World
@@ -16,7 +12,6 @@ def _is(f: Furniture, what: str) -> bool:
 
 
 def _box(w: World, f: Furniture) -> tuple[int, int, int, int]:
-    """Where it is, as x, y, width, height: in hand, at the holder; inside something, at that."""
     if f.held_by:
         c = w.char(f.held_by)
         return c.pos[0], c.pos[1], 1, 1
@@ -33,7 +28,6 @@ def _gap(a, b) -> int:
 
 
 def _trigger(w: World, r: Reaction, f: Furniture, objs: list[Furniture]) -> str | None:
-    """The key this firing is kept under, or None if it doesn't apply now."""
     if r.when_state:
         return f"{r.label}|{f.id}" if uses.state_of(f) == r.when_state else None
     g = next((o for o in objs if o is not f and _is(o, r.near) and (not r.near_state or uses.state_of(o) == r.near_state)
@@ -42,7 +36,6 @@ def _trigger(w: World, r: Reaction, f: Furniture, objs: list[Furniture]) -> str 
 
 
 def react(w: World, who: Character) -> str:
-    """Run every reaction that applies now, once each, until nothing more happens. Returns what changed."""
     if not catalog.REACTIONS:
         return ""
     from rehearsal.engine import log

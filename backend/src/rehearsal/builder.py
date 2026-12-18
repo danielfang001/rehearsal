@@ -1,15 +1,4 @@
-"""The scenario builder: describe a situation, answer a few questions, get a playable scenario.
-
-Four model calls, each small enough to be quick and easy to check:
-
-  questions(text)                 0-5 questions, only about what's missing and changes how it plays
-  place(text, answers)            the layout (rooms, doors, furniture) -> built and checked by layout.py
-  people(text, answers, draft)    title, premise, setting, people, events -> added to the draft
-  change(draft, request)          one change you asked for; returns only the parts that change
-
-A draft is a scenario file (see layout.py): it has a "layout" and characters with "start" places.
-The browser keeps the draft and sends it back with each call; nothing is stored here until you save.
-"""
+"""The scenario builder: describe a situation, answer a few questions, get a playable scenario."""
 
 import json
 import re
@@ -18,7 +7,7 @@ from rehearsal.catalog import KINDS
 from rehearsal.looks import Looks
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import llm
 from rehearsal.layout import Layout, build, check_map, resolve_scenario
@@ -28,47 +17,52 @@ PLAYER_COLOR = "#4f8cff"
 MAX_TOKENS = 12000
 
 
-# ---------------------------------------------------------------- what the model returns
-
 class QuestionsOut(BaseModel):
-    questions: list[str]
+    questions: list[str] = Field(description="0 to 5 short questions, most important first, in plain friendly words, "
+                                 "one thing per question. Empty if the description already covers it.")
 
 
 class PlaceOut(BaseModel):
     layout: Layout
-    assumptions: list[str]  # things it made up that you might want to correct
+    assumptions: list[str] = Field(description="Short notes on things you made up that the user might want to "
+                                   'correct: "I put Priya\'s office next to the kitchen".')
 
 
 class Opinion(BaseModel):
-    of: str  # character id, or "you"
-    value: int
+    of: str = Field(description='A character id, or "you" for the player.')
+    value: int = Field(description="-100 to 100.")
 
 
 class StartThought(BaseModel):
     label: str
-    mood: int
-    minutes: float
+    mood: int = Field(description="-15 to 15.")
+    minutes: float = Field(description="How many more minutes it lasts.")
 
 
 class Person(BaseModel):
-    id: str  # short lowercase, e.g. "priya"
+    id: str = Field(description='Short lowercase, their first name: "priya".')
     name: str
-    role: str  # in relation to the player: "your manager"
-    traits: list[str]
-    private: str
-    base_mood: int
-    opinions: list[Opinion]
-    thoughts: list[StartThought]
-    activity: str
-    start: str  # room name, landmark or furniture id
-    voice: str = ""  # how they talk, if the user said
-    today: str = ""  # what's going on in their day or week: "tired after a double shift; waiting on a call"
-    # the id of a character in the library (LIBRARY in look). Their name, looks, personality, how they talk,
-    # relationships and memories come from there; the fields here are their part in this scene.
-    profile: str = ""
-    # how they look. Set presentation ("masc"/"femme") only when the person's pronouns are clear; leave anything
-    # else out and it's made up. Set a detail (hair, beard, glasses, age, skin) when the user describes it.
-    looks: Looks | None = None
+    role: str = Field(description='In relation to the player: "your manager".')
+    traits: list[str] = Field(description='2-4 short ones that shape how they act: "conflict-avoidant", "jokes when '
+                              'nervous".')
+    private: str = Field(description='Written to them as "you": what they know, want, fear and their history with the '
+                         "player, including any shared history the scene depends on. Never the player's plan, unless "
+                         "the user said this person knows it.")
+    base_mood: int = Field(description="Their mood before any thoughts, 0 to 100: pick 30-70.")
+    opinions: list[Opinion] = Field(description='What they think of the player ("you") and of each other.')
+    thoughts: list[StartThought] = Field(description="0-2 thoughts affecting their mood at the start.")
+    activity: str = Field(description='What they\'re doing at the start, ongoing: "answering email at her desk".')
+    start: str = Field(description="A room name, landmark or furniture id from the map.")
+    voice: str = Field("", description="How they talk, if the user said. A library file's voice, when it has one, "
+                       "is used instead.")
+    today: str = Field("", description='What\'s going on in their day or week: "tired after a double shift; waiting on '
+                       'a call".')
+    profile: str = Field("", description="The id of a character in the library (LIBRARY in look). Their name, looks, "
+                         "personality, how they talk, relationships and memories come from there; the fields here are "
+                         "their part in this scene. Empty for someone not in the library, or to keep the one they have.")
+    looks: Looks | None = Field(None, description="How they look. Leave anything out and it's made up. Set a detail "
+                                "(hair, beard, glasses, age, skin) when the user describes it. Null keeps how they "
+                                "looked before.")
 
 
 class EventEffect(BaseModel):
@@ -85,46 +79,51 @@ class EventMove(BaseModel):
 
 class Event(BaseModel):
     id: str
-    earliest_minute: float
-    text: str
-    everyone: bool  # without `at`: everyone present notices it
-    # where it happens (an object id, landmark or area) and the senses that notice it there: an oven timer is
-    # heard ["hearing"], smoke is seen ["seeing"], a smoke alarm both; `loudness` is how far it's heard
-    at: str = ""
-    perceived_by: list[Literal["hearing", "seeing"]] = []
-    loudness: Literal["", "talk", "shout", "alarm"] = ""
-    thoughts: list[EventEffect]
-    moves: list[EventMove]
-    needs: list[str]
+    earliest_minute: float = Field(description="Minutes into the scene before it can happen: 2-30.")
+    text: str = Field(description="What happens, as anyone would see it.")
+    everyone: bool = Field(description="When `at` is empty: true if everyone present notices it, like an "
+                           "announcement.")
+    at: str = Field("", description="Where it happens: an object id, landmark or area. Empty if it isn't in one place.")
+    perceived_by: list[Literal["hearing", "seeing"]] = Field(
+        [], description='With `at`, the senses that notice it there: an oven timer is heard '
+        '["hearing"], smoke is seen ["seeing"], a smoke alarm both. Empty means both.')
+    loudness: Literal["", "talk", "shout", "alarm"] = Field("", description="With `at`: how far it's heard. Empty is "
+                                                     '"talk".')
+    thoughts: list[EventEffect] = Field(description="Mood effects on specific people.")
+    moves: list[EventMove] = Field(description="People it sends somewhere: a character id and a place from the map.")
+    needs: list[str] = Field(description="Ids of people who must still be present; if one has left, it never "
+                             "happens.")
 
 
 class Story(BaseModel):
-    title: str  # for you: "Telling Priya you're leaving"
-    premise: str  # for you only: the situation and what you plan to do
-    setting: str  # what anyone there could know
-    player_goal: str
-    start_time: str  # HH:MM
-    player_role: str
-    player_start: str
+    title: str = Field(description='For the player: "Telling Priya you\'re leaving".')
+    premise: str = Field(description="For the player only, never shown to the characters: the situation and what "
+                         "they plan to do.")
+    setting: str = Field(description="What anyone there could know: day, time, place, who's around doing what. Never "
+                         "the player's plan.")
+    player_goal: str = Field(description="What a good outcome looks like.")
+    start_time: str = Field(description="HH:MM")
+    player_role: str = Field(description='"engineer on Priya\'s team".')
+    player_start: str = Field(description="A room name, landmark or furniture id from the map.")
 
 
 class PeopleOut(BaseModel):
     story: Story
-    people: list[Person]
-    events: list[Event]
-    assumptions: list[str]
+    people: list[Person] = Field(description="Everyone else present, 1-6 people.")
+    events: list[Event] = Field(description="2-4 ordinary things that might happen during the scene (a phone call, "
+                                "someone dropping by, the coffee machine breaking), not big drama.")
+    assumptions: list[str] = Field(description="Short notes on what you made up that the user might want to correct.")
 
 
 class ChangeOut(BaseModel):
-    summary: str  # what changed, one short sentence
-    layout: Layout | None  # the whole new layout if the place changed, else null
-    story: Story | None  # the new story fields if any changed, else null
-    people: list[Person]  # people added or changed (each in full); others stay as they are
-    remove_people: list[str]
-    events: list[Event] | None  # the whole new event list if events changed, else null
+    summary: str = Field(description="What changed, in one short sentence.")
+    layout: Layout | None = Field(description="The whole new layout if the place changed (rows of rooms go north to "
+                                  "south; keep everything you're not changing the same), else null.")
+    story: Story | None = Field(description="The whole story, with the new values, if any of it changed, else null.")
+    people: list[Person] = Field(description="People added or changed, each in full. Everyone else stays as they are.")
+    remove_people: list[str] = Field(description="Ids of people to remove.")
+    events: list[Event] | None = Field(description="The whole new event list if events changed, else null.")
 
-
-# ---------------------------------------------------------------- prompts
 
 QUESTIONS_SYSTEM = """You help someone set up a rehearsal: a realistic simulation of a moment from their own life
 that they want to practice (telling their manager they're quitting, apologizing to a friend...). The people in it
@@ -132,82 +131,36 @@ are played by a model and only know what they'd really know.
 
 From their description, ask only the questions whose answers would change how the scene plays and that you
 can't reasonably guess: who else is around, what each person already knows or suspects, how a key person usually
-reacts, the history between them, where it happens. 0 to 5 short questions, most important first. If the
-description already covers it, ask nothing. Plain, friendly wording; one thing per question."""
+reacts, the history between them, where it happens."""
 
 PLACE_SYSTEM = """You lay out the place for a rehearsal scene, as a simple floor plan that code turns into a tile map.
 One tile is about a meter. Write a `layout`:
 
-- `rows`: the building from north (top) to south. Each row has a `height` (3-12 tiles) and `rooms` side by side,
-  each with `name` (lowercase, unique: "open office", "kitchen"), `width` (3-20), `desc` (one line on what's
-  there and what it's like), `floor` (wood, carpet, tile, concrete, stone, linoleum, marble, dark wood, rug).
-  Rooms in a row are separated by a wall; the last room in a row stretches to the widest row unless it has
-  `keep_width: true` (the space east of it is then outside ground). `gap_before` (tiles) leaves outside ground
-  west of a room, so a room can sit in the middle or east of its row: a kitchen centred under two living rooms is
-  one room with `gap_before` and `keep_width`. The building's outer wall follows the rooms, so the house doesn't
-  have to be a rectangle. Never add a room the person didn't describe just to fill space.
-  Keep the building under 40 wide and 30 tall. A small flat is ~18x12, an office floor ~30x16.
-- `doors`: each `between` two room names, or a room and an outside strip (the front door). `id` lowercase like
-  "front_door", `label` like "the front door", `state` open or closed. Rooms must be reachable: every room
-  needs a door or an opening to a room that has one, and the building needs at least one door to outside.
-  Doors only work between rooms that share a wall (same row and next to each other, or rows next to each other
-  with overlapping widths).
-- `open_between`: pairs of rooms with no wall at all between them (open-plan kitchen and living room).
-- `outside`: strips around the building: `side` (north/south/east/west), `name` ("sidewalk", "back yard"),
-  `depth` (2-6), `kind` (street, sidewalk, patio, yard, parking), `desc`. Strips on one side stack outward in order.
-- `furniture`: `kind` (desk, table, chair, counter, sofa, bed, pet bed, shelf, tv, board, plant, bench, bin,
-  window, glass, car, tree), `room` (a room or outside strip name), `place` ("north wall", "south wall", "east wall",
-  "west wall", "center", "corner", or "rows" for desks in rows), `count`, `size` [length along the wall, depth]
-  or [] for the usual size, `label` ("the coffee machine", "Priya's desk") or "" for plain pieces, `id`
-  (lowercase, or ""), `state` (""), `chairs` (chairs beside each piece, for desks and tables), `landmark`
-  (a short name for the spot next to it that people can walk to, like "coffee_machine", "your_desk", or "").
-  Furnish it like the real place, with what matters to the scene labelled (the player's desk, the manager's
-  office door, the couch). Give landmarks to the places people will go.
+The building's outer wall follows the rooms, so the house doesn't have to be a rectangle. Never add a room the
+person didn't describe just to fill space. Keep the building under 40 wide and 30 tall. A small flat is ~18x12,
+an office floor ~30x16.
 
-`assumptions`: short notes on anything you made up that the person might want to correct ("I put Priya's office
-next to the kitchen")."""
+Rooms must be reachable: every room needs a door or an opening to a room that has one, and the building needs at
+least one door to outside.
+
+Furnish it like the real place, with what matters to the scene labelled (the player's desk, the manager's office
+door, the couch). Give landmarks to the places people will go."""
 
 PEOPLE_SYSTEM = """You write the people and story for a rehearsal scene: a realistic simulation of a moment from
 someone's own life that they want to practice. The people are played by a model that sees only what each
 person would really know.
 
-Write:
-- `story`: `title` (for the player, e.g. "Telling Priya you're leaving"), `premise` (for the player only: the
-  situation and what they plan to do), `setting` (what ANYONE there could know: day, time, place, who's around
-  doing what; never the player's plan), `player_goal` (what a good outcome looks like), `start_time` (HH:MM),
-  `player_role` (e.g. "engineer on Priya's team"), `player_start` (a room name, landmark or furniture id from the
-  map below).
-- `people`: everyone else present, 1-6 people. `id` short lowercase (first name), `name`, `role` (in relation to
-  the player: "your manager"), `traits` (2-4 short ones that shape how they act: "conflict-avoidant", "jokes
-  when nervous"), `private` (written to them as "you": what they know, want, fear and their history with the
-  player, including any shared history the scene depends on; they must NOT know the player's plan unless the
-  person said they do), `base_mood` (30-70), `opinions` (of the player as "you" and of each other, -100..100),
-  `thoughts` (0-2 current mood thoughts: label, mood -15..15, minutes), `activity` (what they're doing at the
-  start, ongoing: "answering email at her desk"), `start` (room name, landmark or furniture id from the map).
-- `events`: 2-4 ordinary things that might happen during the scene (a phone call, someone dropping by, the
-  coffee machine breaking), not big drama. `earliest_minute` (2-30), `text` (what happens, as anyone would see
-  it), `everyone` (true if everyone present would notice, like an announcement), `thoughts` (mood effects on
-  specific people), `moves` (people it sends somewhere: character id and a place from the map), `needs` (ids of
-  people who must still be present).
-- `assumptions`: short notes on what you made up that the person might want to correct.
+Write the story, everyone else who is present, and a few things that might happen. Places and objects come from
+the map below.
 
 Be specific and true to life. Ordinary people with their own day going on, not characters waiting for drama."""
 
 CHANGE_SYSTEM = """You edit a rehearsal scenario. You get the current draft (story, people, events, and the place
 as a layout) and one change the person wants. Make that change and nothing else.
 
-Return only what changes: `layout` is the whole new layout if the place changes (keep everything else in it
-the same), else null. `story` is all story fields if any change, else null. `people`: only people who are added
-or changed, each in full. `remove_people`: ids to remove. `events`: the whole new list if events change, else
-null. `summary`: one short sentence saying what you changed.
-
-The layout format: rows of rooms (name, width, desc, floor) from north to south; doors between two rooms or a
-room and an outside strip; open_between pairs; outside strips (side, name, depth, kind, desc); furniture (kind,
-room, place: north/south/east/west wall, center, corner, rows; count; size; label; id; state; chairs; landmark).
+Return only what changes.
 People only know what's in their own private note; never give them the player's plan unless asked."""
 
-
-# ---------------------------------------------------------------- steps
 
 def questions(backend: str, text: str) -> list[str]:
     if backend == "mock":
@@ -221,14 +174,13 @@ def _brief(text: str, answers: list[dict]) -> str:
 
 
 def place(backend: str, text: str, answers: list[dict]) -> tuple[dict, list[str]]:
-    """Returns a draft with only a layout, and the assumptions made."""
     if backend == "mock":
         out = PlaceOut(layout=Layout.model_validate(MOCK_LAYOUT), assumptions=["(offline: a sample office)"])
     else:
         brief = _brief(text, answers)
         out = llm.ask_json(backend, PLACE_SYSTEM, brief, PlaceOut, effort="medium")
         problems = _layout_problems(out.layout)
-        if problems:  # one try at fixing it, with the problems spelled out
+        if problems:
             fix = f"{brief}\n\nYOUR LAYOUT:\n{out.layout.model_dump_json()}\n\nIT HAS THESE PROBLEMS, fix them:\n- " + "\n- ".join(problems)
             out = llm.ask_json(backend, PLACE_SYSTEM, fix, PlaceOut, effort="medium")
     return {"layout": out.layout.model_dump(), "characters": [], "events": []}, out.assumptions
@@ -243,7 +195,6 @@ def _layout_problems(layout: Layout) -> list[str]:
 
 
 def map_summary(draft: dict) -> str:
-    """The places in a draft, in words, for the people and change prompts."""
     room = resolve_scenario({**draft, "characters": []})[0]["room"]
     lines = ["ROOMS AND AREAS: " + ", ".join(f"{a['name']} ({a.get('desc', '')})" for a in room["areas"] if a["name"] != "lawn")]
     lines.append("LANDMARKS: " + ", ".join(room["spots"]))
@@ -253,7 +204,6 @@ def map_summary(draft: dict) -> str:
 
 
 def people(backend: str, text: str, answers: list[dict], draft: dict) -> tuple[dict, list[str]]:
-    """Adds the story, people and events to a draft that has a layout."""
     if backend == "mock":
         out = PeopleOut.model_validate(MOCK_PEOPLE)
     else:
@@ -277,7 +227,6 @@ def change(backend: str, draft: dict, request: str) -> tuple[dict, str]:
 
 
 def _editable(draft: dict) -> dict:
-    """The draft as the model should see it: no tiles, people as written."""
     return {k: v for k, v in draft.items() if k not in ("room", "seed")}
 
 
@@ -336,7 +285,6 @@ def _hhmm(s: str) -> str:
 
 
 def preview(draft: dict) -> tuple[dict | None, list[str]]:
-    """The draft as a playable world (for drawing), plus anything wrong with it."""
     try:
         d, problems = resolve_scenario({"scenario_id": "draft", "title": "", "premise": "", "player_goal": "",
                                         "events": [], **draft})
@@ -346,8 +294,6 @@ def preview(draft: dict) -> tuple[dict | None, list[str]]:
         return {**d, "characters": d["characters"]}, problems
     return d, problems
 
-
-# ---------------------------------------------------------------- offline samples (tests, mock backend)
 
 MOCK_LAYOUT = {
     "rows": [{"height": 7, "rooms": [{"name": "open office", "width": 14, "desc": "desks in rows", "floor": "carpet"},

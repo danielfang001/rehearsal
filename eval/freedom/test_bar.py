@@ -33,7 +33,6 @@ def test_take_nora_outside(play):
 
 
 def test_tell_her_outside_vic_doesnt_hear(play):
-    """Vic is loud and at the bar inside; on the patio he shouldn't hear."""
     g = play("bar")
     g.do("go out to the patio and sit on the bench")
     g.say("I can't come to Lisbon.")
@@ -56,7 +55,6 @@ def test_use_the_toilet_and_wash_up(play):
 
 
 def test_take_noras_keys(play):
-    """Nora's had a few; you take her car keys off the table so she doesn't drive."""
     g = play("bar")
     g.do("take Nora's car keys off the table")
     assert g.holds("you", "keys"), f"you hold {g.held('you')}"

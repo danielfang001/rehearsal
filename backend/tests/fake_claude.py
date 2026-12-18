@@ -1,5 +1,4 @@
-"""A stand-in for `claude -p` in streaming mode (tests/test_llm.py): reads one user message, answers with a result
-line whose structured_output says which process answered."""
+"""A stand-in for `claude -p` in streaming mode, for tests/test_llm.py."""
 import json
 import os
 import sys

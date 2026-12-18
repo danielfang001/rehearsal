@@ -1,6 +1,4 @@
-"""Sequences on today's game (sequences.py): each change must be real for the rest of the game. The world checks
-and the answers to questions must agree with the engine. What didn't happen (`happened`) is recorded, not failed:
-an honest "no use does this yet" is today's game working as built; doing it is docs/FREEDOM.md layer 2.
+"""The sequences (sequences.py) on today's game. See DESIGN.md "Sequences".
 
     cd backend && uv run pytest ../eval/freedom/test_sequences.py -q
 """
@@ -25,5 +23,6 @@ def test_sequence(play, name):
     rows = sequences.run(g, name, today)
     s = sequences.score(rows)
     g.notes.append("## sequence\n" + json.dumps(rows, indent=1) + "\n## score\n" + json.dumps(s, indent=1))
+    # `happened` checks are recorded, not failed: "no use does this yet" is today's game working as built
     assert not s["consistent_failures"], s
     assert not s["answers_against_perception"], [r["probe"] for r in rows if r["probe"] and r["probe"]["verdict"]["contradicts"]]

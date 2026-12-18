@@ -1,6 +1,4 @@
 // Short sound effects: clicks, speech blips, "your turn", mood up and down.
-// Each file is loaded once and can play over itself, so quick lines don't cut each other off.
-// Sound effects on/off and volume are in the pause menu's settings, next to music, and are remembered.
 
 const DIR = "/audio/";
 const SOUNDS = {
@@ -46,7 +44,6 @@ async function load(name: Sound) {
   }
 }
 
-/** Play a sound once. gain scales it against the volume setting (0.5 = half as loud). */
 export function play(name: Sound, gain = 1) {
   if (!on || !ctx || ctx.state !== "running") return;
   const buf = buffers.get(name);
@@ -62,13 +59,11 @@ export function play(name: Sound, gain = 1) {
 export const isOn = () => on;
 export const volume = () => level;
 
-/** Turn sound effects on or off; remembered between visits. */
 export function setOn(v: boolean) {
   on = v;
   localStorage.setItem("sfx", on ? "on" : "off");
 }
 
-/** Sound effects volume, 0 to 1; remembered between visits. */
 export function setVolume(v: number) {
   level = v;
   localStorage.setItem("sfxVolume", String(v));

@@ -1,11 +1,4 @@
-"""The builder's tools, served to `claude -p` over MCP (JSON-RPC on stdin/stdout, one message per line).
-
-`claude -p` starts this as a separate process. It holds no state: every tool call is passed on to the
-backend (POST /api/build/tool), which runs it on the draft you're looking at, so the map updates live.
-ask_user waits until you answer in the builder screen.
-
-Run by agent.py; not meant to be started by hand.
-"""
+"""The builder's tools, served to `claude -p` over MCP (JSON-RPC on stdin/stdout). Started by agent.py."""
 
 import json
 import os

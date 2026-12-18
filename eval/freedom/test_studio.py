@@ -9,7 +9,6 @@ def test_sit_next_to_alex(play):
 
 
 def test_take_alex_out_to_the_balcony(play):
-    """Ask Alex outside and shut the door, so Tom doesn't hear."""
     g = play("studio")
     g.say("Alex, can you come out on the balcony with me for a minute?")
     g.do("go out onto the balcony")
@@ -82,7 +81,6 @@ def test_glass_of_water_for_alex(play):
 
 
 def test_take_alexs_phone_away(play):
-    """Alex keeps checking their phone; you pick it up."""
     g = play("studio")
     g.do("pick up Alex's phone")
     assert g.holds("you", "phone"), f"you hold {g.held('you')}"

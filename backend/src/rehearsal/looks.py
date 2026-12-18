@@ -1,20 +1,10 @@
-"""What a character looks like. The frontend draws faces and pawns from this.
-
-People: skin, hair, beard, glasses. Animals (`species` is anything but "person": dog, cat, bird, horse, ...):
-a coat, markings, ears and size. Dogs and cats get their look from a breed table; any other animal from
-SPECIES_LOOK, or a plain brown coat. `hair_color` overrides an animal's coat.
-
-Every person gets looks. If a scenario doesn't give any, they're made from the person's id, so the same
-person always looks the same. A scenario (or the builder agent) can set any part; the rest is filled in.
-`presentation` steers the guess: "masc" can get a beard and short hair, "femme" gets no beard and longer
-hair more often, "" picks from everything without beards.
-"""
+"""What a character looks like. The frontend draws faces and pawns from this."""
 
 import hashlib
 import random
 from typing import Literal
 
-from pydantic import BaseModel, computed_field
+from pydantic import BaseModel, Field, computed_field
 
 SKIN = {
     "pale": "#f6d7c3", "light": "#eec1a0", "medium": "#d9a47c", "olive": "#c38e5f", "tan": "#a86f47",
@@ -24,9 +14,7 @@ HAIR_COLOR = {
     "black": "#1f1b18", "dark brown": "#3b2a20", "brown": "#6a4529", "auburn": "#8a3f22", "red": "#b5532a",
     "blonde": "#d8b56a", "light blonde": "#e8d29a", "grey": "#9b9a96", "white": "#e6e4df",
 }
-# dogs: what a breed looks like. coat, a second colour for markings (muzzle, chest, saddle), ears
-# (floppy / pointy / long), size (small / medium / large). Any breed not here is drawn as a medium mutt;
-# `hair_color`, `ears` and `size` on the looks override the breed.
+# (coat, markings, ears, size)
 BREEDS = {
     "golden retriever": ("#d9a043", "#f0cf8a", "floppy", "large"),
     "labrador": ("#2a2420", "#2a2420", "floppy", "large"),
@@ -52,7 +40,6 @@ CAT_BREEDS = {
     "calico": ("#eeeae2", "#d8843a", "pointy", "small"), "tuxedo": ("#2a2420", "#f2efe8", "pointy", "small"),
     "cat": ("#9a8a78", "#d8ccbc", "pointy", "small"),
 }
-# other animals: coat, markings, ears, size
 SPECIES_LOOK = {
     "bird": ("#6a8ab0", "#e8c04a", "none", "small"), "parrot": ("#4a9a4a", "#d8403a", "none", "small"),
     "chicken": ("#eeeae2", "#d8403a", "none", "small"), "duck": ("#8a7a5a", "#2a6a4a", "none", "small"),
@@ -65,7 +52,6 @@ SPECIES_LOOK = {
 HAIR = ["short", "buzz", "side part", "curly", "long", "ponytail", "bun", "bob", "afro", "bald"]
 BEARD = ["", "stubble", "full", "moustache", "goatee"]
 
-# what to pick from, by presentation
 _HAIR_BY = {
     "masc": ["short", "short", "buzz", "side part", "curly", "afro", "bald"],
     "femme": ["long", "long", "ponytail", "bun", "bob", "curly", "afro", "short"],
@@ -74,19 +60,23 @@ _HAIR_BY = {
 
 
 class Looks(BaseModel):
-    species: str = "person"  # or any animal: "dog", "cat", "bird", "horse", ...
-    breed: str = ""  # dogs and cats: a name from BREEDS / CAT_BREEDS (any other works, drawn plainly)
-    ears: str = ""  # animals: floppy / pointy / long / none; "" = from the breed or species
-    size: str = ""  # animals: small / medium / large; "" = from the breed or species
-    presentation: Literal["masc", "femme", ""] = ""
-    skin: str = ""  # a name from SKIN or a hex colour
-    hair: str = ""  # a style from HAIR
-    hair_color: str = ""  # a name from HAIR_COLOR or a hex colour
-    beard: str | None = None  # a style from BEARD; "" = none; None = pick one
-    glasses: bool | None = None  # None = pick
-    age: Literal["young", "adult", "older", ""] = ""  # older people go grey more often
+    species: str = Field("person", description='"person", or any animal: "dog", "cat", "bird", "horse", ...')
+    breed: str = Field("", description=f"dogs: one of {', '.join(BREEDS)}; cats: one of {', '.join(CAT_BREEDS)}. "
+                                       "Any other works, drawn plainly")
+    ears: str = Field("", description='animals: floppy, pointy, long or none; "" = from the breed or species')
+    size: str = Field("", description='animals: small, medium or large; "" = from the breed or species')
+    presentation: Literal["masc", "femme", ""] = Field("", description=(
+        'Only when the person\'s pronouns are clear (from the user or the description), never from their name; '
+        '"" otherwise.'))
+    skin: str = Field("", description=f"one of {', '.join(SKIN)}, or a hex colour; \"\" = picked for them")
+    hair: str = Field("", description=f"one of {', '.join(HAIR)}; \"\" = picked for them")
+    hair_color: str = Field("", description=f"one of {', '.join(HAIR_COLOR)}, or a hex colour; \"\" = picked for "
+                                            "them")
+    beard: str | None = Field(None, description=f"one of {', '.join(b for b in BEARD if b)}; \"\" = none; null = "
+                                                "picked for them")
+    glasses: bool | None = Field(None, description="null = picked for them")
+    age: Literal["young", "adult", "older", ""] = Field("", description="older people go grey more often")
 
-    # the colours as hex, for drawing (sent along, never stored by hand)
     @computed_field
     @property
     def skin_hex(self) -> str:
@@ -109,10 +99,8 @@ class Looks(BaseModel):
         return self._kind()[1] if self.is_animal else ""
 
     def _kind(self) -> tuple[str, str, str, str]:
-        """An animal's coat, markings, ears and size, from its breed or species."""
         sp, b = self.species.lower().strip(), self.breed.lower().strip()
         if sp == "dog":
-            # "golden retriever mix", "a black lab": the longest breed name in it wins
             hit = max((k for k in BREEDS if k in b or k.replace("labrador", "lab") in b), key=len, default="mutt")
             look = BREEDS[hit]
         elif sp == "cat":
@@ -128,10 +116,9 @@ def _rng(seed: str) -> random.Random:
 
 
 def fill(looks: Looks | None, seed: str) -> Looks:
-    """Fill every empty part of `looks`, the same way every time for the same seed."""
     lk = Looks.model_validate((looks or Looks()).model_dump(exclude={"skin_hex", "hair_hex"}))
     r = _rng(seed)
-    if lk.is_animal:  # an animal's look comes from its breed or species
+    if lk.is_animal:
         lk.species = lk.species.lower().strip()
         _, _, ears, size = lk._kind()
         lk.ears, lk.size = ears, size

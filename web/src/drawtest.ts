@@ -1,5 +1,4 @@
-// The drawing check (drawtest.html): the browser and the backend each draw every kind of object in every state,
-// and this page compares them cell by cell. The playthrough reads window.drawtest.
+// The drawing check (drawtest.html, docs/PLAYTHROUGH.md); scripts/playthrough.sh reads window.drawtest.
 import Phaser from "phaser";
 import { drawObject, KINDS, loadCatalog } from "./catalog";
 
@@ -25,7 +24,6 @@ async function main() {
   const W = Math.max(...sheet.cells.map((c) => c.x + c.w));
   const H = Math.max(...sheet.cells.map((c) => c.y + c.h));
 
-  // the browser's drawing, with the map's code, on a canvas we can read back
   const browser = await new Promise<HTMLCanvasElement>((done) => {
     new Phaser.Game({
       type: Phaser.CANVAS, width: W, height: H, backgroundColor: FLOOR, parent: undefined,
@@ -44,7 +42,6 @@ async function main() {
   });
   const mine = browser.getContext("2d")!.getImageData(0, 0, W, H).data;
 
-  // the backend's drawing
   const img = new Image();
   img.src = "data:image/png;base64," + sheet.png;
   await img.decode();
@@ -54,7 +51,6 @@ async function main() {
   py.getContext("2d")!.drawImage(img, 0, 0);
   const theirs = py.getContext("2d")!.getImageData(0, 0, W, H).data;
 
-  // compare, cell by cell; mark differing pixels red
   const diff = document.createElement("canvas");
   diff.width = W;
   diff.height = H;

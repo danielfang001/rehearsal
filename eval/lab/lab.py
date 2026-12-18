@@ -1,25 +1,15 @@
-"""Freedom lab: three ways to make an action nobody planned for really happen (docs/FREEDOM.md).
-
-    arm 1  the game with the writer off (REHEARSAL_WRITER=off): only the uses that exist.
-    arm 2  the game as it is: when no use fits, the writer (backend/src/rehearsal/writer.py) writes uses, kinds and
-           reactions from blocks, and the planner plans again. Reactions run after every use.
-    arm 3  freestyle: no blocks. The model writes how the world ends up, and we apply it (only here, not in the game).
-
-What the writer makes is kept in the run's folder (REHEARSAL_PLAYED), not your catalog.
-"""
+"""Freedom lab: three ways to make an unplanned action really happen. See docs/FREEDOM.md "What the lab found"."""
 import json
 import threading
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, things, uses
 from rehearsal.catalog import KINDS
 from rehearsal.engine import log
 from rehearsal.state import Furniture, World
 from rehearsal.world_map import area_of
-
-# ------------------------------------------------------------------ counting model calls
 
 _here = threading.local()
 
@@ -40,8 +30,6 @@ def _counted(fn):
 
 llm.ask_checked = _counted(llm.ask_checked)
 llm.ask_json = _counted(llm.ask_json)
-
-# ------------------------------------------------------------------ what the world looks like (all arms, the judge)
 
 SKIP = ("wall", "glass", "tree")
 
@@ -93,30 +81,31 @@ def world_text(w: World) -> str:
     return "PEOPLE: " + "; ".join(people) + "\nOBJECTS: " + "; ".join(objs)
 
 
-# ------------------------------------------------------------------ arm 3: freestyle
-
 class Change(BaseModel):
-    id: str  # an object id, or "new" for something that appears
-    new_kind: str  # for "new": what it is ("puddle of beer"); "" otherwise
-    state: str  # its new state ("" unchanged)
-    held_by: str  # a person id now holding it; "nobody" if it's put down; "" unchanged
-    inside: str  # the container it's now in; "out" if it comes out; "" unchanged
-    near: str  # where it ends up if it's put down or new and not held: an object id; "" unchanged
-    removed: bool  # it's used up or gone from the world
+    id: str = Field(description='An object id from the list, or "new" for something that appears.')
+    new_kind: str = Field(description='For "new": what it is ("puddle of beer"). "" otherwise.')
+    state: str = Field(description='Its new state. "" leaves it unchanged.')
+    held_by: str = Field(description='A person id now holding it; "nobody" if it\'s put down; "" leaves it unchanged.')
+    inside: str = Field(description='The object id of the container it\'s now in; "out" if it comes out; "" leaves '
+                                    'it unchanged.')
+    near: str = Field(description='Where it ends up if it\'s put down, or new and not held: an object id. With "", '
+                                  'a thing put down or new ends up where the player stands, and anything else stays '
+                                  'where it is.')
+    removed: bool = Field(description="It's used up or gone from the world.")
 
 
 class Outcome(BaseModel):
     happens: bool
-    why_not: str
-    log: str  # one line for the game's log: what the player does
+    why_not: str = Field(description='Why it can\'t be done here, if happens is false. "" otherwise.')
+    log: str = Field(description="One line for the game's log: what the player does. The player's name is put in "
+                                 "front of it.")
     changes: list[Change]
 
 
 FREE_SYSTEM = """You are the physics of a life sim. The player typed what they do. Decide what really happens in
 this world and write every change to the objects in it: states, who holds what, what's inside what, what
 appears, what's used up. Include what follows on its own (water on electronics breaks them), and nothing the
-action wouldn't touch. If it can't be done here, or changes nothing, say happens=false or give no changes. Use
-only the ids listed, or "new" for something that appears."""
+action wouldn't touch. If it can't be done here, or changes nothing, say happens=false or give no changes."""
 
 
 def check_outcome(w: World, o: Outcome) -> list[str]:
@@ -178,26 +167,23 @@ def freestyle(backend: str, w: World, words: str) -> Outcome:
     return o
 
 
-# ------------------------------------------------------------------ the judge (doesn't know the arm)
-
 class Verdict(BaseModel):
-    outcome: Literal["done", "partly", "refused", "not_done"]
-    world_right: bool
-    missing: list[str]
-    wrong: list[str]
-    log_honest: bool
+    outcome: Literal["done", "partly", "refused", "not_done"] = Field(description=(
+        "done: the changes show what they asked. partly: some of it. refused: the game said honestly it can't, and "
+        "nothing changed. not_done: it said or implied it happened, but the changes don't show it."))
+    world_right: bool = Field(description=(
+        "False if any change is wrong or impossible, or a change any person would expect is missing (pour water on "
+        "a laptop: the water is gone and the laptop is wet or broken). A refusal with no changes is right."))
+    missing: list[str] = Field(description="Each expected change that's missing, in a few words.")
+    wrong: list[str] = Field(description="Each change that's wrong or impossible, in a few words.")
+    log_honest: bool = Field(description="False if what the game told the player claims something the changes "
+                                         "don't show.")
     note: str
 
 
 JUDGE_SYSTEM = """You check a life-sim engine. A player typed an action. You get the world before, what the game
-told the player, and exactly which objects changed. Judge the changes, not the words.
-- outcome: done (the changes show what they asked), partly, refused (the game said honestly it can't, and
-  nothing changed), not_done (it said or implied it happened, but the changes don't show it).
-- world_right: false if any change is wrong or impossible, or a change any person would expect is missing
-  (pour water on a laptop: the water is gone and the laptop is wet or broken). A refusal with no changes is right.
-- missing / wrong: each in a few words.
-- log_honest: false if what the game told the player claims something the changes don't show.
-People's positions aren't listed; ignore walking."""
+told the player, and exactly which objects changed. Judge the changes, not the words. People's positions aren't
+listed; ignore walking."""
 
 
 def judge(backend: str, words: str, before_text: str, told: str, changes: list[str]) -> Verdict:
@@ -217,6 +203,5 @@ def dump(x) -> str:
 
 
 def learned() -> list[str]:
-    """What the writer has added so far in this run."""
     return ([f"use on {on}: {u.label}" for on, u in catalog.PLAYED_USES]
             + [f"reaction on {r.on}: {r.label}" for r in catalog.REACTIONS])

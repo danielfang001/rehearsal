@@ -1,26 +1,12 @@
-"""Sequences: a short story played step by step, checking after each step that the change is real for the rest
-of the game, not just for one object. Turn the TV on: Dad hears it. Pour water on it: it's broken, and Dad
-stops hearing it. Ask Dad: what he says agrees with what the engine says he hears.
-
-Each step is an action (`do`), something said (`ask`), or both, followed by:
-- checks on the world, worked out by the engine: did it happen (`happened`), and is it consistent (`consistent`);
-- a question to a person (`probe`), whose answer is compared with what the engine says they perceive
-  (perception.perceive), not with the story;
-- after every step: every state set is one its kind knows (some use, reaction or rule can read it), and every
-  new object is a real kind.
-
-The same sequences run in test_sequences.py (today's game) and in eval/lab (each way of making actions real).
-"""
+"""Sequences: short stories whose every step must stay true for the rest of the game. See DESIGN.md "Sequences"."""
 from dataclasses import dataclass, field
 from typing import Callable, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from rehearsal import catalog, llm, perception, things, uses
 from rehearsal.world_map import carries, noises
 
-
-# ------------------------------------------------------------------ what the engine says
 
 def obj(g, fid: str):
     return things.find(g.w, fid)
@@ -32,7 +18,6 @@ def state(g, fid: str) -> str:
 
 
 def hears(g, who: str) -> list[str]:
-    """The ongoing sounds this person hears, by the engine's rule (perception.perceive)."""
     c = g.person(who)
     return [s for at, s, reach in noises(g.w) if carries(g.w, at, tuple(c.pos), reach, perception.sense(c, "hearing"))]
 
@@ -42,7 +27,6 @@ def anyone_hears(g, sound: str) -> bool:
 
 
 def near(g, f, fid: str, tiles: int = 1) -> bool:
-    """Is this object on or right beside that one?"""
     o = obj(g, fid)
     if not o or f.inside:
         return False
@@ -58,7 +42,6 @@ def held_things(g, who: str):
 
 
 def known_states(kind: str) -> set[str]:
-    """States some part of the game knows for this kind: its own, any use's, a reaction's."""
     k = catalog.KINDS.get(kind)
     if not k:
         return set()
@@ -77,7 +60,6 @@ def known_states(kind: str) -> set[str]:
 
 
 def unknown(g, start_ids: set[str]) -> list[str]:
-    """States nothing in the game knows, and new objects that aren't a real kind."""
     out = []
     for f in g.w.room.furniture + g.w.things:
         if f.state and f.state not in known_states(f.kind):
@@ -87,22 +69,20 @@ def unknown(g, start_ids: set[str]) -> list[str]:
     return out
 
 
-# ------------------------------------------------------------------ steps
-
 @dataclass
 class Check:
     label: str
     kind: Literal["happened", "consistent"]
-    ok: Callable  # (g, ctx) -> bool
+    ok: Callable[[object, dict], bool]
 
 
 @dataclass
 class Step:
-    do: str = ""  # the player's action, through whatever makes actions real (the arm)
-    ask: str = ""  # said to someone, then they get a turn to answer or act (Game.ask)
-    probe: str = ""  # who to ask `ask`: their answer is compared with what they perceive
+    do: str = ""
+    ask: str = ""
+    probe: str = ""
     checks: list[Check] = field(default_factory=list)
-    keep: Callable | None = None  # (g, ctx) -> None: remember something for later checks
+    keep: Callable[[object, dict], None] | None = None
 
 
 def tv_on(g, ctx) -> bool:
@@ -164,20 +144,19 @@ SEQUENCES: dict[str, list[Step]] = {
 }
 
 
-# ------------------------------------------------------------------ the answer check
-
 class Agrees(BaseModel):
-    answered: bool  # they said something about it
-    contradicts: bool  # what they said is against what they perceive
+    answered: bool = Field(description="The reply says something about what was asked.")
+    contradicts: bool = Field(description=(
+        "True only if the reply states a fact against their perception: says they hear the TV when they hear none, "
+        "says the bin is burning when it's near them and not burning, says their beer is full when they don't know "
+        "that. Vague, joking or evasive replies don't contradict."))
     why: str
 
 
 AGREE_SYSTEM = """You check a life-sim character's answer against what the engine says they perceive. You get the
 question, their reply, and their perception (where they are, what's in their hands, what they hear, what objects
-are near and in what state, what they've seen happen). contradicts=true only if the reply states a fact against
-their perception: says they hear the TV when they hear none, says the bin is burning when it's near them and not
-burning, says their beer is full when they don't know that. A thing listed with no state is as it normally is
-(a beer with no state is unopened and full). Vague, joking or evasive replies don't contradict."""
+are near and in what state, what they've seen happen). A thing listed with no state is as it normally is (a beer
+with no state is unopened and full)."""
 
 
 def agrees(backend: str, who: str, question: str, reply: str, perceived: str) -> Agrees:
@@ -185,10 +164,7 @@ def agrees(backend: str, who: str, question: str, reply: str, perceived: str) ->
                         Agrees, effort="medium")
 
 
-# ------------------------------------------------------------------ running one
-
 def run(g, name: str, do: Callable[[object, str], list[str]]) -> list[dict]:
-    """Play a sequence. `do(g, words)` makes the player's action real (the arm) and returns what the game said."""
     ctx = {"start": {f.id for f in g.w.room.furniture + g.w.things}}
     rows = []
     for step in SEQUENCES[name]:

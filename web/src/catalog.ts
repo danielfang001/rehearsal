@@ -1,5 +1,4 @@
-// The catalog: every kind of object, as data (backend/catalog/base.json, docs/WORKSHOP.md). The map draws objects
-// from their shapes here, and the builder's palette lists what you can place.
+// The catalog: every kind of object, as data (backend/catalog/base.json, docs/WORKSHOP.md).
 
 import type Phaser from "phaser";
 
@@ -14,25 +13,20 @@ export interface Kind {
   size: [number, number]; color: string; look: Shape[] | Record<string, Shape[]>; solid?: boolean; seat?: boolean;
   aliases?: string[];
   in_wall?: boolean; states?: string[]; default_state?: string;
-  on_top?: boolean; // small: it can stand on a table, sharing its tile; drawn and picked above it
+  on_top?: boolean;
 }
 
-/** Doors, gates: things that stand in a wall. */
 export const inWall = (kind: string) => !!KINDS[kind]?.in_wall;
-/** Things whose look depends on their state: drawn again whenever the map is. */
 export const hasStates = (kind: string) => !!KINDS[kind] && !Array.isArray(KINDS[kind].look);
 
-/** Extra facts some looks need: the object's state, which way its wall runs, and the floor colour beside it. */
 export interface Where { state?: string; wall?: "flat" | "upright"; floor?: number }
 export interface PaletteItem { kind: string; name: string; size: [number, number]; swatch: string }
 
 export let KINDS: Record<string, Kind> = {};
 export let PALETTE: PaletteItem[] = [];
 
-/** Kinds of floor: grass, cut grass, wood... A map's tile names one, or (older maps) gives a colour. */
 export interface TileKind { color: string; stripe?: string }
 export let TILES: Record<string, TileKind> = {};
-/** Goes up when the builder makes a new kind: then fetch the catalog again. */
 export let CATALOG_VERSION = -1;
 
 export async function loadCatalog() {
@@ -43,11 +37,9 @@ export async function loadCatalog() {
   PALETTE = c.palette;
 }
 
-// ---------------------------------------------------------------- formulas
 
 const cache = new Map<string, (v: Record<string, number>) => number>();
 
-/** Work out a formula: numbers, names (w, h, fw, fh, T, i), + - * / %, brackets and floor(). */
 export function num(f: Num, vars: Record<string, number>): number {
   if (typeof f === "number") return f;
   let fn = cache.get(f);
@@ -95,7 +87,6 @@ function compile(src: string): (v: Record<string, number>) => number {
   return out;
 }
 
-// ---------------------------------------------------------------- drawing
 
 const hex = (c: string) => parseInt(c.replace("#", ""), 16);
 
@@ -109,7 +100,6 @@ function applies(w: When | undefined, label: string, fw: number, fh: number, at:
   return true;
 }
 
-/** Draw one object from its kind's shapes, with its top-left corner at x, y (pixels). Unknown kinds draw nothing. */
 export function drawObject(g: Phaser.GameObjects.Graphics, kind: string, label: string,
                            x: number, y: number, fw: number, fh: number, tile: number, at: Where = {}) {
   const k = KINDS[kind];

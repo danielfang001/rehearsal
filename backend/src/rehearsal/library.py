@@ -1,16 +1,4 @@
-"""The character library: one file per character, reused across scenarios.
-
-A character file holds who someone is: name, looks, personality, how they talk, their relationships and what
-they remember from the past. A scenario holds their part in one scene: role, what they want or hide
-there, where they start, starting mood and opinions.
-
-A scenario links a person to a character file with "profile": "<id>". When the scenario loads, the file fills
-in the person, so editing Mom once changes her in every scenario. The scenario keeps its own copy of name and
-looks, so it still works if the file is gone.
-
-The folder is backend/characters/ (git ignores it: these are real people from your life). REHEARSAL_CHARACTERS
-moves it, so a test copy of the app never touches yours.
-"""
+"""The character library: one file per character, reused across scenarios (docs/MECHANISMS.md)."""
 
 from __future__ import annotations
 
@@ -25,12 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 DIR = Path(os.environ.get("REHEARSAL_CHARACTERS") or Path(__file__).resolve().parents[2] / "characters")
 
 
-# Each field says how the Characters tab shows it (json_schema_extra "ui"), and the tab builds its form from
-# this list (GET /api/characters/fields). A new field here shows up in the editor with no page code:
-#   "short" one line · "long" a text box · "lines" a list, one per line · "rows" a list of small records
-#   "face" the face editor · "color" a colour picker · "character" pick you or another character
-#   "hidden" not shown · "readonly" shown, not editable
-#   "choice" one of `options`
+# the "ui" kinds the Characters tab knows: see docs/MECHANISMS.md
 def _ui(kind: str, label: str, hint: str = "", options: list[str] | None = None) -> dict:
     extra = {"ui": kind, "label": label, "hint": hint}
     if options:
@@ -38,7 +21,6 @@ def _ui(kind: str, label: str, hint: str = "", options: list[str] | None = None)
     return {"json_schema_extra": extra}
 
 
-# how long a hurt lasts for them (engine.py stretches their bad opinion memories by this)
 LETS_GO = ["", "in minutes", "in a few days", "holds on for years"]
 
 
@@ -117,7 +99,6 @@ def delete(cid: str) -> bool:
 
 
 def free_id(base: str) -> str:
-    """base, or base_2, base_3... whichever has no file yet."""
     base = re.sub(r"[^a-z0-9]+", "_", base.lower()).strip("_")[:40] or "person"
     cid, n = base, 2
     while _path(cid).exists():
@@ -126,15 +107,11 @@ def free_id(base: str) -> str:
 
 
 def from_person(c: dict, cid: str) -> Profile:
-    """A new character file from a scenario person: what carries over between scenes. The role, secret, start
-    and mood stay in the scenario."""
     return Profile(id=cid, name=c.get("name", cid), color=c.get("color", ""), looks=c.get("looks"),
                    traits=list(c.get("traits", [])))
 
 
 def apply(d: dict) -> dict:
-    """A scenario with every linked person filled in from their character file. Who they are comes from the
-    file; their part in this scene (role, private, start, mood, opinions) stays as the scenario says."""
     chars = d.get("characters")
     if not chars or not any(c.get("profile") for c in chars):
         return d
@@ -150,7 +127,6 @@ def apply(d: dict) -> dict:
             c["color"] = p.color
         if p.looks:
             c["looks"] = {**(c.get("looks") or {}), **p.looks}
-        # lasting traits first, then anything this scene adds ("tired tonight")
         c["traits"] = p.traits + [t for t in c.get("traits", []) if t not in p.traits]
         c["about"] = p.about or c.get("about", "")
         c["voice"] = p.voice or c.get("voice", "")
@@ -166,7 +142,6 @@ def apply(d: dict) -> dict:
 
 
 def fields() -> list[dict]:
-    """The character fields in order, with how to show each: what the Characters tab builds its form from."""
     schema = Profile.model_json_schema()
     defs = schema.get("$defs", {})
 
@@ -175,7 +150,7 @@ def fields() -> list[dict]:
         if f.get("options"):
             out["options"] = f["options"]
         ref = (f.get("items") or {}).get("$ref")
-        if ref:  # a list of records: its own fields
+        if ref:
             sub = defs[ref.split("/")[-1]]["properties"]
             out["fields"] = [one(k, v) for k, v in sub.items()]
         return out
@@ -186,17 +161,23 @@ def fields() -> list[dict]:
 class Edit(BaseModel):
     """What Claude sends back when asked to change a character: the whole new text fields, plus a reply."""
     name: str
-    about: str
-    voice: str
-    sayings: list[str]
-    traits: list[str]
-    when_upset: str
-    unsaid: str
-    lets_go: str  # one of LETS_GO
-    habits: list[str]
-    relationships: list[Relationship]
-    memories: list[PastMemory]
-    reply: str  # to the user: what changed, then (if something important is still empty) one question
+    about: str = Field(description="Who they are: background, what matters to them.")
+    voice: str = Field(description="How they talk.")
+    sayings: list[str] = Field(description='Things they really say, in their own words ("Did you eat?", "Ask your '
+                               'father"). Use the user\'s exact quotes when they give them.')
+    traits: list[str] = Field(description="Short lasting traits.")
+    when_upset: str = Field(description='What they do when upset, a little and a lot ("a bit upset: goes quiet and starts '
+                            'cleaning; really upset: leaves the room and calls her sister; brings it up again the next '
+                            'day"). The game uses it to play how they break when their mood gets low, so get both '
+                            'levels if you can.')
+    unsaid: str = Field(description='What they never say out loud ("never admits she\'s lonely").')
+    lets_go: str = Field(description="How long a hurt stays. One of: " + ", ".join(json.dumps(x) for x in LETS_GO) + ".")
+    habits: list[str] = Field(description='What they do on their own ("smokes on the back step after dinner").')
+    relationships: list[Relationship] = Field(description='Who they are to others ("you" is the user).')
+    memories: list[PastMemory] = Field(description="Things they remember from the past, in their own words, oldest "
+                                       "first, each with a date (YYYY-MM-DD, or a rough one the user gives).")
+    reply: str = Field(description="To the user: what changed, then, if something important is still empty, one "
+                       "question.")
 
 
 ASK_SYSTEM = """You edit one character in a rehearsal simulator. The character is a real person from the user's
@@ -204,20 +185,6 @@ life, and they'll be played from this file in the user's rehearsals, so it shoul
 actually behaves, in concrete detail.
 You get the character as JSON, the last thing you said to the user (if any), and the user's message. Return the
 character's fields with the change made, and keep everything the message doesn't touch exactly as it was.
-
-The fields:
-- `about`: who they are: background, what matters to them. `voice`: how they talk.
-- `sayings`: things they really say, in their own words ("Did you eat?", "Ask your father"). Use the user's exact
-  quotes when they give them.
-- `traits`: short lasting traits.
-- `when_upset`: what they do when upset, a little and a lot ("a bit upset: goes quiet and starts cleaning; really
-  upset: leaves the room and calls her sister; brings it up again the next day"). The game uses it to play how
-  they break when their mood gets low, so get both levels if you can.
-- `unsaid`: what they never say out loud ("never admits she's lonely").
-- `lets_go`: how long a hurt stays: "", "in minutes", "in a few days" or "holds on for years".
-- `habits`: what they do on their own ("smokes on the back step after dinner").
-- `relationships`: who they are to others ("you" is the user). `memories`: things they remember from the past, in
-  their own words, oldest first, with a date (YYYY-MM-DD, or a rough one the user gives).
 
 Rules:
 - Write plainly, with the user's concrete details. Don't invent facts. Behaviour beats labels: "goes quiet and
@@ -232,7 +199,6 @@ Rules:
 
 
 def ask(backend: str, p: Profile, text: str, previous: str = "") -> tuple[Profile, str]:
-    """Change a character the way the user asks, with Claude. Returns the new character and Claude's reply."""
     from rehearsal import llm
     if backend == "mock":
         raise ValueError("offline mode can't edit characters by chat; edit the fields instead")

@@ -1,9 +1,4 @@
-// The timeline, like a video editor: one row per person, time going right. Your actions are
-// small blocks on your row. Clips (a scene playing out) span the rows of the people in them:
-// striped = folded (only a summary so far), solid = expanded (written line by line). Ticks inside a
-// clip are its key moments. Chips on top are turn ends; click one to rewind there.
-//
-// Quiet stretches longer than GAP seconds are squeezed so a 5-minute wait doesn't fill the strip.
+// The timeline, like a video editor: one row per person, time going right.
 
 import type { Clip, Payload } from "./api";
 
@@ -17,7 +12,6 @@ export interface TimelineHandlers {
 
 interface Span { from: number; to: number }
 
-/** Map game time to x, squeezing long empty gaps. */
 function makeScale(spans: Span[], end: number) {
   const sorted = [...spans].sort((a, b) => a.from - b.from);
   const merged: Span[] = [];
@@ -26,7 +20,6 @@ function makeScale(spans: Span[], end: number) {
     if (last && s.from <= last.to + GAP) last.to = Math.max(last.to, s.to);
     else merged.push({ ...s });
   }
-  // breakpoints: [time, x]
   const points: [number, number][] = [[0, 0]];
   const gaps: { x: number; seconds: number }[] = [];
   let t = 0, x = 0;
@@ -65,7 +58,6 @@ export function renderTimeline(el: HTMLElement, p: Payload, selectedClip: string
   const scale = makeScale(spans, w.clock);
   const width = Math.max(scale.width + 40, 300);
 
-  // turn ends: the clock after each turn's last line or clip
   const turnEnd = new Map<number, number>();
   turnEnd.set(0, 0);
   for (const l of w.log) if (l.turn > 0) turnEnd.set(l.turn, Math.max(turnEnd.get(l.turn) ?? 0, l.time));

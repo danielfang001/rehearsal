@@ -1,6 +1,5 @@
 import { defineConfig, type Plugin } from "vite";
 
-// the replay page lives in replay.html; its address is /replay (and /replay.html redirects there)
 const replayRoute: Plugin = {
   name: "replay-route",
   configureServer(server) {

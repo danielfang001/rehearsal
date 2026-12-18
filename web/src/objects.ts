@@ -1,26 +1,21 @@
-// The Objects tab on the start screen: every kind of object in the catalog, by category (docs/CATEGORIES.md).
-// Categories exist first to give kinds shared attributes, then to sort them: a kind shows under its home category
-// and every extra one (`also`). The tree has any depth. The picked kind is on the right, where its home category
-// can be changed. Filters show what the game drew during play, what isn't sorted yet, and what's missing a field.
+// The Objects tab on the start screen: every kind in the catalog, by category (docs/CATEGORIES.md).
 
 export interface ObjectInfo {
   name: string; category: string; aliases: string[]; size: [number, number]; source: string;
   traits: string[]; states: string[]; uses: string[]; contains: Record<string, number>;
-  from_category: string[]; // fields it gets from its categories' defaults, not its own entry
-  also: string[]; // more categories it takes attributes from
-  needs: string[]; // fields its categories require that it doesn't give
-  finishes: Record<string, string>; // the uses its author marked as finishing it, and what each leaves ("" nothing)
+  from_category: string[];
+  also: string[];
+  needs: string[];
+  finishes: Record<string, string>;
 }
 interface Category { label: string; desc: string }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-/** "Eat {the}" as the menu shows it for an apple: "Eat the apple". */
 const useLabel = (u: string, name: string) => u.replace("{the}", `the ${name}`).replace("{held}", "what you hold").replace("{name}", "someone");
 
 type Filter = "all" | "play" | "other" | "needs";
 const depth = (c: string) => c.split("/").length - 1;
-/** "consumable/drink/alcohol" -> consumable, consumable/drink, consumable/drink/alcohol */
 const ancestors = (c: string) => c.split("/").map((_, i, a) => a.slice(0, i + 1).join("/"));
 const under = (c: string, cat: string) => c === cat || c.startsWith(cat + "/");
 const matchesFilter = (o: ObjectInfo, f: Filter) =>
@@ -32,7 +27,7 @@ export class ObjectsTab {
   private picked = "";
   private filter: Filter = "all";
   private query = "";
-  private cat = ""; // the category rail's pick: "" all, "consumable", "consumable/food/fruit"
+  private cat = "";
   private version = Date.now();
   private saved = "";
 
@@ -64,7 +59,6 @@ export class ObjectsTab {
       && (!q || o.name.includes(q) || o.aliases.some((a) => a.includes(q)) || [o.category, ...o.also].some((c) => c.includes(q))));
   }
 
-  /** Shown and in the rail's category. */
   private inCat(list: ObjectInfo[], cat = this.cat) {
     return cat ? list.filter((o) => [o.category, ...o.also].some((c) => under(c, cat))) : list;
   }
@@ -74,7 +68,6 @@ export class ObjectsTab {
     this.renderDetail();
   }
 
-  /** Just the object, cropped and large; drawn again when the catalog changes (a redrawn entry). */
   private picture(name: string): string {
     return `<img src="/api/objects/${encodeURIComponent(name)}/icon?v=${this.version}" alt="" loading="lazy" />`;
   }
@@ -83,8 +76,6 @@ export class ObjectsTab {
     const shown = this.shown();
     const count = (f: Filter) => this.list.filter((o) => matchesFilter(o, f)).length;
     const chip = (f: Filter, label: string) => `<button class="chip ${this.filter === f ? "on" : ""}" data-f="${f}">${label} <span>${count(f)}</span></button>`;
-    // the rail: every top category with how many it holds (empty ones dimmed); along the picked one's path, each
-    // level's sub-categories open under it, indented by depth
     const open = new Set(this.cat ? ancestors(this.cat) : []);
     const visible = Object.keys(this.cats).filter((c) => depth(c) === 0 || open.has(c.slice(0, c.lastIndexOf("/"))));
     const rail = `<button class="rcat ${this.cat === "" ? "on" : ""}" data-cat="">All <span>${shown.length}</span></button>`
@@ -93,7 +84,7 @@ export class ObjectsTab {
         return `<button class="rcat ${depth(c) ? "sub" : ""} ${this.cat === c ? "on" : ""} ${n ? "" : "none"}" data-cat="${c}"
           style="padding-left:${10 + 12 * depth(c)}px">${esc(this.cats[c].label)} <span>${n || ""}</span></button>`;
       }).join("");
-    const order = Object.keys(this.cats); // the rail's order: structure, furniture, ... other
+    const order = Object.keys(this.cats);
     const here = this.inCat(shown).sort((a, b) => order.indexOf(a.category) - order.indexOf(b.category) || a.name.localeCompare(b.name));
     const slot = (o: ObjectInfo) => `<button class="slot ${this.picked === o.name ? "sel" : ""} ${o.source === "made during play" ? "play" : ""}"
         data-id="${esc(o.name)}" title="${esc(cap(o.name))} · ${esc(this.catLabel(o.category))}">
@@ -129,7 +120,6 @@ export class ObjectsTab {
     this.renderDetail();
   }
 
-  /** Arrow keys move through the slots, as in a game's inventory. True if it used the key. */
   key(e: KeyboardEvent): boolean {
     const slots = [...this.listEl.querySelectorAll<HTMLElement>(".slot")];
     if (!slots.length || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return false;
@@ -148,7 +138,7 @@ export class ObjectsTab {
       this.detailEl.innerHTML = `<div class="in"><h2>No objects</h2></div>`;
       return;
     }
-    // every category, indented by depth (a select can't nest groups more than one level)
+    // a select can't nest groups more than one level, so depth is shown by indenting
     const options = Object.keys(this.cats).map((c) =>
       `<option value="${c}" ${o.category === c ? "selected" : ""}>${"\u00a0\u00a0\u00a0".repeat(depth(c))}${esc(this.cats[c].label)}</option>`).join("");
     const row = (label: string, v: string) => v ? `<div class="orow"><span>${label}</span><div>${v}</div></div>` : "";

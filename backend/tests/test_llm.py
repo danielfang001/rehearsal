@@ -50,8 +50,7 @@ def test_only_the_cli_backend_starts_claudes(fake):
 
 
 def test_the_first_turns_claudes_start_with_the_server(fake):
-    """The server starts claude for the scene (both kinds), the planner and the picker (Haiku), so the first
-    turn uses them; the mock and api backends start none."""
+    """The cli backend starts the first turn's four claudes with the server; api and mock start none."""
     from rehearsal import scenes
     from rehearsal.actions import PLAN_SYSTEM, Plans
     scenes.LLMDirector("api").warm_up()
@@ -63,8 +62,7 @@ def test_the_first_turns_claudes_start_with_the_server(fake):
 
 
 def test_a_key_used_by_several_calls_at_once_keeps_as_many_waiting(fake, monkeypatch):
-    """Three things picked at the same time: afterwards three claudes wait for that key, not one. Short on memory,
-    only the first. One left unused for its 10 minutes lowers the count again."""
+    """Three calls at once leave three claudes waiting; short on memory, only one; an expired one lowers the count."""
     from concurrent.futures import ThreadPoolExecutor
     monkeypatch.setattr(llm, "_free_mb", lambda: 10_000)
     with ThreadPoolExecutor(3) as ex:
