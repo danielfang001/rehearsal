@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
 # Play through the app in a headless browser and save screenshots. See docs/PLAYTHROUGH.md.
-#
-# It runs its own copy of the app: an offline backend on port 8100 with an empty, temporary save folder,
-# and a web server on port 5174. Your own servers, saves and scenarios are never touched, so you can keep
-# playing while it runs.
-#
 #   scripts/playthrough.sh                 # screenshots go to playthrough/ (git ignores it)
 #   scripts/playthrough.sh some/folder     # or somewhere else
 set -e

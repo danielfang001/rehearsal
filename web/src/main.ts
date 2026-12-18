@@ -20,7 +20,6 @@ window.fetch = async (...args: Parameters<typeof fetch>) => {
   if (res.status === 401 && String(args[0]).startsWith("/api/")) location.href = "/login";
   return res;
 };
-// the pause menu's Log out, only when logged in
 _fetch("/account").then(r => r.ok ? r.json() : null).then((a: { name: string } | null) => {
   const b = document.querySelector<HTMLButtonElement>("#pzLogout");
   if (!a || !b) return;
@@ -35,23 +34,21 @@ let state: Payload;
 let selected = "";
 let busy = false;
 let mode: "say" | "do" = "say";
-let pending: ActionPlan | null = null; // a planned "Do" action waiting for you to confirm
-const dismissed = new Set<string>(); // event cards closed by the user
-let openClip = ""; // the clip shown in the clip card
-// playback: this turn's lines appear one by one; until then the log hides them
-let revealed = Infinity; // how many log lines are visible
-let lastShown: LogLine | null = null; // the newest line played so far
+let pending: ActionPlan | null = null;
+const dismissed = new Set<string>();
+let openClip = "";
+let revealed = Infinity;
+let lastShown: LogLine | null = null;
 let playing = false;
-let moodCue: "moodUp" | "moodDown" | null = null; // someone's mood moved this turn: played when the lines finish
+let moodCue: "moodUp" | "moodDown" | null = null;
 const MOOD_STEP = 5; // smaller moves happen most turns and would make the sound meaningless
 
 const scene = new RoomScene();
 scene.onSelect = (id) => select(id, false);
-let inGame = false; // playing a scenario (not the start screen or the builder): its music plays
-let building = false; // the builder is open: the map shows its draft, and clicks don't play the game
+let inGame = false;
+let building = false;
 scene.onWalk = (tile: Tile) => !building && act({ walk_to: tile }, "Walking…");
 scene.onMenu = (tile, x, y) => !building && openMenu(tile, x, y);
-// several floors: a button per floor, top floor first, with how many people are on it (Page Up / Page Down too)
 scene.onFloors = () => {
   const bar = $("floorBar");
   const floors = scene.floors();
@@ -73,7 +70,6 @@ scene.onLineShown = (line) => {
   renderLog(state.world);
 };
 scene.onPlaybackDone = (ended) => {
-  // the lines played out: a mood sound if someone's mood moved, otherwise a chime that it's your turn
   if (ended && playing) sfx.play(moodCue ?? "yourTurn");
   moodCue = null;
   playing = false;
@@ -116,13 +112,11 @@ async function boot() {
   };
 }
 
-// Draw a new state. Lines from the current turn play as speech bubbles if the turn is new.
 function apply(p: Payload, prevTurn: number) {
   const before = new Map(state?.world.characters.map((c) => [c.id, c.mood_now]));
   state = p;
   const w = p.world;
   const fresh = w.log.filter((l) => l.turn > prevTurn && l.turn === w.turn);
-  // the biggest mood move this turn, if it's big enough to notice
   let biggest = 0;
   if (prevTurn >= 0) for (const c of w.characters) {
     const d = c.is_player ? 0 : c.mood_now - (before.get(c.id) ?? c.mood_now);
@@ -133,7 +127,6 @@ function apply(p: Payload, prevTurn: number) {
   revealed = fresh.length ? w.log.length - fresh.length : Infinity;
   lastShown = null;
   playing = fresh.length > 0;
-  // you can interrupt a scene you're in while its lines play
   $("interrupt").hidden = !fresh.some((l) => liveClip(w, l.clip));
   scene.render(w, fresh);
   if (inGame) music.forWorld(w);
@@ -155,20 +148,17 @@ function apply(p: Payload, prevTurn: number) {
   $("pause").textContent = `⏸ ${w.pause_reason}`;
 }
 
-/** A clip from this turn that you're in, written line by line: you can break into it as it plays. */
 function liveClip(w: World, id: string): Clip | undefined {
   const player = w.characters.find((c) => c.is_player)!.id;
   return w.clips.find((c) => c.id === id && c.turn === w.turn && c.beats.length > 0 && c.members.includes(player));
 }
 
-/** Stop the scene that's playing right after the last line you saw, and take over. */
 function interrupt() {
   const w = state.world;
   const line = lastShown ?? w.log.find((l) => l.turn === w.turn && liveClip(w, l.clip));
   const clip = line && liveClip(w, line.clip);
   if (!line || !clip) return;
   const beat = clip.beats.find((b) => b.character === line.speaker && (b.says === line.text || b.action === line.text));
-  // nothing seen yet: stop before the first line
   const at = lastShown && beat ? beat.at : Math.max(0, (clip.beats[0]?.at ?? 0) - 0.01);
   scene.stopPlayback();
   sfx.play("cancel");
@@ -193,12 +183,12 @@ async function run(fn: () => Promise<Payload>, label: string) {
 }
 
 const act = (a: PlayerAction, label: string) => {
-  if (playing) scene.stopPlayback(); // acting mid-scene: show the rest at once, then go
+  if (playing) scene.stopPlayback();
   return run(() => api.act({ ...a, detail: $<HTMLInputElement>("detail").checked, leak_check: $<HTMLInputElement>("leakCheck").checked }), label);
 };
 if (import.meta.env.DEV) (window as unknown as { act: typeof act }).act = act; // for test scripts: act as the page does, then play the turn
 
-let refocus = false; // put the cursor back in the box afterwards only if you were typing
+let refocus = false;
 
 function setBusy(on: boolean, label = "") {
   if (on) refocus = document.activeElement === $("input");
@@ -208,7 +198,6 @@ function setBusy(on: boolean, label = "") {
   if (!on && refocus) $("input").focus();
 }
 
-// ---------------------------------------------------------------- say / do
 
 function setMode(m: "say" | "do") {
   mode = m;
@@ -231,7 +220,6 @@ function renderSuggestion(w: World) {
 
 const planMinutes = (p: ActionPlan) => p.steps.reduce((n, s) => n + s.minutes, 0);
 
-/** Following a suggested move is a turn of its own: it takes time and others react to it. */
 function followSuggestion() {
   const s = state.world.suggestion;
   if (s) return act({ follow_suggestion: true }, `${s.label}…`);
@@ -257,7 +245,6 @@ async function submit() {
     sfx.play("confirm");
     return act({ say: text }, "They're reacting…");
   }
-  // Do: ask for a plan first, show it, and wait for you to confirm
   busy = true;
   setBusy(true, "Working out what that looks like…");
   try {
@@ -270,15 +257,14 @@ async function submit() {
   }
 }
 
-/** The steps left of an interrupted action, ready to change: remove steps, or rewrite them in words. */
 function editLeftover() {
   const left = state.world.pending_plan;
   if (left) showPreview(structuredClone(left), true);
 }
 
-const said = new Set<number>(); // steps whose line box you opened (shown even while empty)
-let reworded = false; // you changed a step's words: "Do it" plans again first
-let pendingLeftover = false; // the preview shows the steps left of an interrupted action
+const said = new Set<number>();
+let reworded = false;
+let pendingLeftover = false;
 
 function showPreview(p: ActionPlan, editing = false) {
   const el = $("preview");
@@ -296,20 +282,16 @@ function showPreview(p: ActionPlan, editing = false) {
   pendingLeftover = editing;
   const m = planMinutes(p);
   const mins = m < 1 ? `${Math.round(m * 60)} sec` : `${m.toFixed(m % 1 ? 1 : 0)} min`;
-  // each step's words are yours to change; where it goes and what it does then get worked out again
   const step = (s: PlanStep, i: number) => `<input class="stext" data-t="${i}" value="${esc(s.text)}" title="Change what you do in this step">`
     + `<span class="muted where">${esc([s.move_to ? placeName(s.move_to) : "", s.door ? `door ${s.door.split(":")[1]}` : ""].filter(Boolean).join(" · "))}</span>`;
   const x = (i: number) => (p.steps.length > 1 ? `<button class="small x" data-i="${i}" title="Remove this step">×</button>` : "");
-  // a line said during the step: the planner's guess, yours to change (empty = say nothing)
   const open = (s: PlanStep, i: number) => !!s.say || said.has(i);
   const says = (s: PlanStep, i: number) => open(s, i)
     ? `<label class="says">You say <textarea data-say="${i}" rows="1" placeholder="nothing">${esc(s.say ?? "")}</textarea></label>` : "";
   const add = (s: PlanStep, i: number) => open(s, i) ? ""
     : `<button class="small addsay" data-i="${i}" title="Say something during this step">+ say</button>`;
-  // Plan detail (settings): the summary only, the steps, or also how each step runs (docs/PLANS.md)
+  // plan detail: see docs/PLANS.md
   const detail = $<HTMLSelectElement>("planDetail").value;
-  // Full: everything about the step that runs. A step the planner couldn't get right (no use, a use that isn't
-  // there) shows why at every level: it won't run
   const how = (s: PlanStep) => {
     const problem = s.problem ? `<div class="problem">won't happen: ${esc(s.problem)}</div>` : "";
     if (detail !== "full") return problem ? `<div class="muted small how">${problem}</div>` : "";
@@ -362,14 +344,14 @@ function showPreview(p: ActionPlan, editing = false) {
   }));
 }
 
-/** The steps as words for the planner, your lines in quotes so they're kept word for word. */
+/** Your lines go in quotes so the planner keeps them word for word. */
 const asWords = (p: ActionPlan) =>
   p.steps.map((s) => s.text.trim() + (s.say?.trim() ? ` and say "${s.say.trim().replace(/"/g, "'")}"` : "")).filter(Boolean).join(", then ");
 
 async function confirmPlan() {
   if (!pending) return;
   const plan = pending;
-  if (reworded) { // you changed what a step does: work out where it goes and what it uses again
+  if (reworded) {
     const leftover = pendingLeftover;
     clearPreview();
     busy = true;
@@ -400,7 +382,6 @@ function placeName(where: string) {
   return `at the ${where.replace(/_/g, " ")}`;
 }
 
-// ---------------------------------------------------------------- right-click menu
 
 async function openMenu(tile: Tile, x: number, y: number) {
   if (busy) return;
@@ -441,7 +422,6 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && (!$("menu").hidden || !$("preview").hidden)) { e.preventDefault(); $("menu").hidden = true; clearPreview(); }
 });
 
-// ---------------------------------------------------------------- panels
 
 const nameOf = (w: World, id: string | null) => w.characters.find((c) => c.id === id)?.name ?? "";
 const moodColor = (m: number) => (m >= 50 ? "#4caf50" : m >= 30 ? "#f0b429" : "#e5484d");
@@ -463,7 +443,6 @@ function renderLog(w: World) {
   const el = $("log");
   let lastMinute = -1;
   const player = w.characters.find((c) => c.is_player)!.id;
-  // what you didn't see or hear isn't in your log; "Show private info" shows it, marked
   const all = $<HTMLInputElement>("spoilers").checked;
   el.innerHTML = w.log
     .slice(0, revealed)
@@ -480,9 +459,7 @@ function renderLog(w: World) {
       else if (l.kind === "action") body = `<div class="line action">${esc(who)} ${esc(l.text)}</div>`;
       else if (l.kind === "clip") body = `<div class="line action clipline" data-clip="${l.clip}" title="Open this clip">▸ ${esc(l.text)}</div>`;
       else body = `<div class="line ${l.kind}">${esc(l.text)}</div>`;
-      // things you didn't see or hear (shown with "Show private info"): marked
       if (l.kind !== "system" && !l.witnesses[player]) body = body.replace('class="line', 'class="line elsewhere').replace("\">", "\" title=\"You weren't there\">");
-      // a line by someone with a character file: "they wouldn't say that" teaches the file
       const by = w.characters.find((c) => c.id === l.speaker);
       if (by?.profile && !by.is_player && (l.kind === "speech" || l.kind === "action")) {
         body = body.replace(/<\/div>$/, `<button class="fixbtn" data-fix="${i}" title="${esc(by.name)} wouldn't say or do this">✎</button></div>`);
@@ -495,7 +472,6 @@ function renderLog(w: World) {
   for (const b of el.querySelectorAll<HTMLButtonElement>("[data-fix]")) b.onclick = (e) => { e.stopPropagation(); openFix(w, Number(b.dataset.fix), b); };
 }
 
-/** "Mom wouldn't say that": what would the real person say or do? Claude puts it into their character file. */
 function openFix(w: World, i: number, btn: HTMLElement) {
   const l = w.log[i];
   const c = w.characters.find((x) => x.id === l.speaker)!;
@@ -509,7 +485,7 @@ function openFix(w: World, i: number, btn: HTMLElement) {
   const ta = box.querySelector("textarea")!;
   ta.focus();
   box.scrollIntoView({ block: "nearest" });
-  ta.onkeydown = (e) => e.stopPropagation(); // typing here must not move the camera or start a turn
+  ta.onkeydown = (e) => e.stopPropagation(); // so typing here doesn't move the camera or start a turn
   box.querySelector<HTMLButtonElement>("[data-x]")!.onclick = () => box.remove();
   box.querySelector<HTMLButtonElement>("[data-ok]")!.onclick = async () => {
     if (!ta.value.trim()) return ta.focus();
@@ -661,7 +637,6 @@ const opBar = (v: number) => {
 };
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
-// ---------------------------------------------------------------- input
 
 $("say").onclick = submit;
 $("interrupt").onclick = interrupt;
@@ -674,7 +649,7 @@ $("input").addEventListener("keydown", (e) => {
   if (e.key === "Enter") submit();
   if (e.key === "Tab") { e.preventDefault(); setMode(mode === "say" ? "do" : "say"); }
 });
-$("input").addEventListener("input", () => pending && clearPreview()); // editing the text drops the old plan
+$("input").addEventListener("input", () => pending && clearPreview());
 $("restart").onclick = () => { $("pauseMenu").hidden = true; dismissed.clear(); openClip = ""; run(() => api.reset(state.world.scenario_id), "Restarting…"); };
 $("spoilers").onchange = () => { renderInspector(); renderLog(state.world); };
 $<HTMLInputElement>("detail").checked = localStorage.getItem("detail") !== "off";
@@ -688,7 +663,6 @@ $<HTMLInputElement>("leakCheck").checked = localStorage.getItem("leakCheck") ===
 $("leakCheck").onchange = () => localStorage.setItem("leakCheck", $<HTMLInputElement>("leakCheck").checked ? "on" : "off");
 $("expand").onclick = () => $("convo").classList.toggle("expanded");
 
-// ---------------------------------------------------------------- start screen
 
 let scenarios: ScenarioInfo[] = [];
 let picked = "";
@@ -717,14 +691,13 @@ const hhmm = (t: string) => {
   return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
 };
 
-// the start screen has two tabs: scenarios to play, and the character library
 let startTab: "scenarios" | "characters" | "objects" = "scenarios";
 const charactersTab = new CharactersTab($("startList"), $("startDetail"));
 const objectsTab = new ObjectsTab($("startList"), $("startDetail"));
 function showTab(t: typeof startTab) {
   startTab = t;
   for (const b of document.querySelectorAll<HTMLElement>(".st-tabs button")) b.classList.toggle("on", b.dataset.tab === t);
-  $("start").classList.toggle("chars", t !== "scenarios"); // the same two-column layout
+  $("start").classList.toggle("chars", t !== "scenarios");
   $("start").classList.toggle("objs", t === "objects");
   if (t === "characters") charactersTab.open().catch((e) => ($("startDetail").textContent = `Can't load the characters: ${e}`));
   else if (t === "objects") objectsTab.open().catch((e) => ($("startDetail").textContent = `Can't load the objects: ${e}`));
@@ -816,7 +789,6 @@ function startPicked() {
   });
 }
 
-// arrow keys move to the nearest card in that direction; Enter starts it
 window.addEventListener("keydown", (e) => {
   if (!$("start").hidden && startTab === "objects" && !(e.target instanceof HTMLSelectElement) && objectsTab.key(e)) return e.preventDefault();
   if ($("start").hidden || startTab !== "scenarios") return;
@@ -842,7 +814,6 @@ window.addEventListener("keydown", (e) => {
 });
 
 
-// ---------------------------------------------------------------- pause menu (Esc)
 
 function openPause() {
   $("menu").hidden = true;
@@ -858,11 +829,11 @@ function openPause() {
 const closePause = () => { sfx.play("close"); $("pauseMenu").hidden = true; };
 $("menuBtn").onclick = openPause;
 $("pzResume").onclick = closePause;
-$("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); }; // click outside the box
+$("pauseMenu").onclick = (e) => { if (e.target === $("pauseMenu")) closePause(); };
 $("pzRemember").onclick = () => { closePause(); openRemember(openStart); };
 $("pzScenarios").onclick = () => {
   closePause();
-  if (building) builder.close(); // the draft is kept; closing goes back to the scenario list
+  if (building) builder.close();
   else openStart();
 };
 $<HTMLInputElement>("setMusic").onchange = (e) => music.setOn((e.target as HTMLInputElement).checked);
@@ -871,8 +842,7 @@ $<HTMLInputElement>("setSfx").onchange = (e) => { sfx.setOn((e.target as HTMLInp
 // play a click when you let go of the slider, so you hear the new volume
 $<HTMLInputElement>("setSfxVolume").oninput = (e) => sfx.setVolume(Number((e.target as HTMLInputElement).value) / 100);
 $<HTMLInputElement>("setSfxVolume").onchange = () => sfx.play("click");
-// Esc: close a popup first; otherwise open or close the pause menu. The builder uses Esc first to drop
-// a tool or a pick (it marks the key as used).
+// The builder handles Esc first (dropping a tool or a pick) and marks the key as used.
 window.addEventListener("keydown", (e) => {
   if (e.key !== "Escape" || e.defaultPrevented) return;
   if (!$("pauseMenu").hidden) return closePause();

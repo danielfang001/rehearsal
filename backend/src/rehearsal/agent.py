@@ -1,12 +1,4 @@
-"""The builder agent: Claude working on a draft scenario with the edit tools, in a loop.
-
-One `claude -p` run per request ("my manager Priya, Friday afternoon, I'm quitting" or later "put a window by my
-desk"). It looks at the draft, changes it with tools, looks again, and asks you when it needs to. Every tool
-call goes through draft.Draft, so the map on screen updates as it works and each step can be undone.
-
-BuildSession is what the server keeps: the draft, the chat (your messages and the agent's), whether the
-agent is running, and the question it's waiting on, if any.
-"""
+"""The builder agent: Claude edits a draft scenario with the build tools, in a loop."""
 
 import json
 import os
@@ -19,7 +11,7 @@ import uuid
 
 from pydantic import BaseModel
 
-from rehearsal.builder import PEOPLE_SYSTEM, PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
+from rehearsal.builder import PLACE_SYSTEM, MOCK_LAYOUT, MOCK_PEOPLE
 from rehearsal.draft import Draft, log_gap, look, problems_left
 
 AGENT_SYSTEM = f"""You build and edit scenarios for a rehearsal simulator: realistic simulations of moments from
@@ -38,13 +30,8 @@ How to work:
   situation. Then try_scenario, with 3-6 things a player would really do in this kind of place, and fix each
   problem it finds (place or make the missing object, set its state, move a start, or rewrite the words to what's
   really there); try again until it finds none. Make sure the map has no problems before you finish.
-- Looks: every person gets a face made up for them. In set_person, give `looks.presentation` ("masc" or
-  "femme") only when you know the person's pronouns (from the user or the description), never from their name.
-  When the user describes how someone looks ("grey beard", "glasses", "long black hair", "in her 60s"), set those
-  parts: hair (short, buzz, side part, curly, long, ponytail, bun, bob, afro, bald), hair_color (black, dark
-  brown, brown, auburn, red, blonde, light blonde, grey, white), beard ("", stubble, full, moustache, goatee),
-  glasses, age (young, adult, older), skin (pale, light, medium, olive, tan, brown, dark). change_person
-  changes only the parts you give.
+- Looks: every person gets a face made up for them. When the user describes how someone looks ("grey beard",
+  "glasses", "long black hair", "in her 60s"), set those parts of `looks`.
 - Animals: a pet, a stray, a neighbour's cat or a horse is a character too. Give it `looks.species` ("dog",
   "cat", "bird", "horse", any animal) and `looks.breed` when known ("golden retriever"). Its role says whose it
   is ("the player's dog", "a stray", "the neighbour's cat"). The simulation plays it as an animal: no words,
@@ -76,7 +63,7 @@ area (a room, a yard, a street), and may be wall. Doors stand in wall tiles. Any
 - After that, edit tiles directly. `look` shows the map with x across the top and y down the side; name tiles
   as [x, y]. draw_room (a rectangle of floor with walls round it; the same name again extends the room into an
   L or any shape), paint (floor, area, wall, or `ground` to erase to grass; for a knocked-out wall, a path, a
-  rug), add_door (at a wall tile or between two areas; "lawn" means the open ground outside), change_area
+  rug), add_door (at a wall tile or between two areas), change_area
   (rename, describe, refloor, outside, remove), place_furniture (an exact `tile`, or `room` + `place`),
   change_furniture (move to a tile, turn, resize, relabel, remove), resize_map (grow or shrink any edge).
 - Rooms don't have to touch the map edge or each other, and the space between buildings is just grass.
@@ -88,9 +75,7 @@ set_layout:
 Every piece of furniture gets an `id` (lowercase) so you can change it later.
 
 THE PEOPLE AND STORY
-{PEOPLE_SYSTEM.split("Write:", 1)[1].split("- `assumptions`")[0]}
-Use set_story for the story fields, set_person for each person (opinions as a list of {{of, value}}; thoughts as
-a list of {{label, mood, minutes}}), set_event for events (thoughts and moves as lists).
+Use set_story for the story fields, set_person for each person (1-6 besides the player), set_event for events.
 
 THE CHARACTER LIBRARY
 People the user has used before are saved in a character library (LIBRARY in look). A library character holds
@@ -131,9 +116,9 @@ opinions, activity.
   general, with at least two other uses.
 - New kinds of things (THE WORKSHOP): if the user wants an object the catalog doesn't have (a lawn mower, a
   dishwasher), make it with make_object, look at it with see_object, then place it. If it should change the
-  floor, make the floor first with make_tile. A look is a few shapes in pixels on its tiles (T = 48 a tile).
-  Uses are what people can do with it, built only from the listed effects; a use changes the world for real
-  (the grass gets cut), so describe it with effects, not just words. Example, a dishwasher:
+  floor, make the floor first with make_tile. Uses are what people can do with it, built only from the listed
+  effects; a use changes the world for real (the grass gets cut), so describe it with effects, not just words.
+  Example, a dishwasher:
   {{"size": [1, 1], "solid": true, "color": "#c9ccd1", "states": ["idle", "running"], "default_state": "idle",
    "state_rules": {{"running": {{"noise": "the dishwasher humming", "reach": 5}}}},
    "look": [{{"rect": [3, 3, "w-6", "h-6"], "fill": "#c9ccd1", "stroke": "#8a8f96", "width": 2}},
@@ -158,9 +143,7 @@ opinions, activity.
 - Things people handle are real objects. A bowl of fruit, a box of chocolates or a fridge with beers is a
   container (`contains`) with the things in it as their own portable kinds (apple, orange, banana), each with
   its own uses (Eat leaves a core: becomes "apple core"). The catalog already has a fruit bowl with apples,
-  oranges and bananas. change_person `holding` takes kinds: ["lighter"].
-- In set_person, `today` is what's going on in their day or week ("tired after a double shift; waiting on a call
-  from her sister"), and `voice` is how they talk if there's no library file for them yet."""
+  oranges and bananas."""
 
 FINISH_AGAIN = """Fix each one: place or make what's missing, set the state, move a start, or ask the user if only they
 know. If the game can't do something (no way to start anyone lying in bed), change the scenario to the closest
@@ -177,9 +160,9 @@ TOOLS = "mcp__rehearsal"
 
 
 class Message(BaseModel):
-    who: str  # "you" or "agent"
+    who: str
     text: str
-    after: int = 0  # how many edits had happened when it was said (to show chat and edits in order)
+    after: int = 0  # edits so far, to show chat and edits in order
 
 
 class BuildSession:
@@ -190,20 +173,17 @@ class BuildSession:
         self.chat: list[Message] = []
         self.running = False
         self.error = ""
-        self.question = ""  # what the agent is waiting on
+        self.question = ""
         self._answer: str | None = None
         self._answered = threading.Event()
         self._proc: subprocess.Popen | None = None
-        self.session_id = ""  # the build's claude conversation, kept across requests
+        self.session_id = ""
         self._fresh = ""
 
     def _say(self, who: str, text: str) -> None:
         self.chat.append(Message(who=who, text=text, after=len(self.draft.steps)))
 
-    # ------------------------------------------------------------ the person's side
-
     def say(self, text: str) -> None:
-        """A request: start the agent on it (in the background). While it's asking something, it's the answer."""
         if self.question:
             return self.answer(text)
         if self.running:
@@ -224,18 +204,13 @@ class BuildSession:
         self.answer("")  # unblock a waiting question
         self.running = False
 
-    # ------------------------------------------------------------ the agent's side (called by the tool server)
-
     def ask(self, question: str) -> str:
-        """Blocks until the person answers (or the agent is stopped)."""
         self._answered.clear()
         self.question, self._answer = question, None
         self._say("agent", question)
         self._answered.wait(timeout=3600)
         self.question = ""
         return self._answer or ""
-
-    # ------------------------------------------------------------ running
 
     def _run(self, text: str) -> None:
         try:
@@ -245,7 +220,7 @@ class BuildSession:
                 version = self.draft.version
                 self._fresh = self._prompt(text, fresh=True)  # in case the conversation can't be resumed
                 self._claude(self._prompt(text))
-                if self.draft.version != version:  # it changed the scenario: it can't finish with problems left
+                if self.draft.version != version:
                     self._finish()
         except Exception as e:
             self.error = str(e)
@@ -257,10 +232,6 @@ class BuildSession:
     RETRIES = 3
 
     def _finish(self) -> None:
-        """Send the builder back while the draft has problems (draft.problems_left), up to RETRIES times, out of the
-        user's sight: they see only what it says after. The last time, it tells the user in plain words what still
-        won't work; they can play anyway (Save and play refuses only a scenario that can't be built at all). What's
-        still left goes in the gap log, for us."""
         for n in range(1, self.RETRIES + 1):
             left = problems_left(self.draft)
             if not left or not self.running:
@@ -271,8 +242,6 @@ class BuildSession:
             log_gap(self.draft, {"kind": "left at finish", "problem": p})
 
     def _prompt(self, text: str, fresh: bool = False) -> str:
-        """A request for the builder. A new conversation (no session yet, or `fresh`) also gets the recent chat;
-        a resumed one remembers it. Both get the draft as it is now: the user may have edited it by hand."""
         recent = "\n".join(f"{m.who.upper()}: {m.text}" for m in self.chat[-12:-1]) if fresh or not self.session_id else ""
         has_draft = bool(self.draft.data.get("room"))
         return ((f"EARLIER IN THIS CONVERSATION:\n{recent}\n\n" if recent else "")
@@ -280,9 +249,6 @@ class BuildSession:
                 + f"THEIR REQUEST:\n{text}")
 
     def _claude(self, prompt: str) -> None:
-        """One builder run, in the build's one conversation (resumed, so it remembers what it did and why). If
-        the conversation can't be resumed (the server restarted, the session is gone), a new one starts with
-        `self._fresh`, the request with the recent chat."""
         if self.session_id:
             said = len(self.chat)
             try:
@@ -324,7 +290,6 @@ class BuildSession:
             raise RuntimeError(self._proc.stderr.read()[:300] or f"claude -p exited with {code}")
 
     def _mock(self, text: str) -> None:
-        """Offline: a fixed small office, built with the same tools (for tests and the mock backend)."""
         if not self.draft.data.get("room"):
             self.draft.run("set_layout", MOCK_LAYOUT)
             self.draft.run("set_story", MOCK_PEOPLE["story"])

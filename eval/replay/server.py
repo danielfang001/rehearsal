@@ -1,8 +1,6 @@
-"""The replay page's API: what each case's run made, and a button to run it.
+"""The replay page's API; the page is web/replay.html, and vite sends /replay-api here.
 
     cd backend && uv run uvicorn server:app --app-dir ../eval/replay --port 8200
-
-The page is web/replay.html, served at /replay; vite sends /replay-api here (web/vite.config.ts).
 """
 
 import json
@@ -46,7 +44,7 @@ def _log_fresh(cid: str) -> bool:
 
 
 def _map(scenario: dict, chars: Path) -> dict | None:
-    """Enough of the built map for the page to draw it (same shape as the game's start screen previews)."""
+    """Same shape as the game's start screen previews."""
     from rehearsal import library
     from rehearsal.layout import resolve_scenario
     from rehearsal.looks import Looks, fill
@@ -144,15 +142,14 @@ def file(cid: str, path: str):
 
 
 class ChosenIn(BaseModel):
-    dir: str  # photos/<place>
+    dir: str
     file: str
     chosen: bool
 
 
 @app.post("/replay-api/cases/{cid}/chosen")
 def choose(cid: str, body: ChosenIn):
-    """Put a picture in a place's chosen folder or take it out. The place's description was written from the
-    old set, so it's dropped: redo from "describe" to rewrite it (and rebuild from it)."""
+    """The place's description was written from the old pictures, so it's dropped: redo from "describe"."""
     base = (DATA / cid).resolve()
     pdir = (base / body.dir).resolve()
     if not pdir.is_relative_to(base) or not (pdir / body.file).is_file():
@@ -164,10 +161,10 @@ def choose(cid: str, body: ChosenIn):
 
 
 class RunIn(BaseModel):
-    start: str = ""  # redo from this stage on
+    start: str = ""
     only: str = ""
     runs: int = 3
-    moment: str = ""  # only this moment (default: every usable one)
+    moment: str = ""
 
 
 @app.post("/replay-api/cases/{cid}/run")

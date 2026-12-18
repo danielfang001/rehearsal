@@ -1,15 +1,4 @@
-"""The game layer (docs/GAME_FRAMEWORK.md): a job's goals, endings, meters and roles, written as data and checked
-against the world. A scenario with a `job` is a game; without one it plays as before.
-
-It only reads and judges the world; it never decides what a person does. Whether Dolores hands over her keycard is
-hers to decide, from who she is and what she knows (the scene's model). If people are too easily talked into
-things, that's a problem in how they're played, to fix there, not a rule to add here.
-
-Everything a job asks of the world is a condition: a small dict, one block per dict, combined with all / any / not.
-Most are read straight from the world; `believes` is judged by a small model choosing yes / no / unsure from what
-that person knows (pick.py). Unknown blocks are refused when the job loads (CLAUDE.md, "Reject, don't patch").
-Words with `$` are filled in: `$player`, `$self` (the person being measured), and the job's own variables (`$culprit`).
-"""
+"""The game layer: a job's goals, endings, meters and roles, checked against the world (docs/GAME_FRAMEWORK.md)."""
 
 import hashlib
 import logging
@@ -22,29 +11,29 @@ log_ = logging.getLogger("rehearsal")
 
 BLOCKS = {"all", "any", "not", "holds", "at", "state", "present", "opinion", "time", "believes", "count", "meter",
           "accused", "flag", "inside", "thing_in"}
-ACTIONS = {"end", "event", "flag", "state", "routine_at"}  # only what sets the scene or ends the run
+ACTIONS = {"end", "event", "flag", "state", "routine_at"}
 PHASES = {"rehearsal", "opening_night", "investigate"}
 
 
 class Briefing(BaseModel):
     client: str = ""
     goal: str
-    know: list[str] = []  # what the player knows going in
-    rules: list[str] = []  # how this mode plays, in a line each
+    know: list[str] = Field([], description="what the player knows going in")
+    rules: list[str] = Field([], description="how this mode plays, a line each")
 
 
 class Goal(BaseModel):
     id: str
     text: str
     if_: dict = Field(alias="if")
-    optional: bool = False  # for mastery; the job's main goal is not optional
+    optional: bool = Field(False, description="a goal for mastery; the job's main goal is not optional")
 
 
 class Ending(BaseModel):
     id: str
     title: str
     text: str = ""
-    if_: dict = Field(default_factory=dict, alias="if")  # {} = always (the last, catch-all ending)
+    if_: dict = Field({}, alias="if", description="{} means always: the last ending, the one every run falls back on")
 
 
 class Points(BaseModel):
@@ -53,8 +42,9 @@ class Points(BaseModel):
 
 
 class Meter(BaseModel):
-    name: str  # "suspicion"
-    add: list[Points]  # each true condition adds its points, for each person ($self); 0-100
+    name: str = Field(description='"suspicion"')
+    add: list[Points] = Field(description="each condition that's true for a person ($self) adds its points to "
+                                          "theirs; the total is kept between 0 and 100")
 
 
 class Trigger(BaseModel):
@@ -68,34 +58,36 @@ class Trigger(BaseModel):
 class Change(BaseModel):
     """One thing the Director may change on opening night, from the list the job gives."""
     id: str
-    text: str  # shown after the run: "Hank skipped his smoke break"
+    text: str = Field(description='shown after the run: "Hank skipped his smoke break"')
     do: dict
 
 
 class Role(BaseModel):
-    """A hidden part drawn when a run starts: the culprit. `from_` lists who can get it."""
+    """A hidden part drawn when a run starts: the culprit. `from` lists who can get it."""
     from_: list[str] = Field(alias="from")
-    private: str = ""  # added to that person's private notes ("$self" is them)
-    routines: list[dict] = []  # added to their routines
+    private: str = Field("", description='added to that person\'s private notes; "$self" is their name')
+    routines: list[dict] = Field([], description="added to their routines")
 
 
 class Job(BaseModel):
     id: str
-    mode: str  # "heist" or "detective"
+    mode: str = Field(description='"heist" or "detective"')
     briefing: Briefing
     phases: list[str] = ["rehearsal", "opening_night"]
-    rehearsals: int = 5  # rehearsal runs before opening night
-    ends_at: str = ""  # "HH:MM": the run ends at this time if nothing else ended it
-    simulate_until: str = ""  # "HH:MM": the night is played with the player away until then (detective)
-    player_start: str = ""  # where the player is put when the simulation ends: a landmark, area or "at:<id>"
-    accuse: bool = False  # people can be accused (detective)
-    claims: dict[str, str] = {}  # id -> a short statement someone may believe
+    rehearsals: int = Field(5, description="rehearsal runs before opening night")
+    ends_at: str = Field("", description='"HH:MM": the run ends at this time if nothing else ended it')
+    simulate_until: str = Field("", description='"HH:MM": the night is played with the player away until then '
+                                                "(detective)")
+    player_start: str = Field("", description="where the player is put when the simulation ends: a landmark, area "
+                                              'or "at:<id>"')
+    accuse: bool = Field(False, description="people can be accused (detective)")
+    claims: dict[str, str] = Field({}, description="id: a short statement someone may believe, for `believes`")
     roles: dict[str, Role] = {}
     goals: list[Goal] = []
     endings: list[Ending]
     meters: list[Meter] = []
     triggers: list[Trigger] = []
-    director: list[Change] = []  # what may change on opening night
+    director: list[Change] = Field([], description="what the Director may change on opening night")
     director_changes: int = 2
 
 
@@ -104,28 +96,25 @@ class GameState(BaseModel):
     job: str
     mode: str
     phase: str = "rehearsal"
-    run: int = 1  # which rehearsal this is (opening night counts on)
-    vars: dict[str, str] = {}  # drawn roles: {"culprit": "theo"}
+    run: int = 1
+    vars: dict[str, str] = {}
     flags: list[str] = []
-    fired: list[str] = []  # triggers done
+    fired: list[str] = []
     accused: str = ""
-    changes: list[str] = []  # the Director's changes in effect
-    meters: dict[str, dict[str, int]] = {}  # meter -> person -> value, as of the last check
+    changes: list[str] = []
+    meters: dict[str, dict[str, int]] = {}
     goals: dict[str, bool] = {}
-    ending: dict | None = None  # {id, title, text, goals: {id: met}, truth: [...]}
-    judged: dict[str, str] = {}  # judge answers, by person, claim and what they knew
+    ending: dict | None = None
+    judged: dict[str, str] = {}
 
 
 class Run(BaseModel):
-    """A job and one run of it. The server keeps one per saved turn, beside the world, so a rewind rewinds it."""
+    """A job and one run of it."""
     job: Job
     state: GameState
 
 
-# ---------------------------------------------------------------- checking a job when it loads
-
 def problems(job: Job, w) -> list[str]:
-    """What's wrong with a job on this world, for whoever wrote it. Empty if it's fine."""
     out: list[str] = []
     people = {c.id for c in w.characters} | {"player", "$player", "$self"} | {f"${r}" for r in job.roles}
     ids = {f.id for f in w.room.furniture} | {t.id for t in w.things}
@@ -193,8 +182,6 @@ def problems(job: Job, w) -> list[str]:
     return out
 
 
-# ---------------------------------------------------------------- conditions
-
 def _fill(v, w, ctx: dict, r=None):
     if isinstance(v, str) and v.startswith("$"):
         name = v[1:]
@@ -234,7 +221,6 @@ def _matches(t, v: dict) -> bool:
 
 
 def check(r, w, c: dict, ctx: dict | None = None) -> bool:
-    """Is this condition true now?"""
     from rehearsal.world_map import area_of
     ctx = ctx or {}
     (k, v), = c.items()
@@ -287,10 +273,7 @@ def check(r, w, c: dict, ctx: dict | None = None) -> bool:
     raise ValueError(f"unknown condition block {k!r}")
 
 
-# ---------------------------------------------------------------- the judge: what someone believes
-
 def _evidence(w, c) -> str:
-    """What this person knows: their notes, their memories with reasons, and the lines they witnessed."""
     names = {x.id: x.name for x in w.characters}
     lines = [f"{names.get(l.speaker, l.speaker or 'event')}: {l.text}" + (" (only fragments heard)" if l.witnesses.get(c.id) == "partial" else "")
              for l in w.log if c.id in l.witnesses and l.kind in ("speech", "action", "event")][-30:]
@@ -302,8 +285,7 @@ def _evidence(w, c) -> str:
 
 
 def judge(r, w, who: str, claim: str) -> str:
-    """yes / no / unsure: does this person believe the claim, from what they know? Kept per what they knew, so the
-    same question costs one call."""
+    """Answers are kept per what they knew, so the same question costs one call."""
     from rehearsal.pick import pick
     c = next((x for x in w.characters if x.id == who), None)
     if c is None or not r.job:
@@ -321,10 +303,8 @@ def judge(r, w, who: str, claim: str) -> str:
     return a
 
 
-# ---------------------------------------------------------------- meters, triggers, endings
-
 def measure(r, w) -> None:
-    """Every meter, for every person present (judged in parallel: `believes` may ask a model)."""
+    """In parallel, since `believes` may ask a model."""
     if not r.job or not r.state:
         return
     people = [c for c in w.characters if not c.is_player and c.status == "present"]
@@ -336,7 +316,6 @@ def measure(r, w) -> None:
 
 
 def act(r, w, do: dict) -> None:
-    """One trigger's or Director change's action."""
     from rehearsal import storyteller
     from rehearsal.state import StoryEvent
     (k, v), = do.items()
@@ -365,7 +344,6 @@ def _backend() -> str:
 
 
 def after(r, w) -> None:
-    """After every turn: meters, triggers, the clock's end, goals. Sets the ending when the run is over."""
     if not r.job or not r.state or r.state.ending:
         return
     measure(r, w)
@@ -384,7 +362,6 @@ def after(r, w) -> None:
 
 
 def end(r, w) -> None:
-    """The run is over: the first ending that's true, the goals met, and what really happened."""
     if r.state.ending:
         return
     r.state.goals = {g.id: check(r, w, g.if_) for g in r.job.goals}
@@ -407,10 +384,7 @@ def accuse(r, w, who: str) -> None:
     end(r, w)
 
 
-# ---------------------------------------------------------------- starting a run
-
 def start(job: Job, w, phase: str = "", run: int = 1, changes: list[str] | None = None) -> "Run":
-    """Begin a run of a job on a fresh world: draw the roles, apply the Director's changes, set the phase."""
     r = Run(job=job, state=GameState(job=job.id, mode=job.mode, phase=phase or job.phases[0], run=run,
                                      changes=changes or []))
     rng = random.Random((w.seed or 0) * 1000 + run)
@@ -443,8 +417,6 @@ def _fill_all(v, w, ctx):
 
 
 def choose_changes(job: Job, story: str, rng: random.Random) -> list[str]:
-    """The Director picks opening night's changes from the job's list, aimed at how the rehearsals were won. With no
-    model, by chance."""
     from rehearsal.pick import pick
     left = {ch.id: ch.text for ch in job.director}
     out: list[str] = []
@@ -466,15 +438,11 @@ def rewind_allowed(r) -> bool:
     return not r or r.state.phase == "rehearsal"
 
 
-# ---------------------------------------------------------------- what the page gets
-
 MIND = ("thoughts", "memories", "beliefs", "private", "opinion_base", "base_mood", "breaking", "needs", "errand",
         "plan", "unsaid", "opinions")
 
 
 def view(r: "Run | None", w, data: dict) -> dict:
-    """The world as the browser gets it (World.view()), with the game added; on opening night and in a case, people's
-    minds and what the player didn't witness are taken out."""
     if r is None:
         return data
     data["game"] = game_view(r, w)
@@ -493,7 +461,6 @@ def view(r: "Run | None", w, data: dict) -> dict:
 
 
 def game_view(r: "Run", w) -> dict:
-    """The game as the player may see it: the briefing, goals, phase, meters, and the ending once it's over."""
     j, g = r.job, r.state
     names = {c.id: c.name for c in w.characters}
     out = {"job": j.id, "mode": j.mode, "phase": g.phase, "run": g.run, "rehearsals": j.rehearsals, "phases": j.phases,

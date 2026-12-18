@@ -1,12 +1,4 @@
-"""World state. Everything the simulation knows lives here, as plain data that turns into JSON.
-
-Mood and opinion are never stored directly. They are computed from lists of thoughts and
-memories, each with a reason and a timer, like RimWorld. That way you can always see why a
-character feels the way they do, and feelings fade on their own.
-
-Time is a game clock in seconds. Every action takes time (a sentence ~15s, making coffee
-~2 min), and thoughts and memories fade by game minutes.
-"""
+"""World state: everything the simulation knows, as plain data that turns into JSON."""
 
 from typing import Literal
 
@@ -16,10 +8,8 @@ from pydantic.json_schema import SkipJsonSchema
 from rehearsal.looks import Looks, fill
 
 MOOD_MIN, MOOD_MAX = 0, 100
-# RimWorld-style mental breaks: (tier, below this mood, mean game minutes before a break happens down there).
-# Lowest first. engine.check_breaks rolls the chance; the scene plays the break from the person's when_upset.
 BREAKS = [("extreme", 8, 3), ("major", 20, 10), ("minor", 35, 30)]
-RELIEF = {"minor": 4, "major": 8, "extreme": 12}  # "let it out" thought after a break, so breaks don't chain
+RELIEF = {"minor": 4, "major": 8, "extreme": 12}  # so breaks don't chain
 
 
 class Thought(BaseModel):
@@ -28,56 +18,59 @@ class Thought(BaseModel):
     label: str
     mood: int
     minutes_left: float
-    kind: str = ""  # thoughts of the same kind ("another excuse") stack with less effect each time
-    situational: bool = False  # true while something around them is true (the TV is on); worked out by code
+    kind: str = ""
+    situational: bool = False
 
 
 class Situation(BaseModel):
-    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The builder
-    writes these per person; engine.situations checks them whenever the clock moves, with no model call. Every
-    condition given must hold."""
+    """Something around a person that affects their mood while it's true: "the TV is on" -4 for Mom. The game
+    checks it whenever the clock moves, with no model call: the thought is there while it's true and goes when it
+    isn't. Every condition given must hold."""
 
-    label: str  # the thought, as they'd feel it: "TV blaring during dinner"
-    mood: int
-    near: str = ""  # an object id or kind within 5 tiles (or in their area): "tv", "kettle_2"
-    state: str = ""  # ...and that object is in this state: "on"
-    person: str = ""  # this person is around (they see or hear each other): a character id
-    area: str = ""  # they're in this area: "garden"
-    crowd: int = 0  # at least this many other people in their area
-    alone: bool = False  # nobody else can see or hear them
+    label: str = Field(description='The thought, as they\'d feel it: "TV blaring during dinner".')
+    mood: int = Field(description="How much it changes their mood while true, -10 to 10. Small things -2 to -4 or "
+                      "+2 to +4.")
+    near: str = Field("", description='An object id or kind within 5 tiles of them, or in their area: "tv", "kettle_2". '
+                      'Empty if no object is needed.')
+    state: str = Field("", description='With `near`: that object must be in this state, e.g. "on". Empty for any state.')
+    person: str = Field("", description="A character id: they must be able to see or hear that person. "
+                        "Empty if no one in particular.")
+    area: str = Field("", description='They must be in this area: "garden". Empty for anywhere.')
+    crowd: int = Field(0, description="At least this many other people must be in their area. 0 for no minimum.")
+    alone: bool = Field(False, description="True if they must not be able to see or hear anyone else.")
 
 
 class Need(BaseModel):
     """Something that runs down over time and gets filled (RimWorld's needs): hunger, tiredness, a smoke. Below
-    `low` they feel it (a thought) and their routines for it start. The builder writes 1-2 per person."""
+    `low` they feel it (a thought) and their routines for it start."""
 
-    name: str  # "hunger"
-    level: float = 80  # 0 empty, 100 full; the scenario's start (skipped lunch: 30)
-    per_hour: float = 10  # how much it drops each game hour
-    low: float = 30  # below this they feel it
-    feeling: str = ""  # the thought while low: "Starving"
-    mood: int = -4
-    filled_by: list[str] = []  # uses that fill it, by a word in their label: ["Eat", "Drink"]
+    name: str = Field(description='What it is: "hunger".')
+    level: float = Field(80, description="Where it starts in this scenario, 0 empty to 100 full: skipped lunch is 30.")
+    per_hour: float = Field(10, description="How much it drops each game hour: hunger ~8, a smoker's smoke ~15.")
+    low: float = Field(30, description="Below this level they feel it.")
+    feeling: str = Field("", description='The thought while it\'s low: "Starving".')
+    mood: int = Field(-4, description="How much it changes their mood while it's low: -2 to -8.")
+    filled_by: list[str] = Field([],
+                                 description='Words in the labels of the uses that fill it: ["Eat", "Drink"].')
 
 
 class Break(BaseModel):
     """A mental break about to happen: the next scene with this person plays it."""
 
     tier: Literal["minor", "major", "extreme"]
-    since: int  # clock
+    since: int
 
 
 class Memory(BaseModel):
     """Something affecting what one character thinks of another."""
 
-    about: str  # character id
+    about: str
     delta: int
     reason: str
     minutes_left: float
 
 
-# What a condition can change, and how (docs/SENSES.md). The labels of conditions are free; these names are fixed,
-# because the game reads them. Each is a multiplier: 1 is ordinary.
+# docs/SENSES.md. These names are fixed because the game reads them.
 STATS = {
     "hearing": "how far they hear: 0.5 hard of hearing, 0.1 headphones on, 0 deaf, 1.5 sharp ears",
     "sight": "how far they see: 0.5 short-sighted without glasses, 0 blind",
@@ -86,54 +79,53 @@ STATS = {
 
 class Condition(BaseModel):
     """Something about a person's body or situation that changes a stat: "hard of hearing" {"hearing": 0.5}."""
-    label: str  # free text, written by the builder or the user
-    effects: dict[str, float]  # stat (from STATS) -> multiplier
+    label: str = Field(description='Free text: "hard of hearing".')
+    effects: dict[str, float] = Field(description="Stat name to multiplier. The stats: "
+                                      + "; ".join(f"{k}: {v}" for k, v in STATS.items()) + ".")
 
 
 class Character(BaseModel):
     id: str
     name: str
     role: str
-    color: str  # hex, for drawing
+    color: str
     is_player: bool = False
     traits: list[str] = []
-    private: str = ""  # what they know or want that others don't
+    private: str = ""
     base_mood: int = 50
-    opinion_base: dict[str, int] = {}  # starting opinion of others, -100..100
+    opinion_base: dict[str, int] = {}
     thoughts: list[Thought] = []
     memories: list[Memory] = []
     pos: tuple[int, int]
-    path: list[tuple[int, int]] = []  # the walk they took this turn, for animation
+    path: list[tuple[int, int]] = []
     status: Literal["present", "left"] = "present"
-    action: str = ""  # visible action this turn: "crosses arms"
-    holding: list[str] = []  # what's in their hands, in words ("an apple (half-eaten)"); worked out from the
-    # objects they hold (World.things) by things.refresh. Text alone (old saves) becomes objects when a world loads.
-    hears: str = ""  # how well they heard the player this turn: clear / partial / none
-    activity: str = ""  # what they're doing when nothing new happens: "typing the staffing plan"
-    beliefs: list[str] = []  # their own short notes about what's going on; can be wrong
-    last_seen: dict[str, str] = {}  # character id -> "2:03 PM in the kitchen, making coffee"
-    seen_upto: int = 0  # log index: lines before this were already shown to them in a call
-    plan: "Commitment | None" = None  # something they agreed to do with the player
-    errand: "Errand | None" = None  # what they're doing on their own right now (see errands.py)
-    routines: "list[Routine]" = []  # what they do on their own now and then, on this map
-    bothers: list[Situation] = []  # what around them changes their mood while it's true (written by the builder)
-    needs: list[Need] = []  # what runs down and gets filled: hunger, tiredness, a smoke
-    breaking: Break | None = None  # at their limit: the next scene with them plays the break
-    free_since: int = 0  # clock when their last errand ended
-    looks: Looks | None = None  # face and hair; any part left out is made up from the id (always the same)
-    # from their character file in the library (see library.py), when the scenario links one
-    profile: str = ""  # the character file's id
-    about: str = ""  # who they are
-    voice: str = ""  # how they talk
-    sayings: list[str] = []  # things they really say, word for word
-    conditions: list[Condition] = []  # what changes how they hear and see (STATS)
-    when_upset: str = ""  # what they usually do when upset
-    unsaid: str = ""  # what they never say out loud
-    lets_go: str = ""  # how long a hurt stays: library.LETS_GO
-    habits: list[str] = []  # what they do on their own
-    today: str = ""  # from the scenario: what's going on in their day or week ("tired after a double shift")
-    relationships: list[str] = []  # "you: her son; close, but she worries he works too much"
-    past: list[str] = []  # what they remember from the past: "2026-12-13: You told me you're moving out."
+    action: str = ""
+    holding: list[str] = []
+    hears: str = ""
+    activity: str = ""
+    beliefs: list[str] = []
+    last_seen: dict[str, str] = {}
+    seen_upto: int = 0
+    plan: "Commitment | None" = None
+    errand: "Errand | None" = None
+    routines: "list[Routine]" = []
+    bothers: list[Situation] = []
+    needs: list[Need] = []
+    breaking: Break | None = None
+    free_since: int = 0
+    looks: Looks | None = None
+    profile: str = ""
+    about: str = ""
+    voice: str = ""
+    sayings: list[str] = []
+    conditions: list[Condition] = []
+    when_upset: str = ""
+    unsaid: str = ""
+    lets_go: str = ""
+    habits: list[str] = []
+    today: str = ""
+    relationships: list[str] = []
+    past: list[str] = []
 
     @model_validator(mode="after")
     def _fill_looks(self):
@@ -155,7 +147,6 @@ class Character(BaseModel):
 
 
 def sense(c: Character | None, stat: str) -> float:
-    """A person's stat: their conditions' multipliers together (1 with none), between 0 and 3."""
     if c is None:
         return 1.0
     v = 1.0
@@ -163,78 +154,85 @@ def sense(c: Character | None, stat: str) -> float:
         v *= cond.effects.get(stat, 1.0)
     return max(0.0, min(3.0, v))
 
+CHECKS = ("holding:<kind or category>", "here:<person id>", "has:<object id>:<kind or category>",
+          "state:<object id>:<state>")
+
+
 class ErrandStep(BaseModel):
     """One step of an errand: go somewhere and/or use something, then spend some minutes on it."""
 
-    text: str  # what it looks like to others: "goes out to the back step"
-    move_to: str = ""  # where to go first (same forms as a plan step: "at:bench", "near:sam", "area:kitchen")
-    use: str = ""  # an object use, as in a plan step: "bowl:Take a piece of fruit from {the}"
-    door: str = ""  # a door to set on the way: "d1:open"
-    minutes: float = 0  # time spent on the step once there
-    say: str = ""  # a line said on the way (to nobody in particular)
-    take: str = ""  # pick up this object (furniture id): it goes into their hands and off the map
-    checks: list[str] = []  # conditions that must hold before the step (uses.CHECKS): "here:sam"; if not, they give up
+    text: str = Field(description='What it looks like to others: "goes out to the back step".')
+    move_to: str = Field("", description='Where to go first, in the same forms as a plan step: "at:bench", "near:sam", '
+                         '"area:kitchen". Empty to stay.')
+    use: str = Field("", description='An object use, as in a plan step: "bowl:Take a piece of fruit from {the}". Empty '
+                     'for none.')
+    door: str = Field("", description='A door to set on the way: "d1:open". Empty for none.')
+    minutes: float = Field(0, description="Time spent on the step once there.")
+    say: str = Field("", description="A line said on the way, to nobody in particular. Empty for none.")
+    take: str = Field("", description="An object (furniture id) to pick up: it goes into their hands and off the map.")
+    checks: list[str] = Field([],
+                              description="Conditions that must hold before the step, each one of: "
+                              + ", ".join(f'"{c}"' for c in CHECKS) + '. E.g. "here:sam". If one fails, they give up the errand.')
 
 
 class Errand(BaseModel):
     """One small thing someone sets out to do on their own. The simulator carries it out with no model call."""
 
-    goal: str  # "have a smoke on the back step"
+    goal: str
     steps: list[ErrandStep]
-    needs: list[str] = []  # things they must hold for it: "a lighter"
-    why: str = ""  # where it came from: "routine", "scene", "set-up", "mood"
-    step: int = 0  # the next step to start
-    until: int = 0  # clock (seconds) when the current step is done and the next can start
-    since: int = 0  # clock when it started
-    step_checked: bool = False  # the next step's needs were checked already
-    went_back: list[str] = []  # needs they already went back for (they don't go twice)
+    needs: list[str] = []
+    why: str = ""
+    step: int = 0
+    until: int = 0
+    since: int = 0
+    step_checked: bool = False
+    went_back: list[str] = []
 
 
 class Routine(BaseModel):
     """Something someone does on their own now and then, on this map: an errand with a when. The builder writes
     these from their habits (character file) and the scenario (at a party, Sam hands out drinks)."""
 
-    what: str  # the errand's goal: "have a smoke on the back step"
+    what: str
     steps: list[ErrandStep]
     needs: list[str] = []
-    every: float = 0  # minutes between two goes; 0: once
-    start: str = ""  # not before this clock time, "19:30" ("" any time)
-    end: str = ""  # not after this clock time
-    at: str = ""  # a set-up: start at exactly this clock time, idle or not (for rehearsing a moment)
-    mood: Literal["", "low", "high"] = ""  # only when their mood is low (upset) or high: "goes quiet and cleans"
-    need: str = ""  # only when this need is low ("hunger"); finishing it fills the need
-    last: int = -1  # clock when it last started (-1 never)
+    every: float = 0
+    start: str = ""
+    end: str = ""
+    at: str = ""
+    mood: Literal["", "low", "high"] = ""
+    need: str = ""
+    last: int = -1
 
 
 class Commitment(BaseModel):
     """'I'll go out to the bench with you.' They wait for the player, then go together."""
 
-    label: str  # "go out to the bench with the player"
+    label: str
     place: str
-    since: int  # clock, seconds
+    since: int
 
 
 class Furniture(BaseModel):
     id: str
     label: str = ""
-    kind: str  # desk, chair, counter, board, window, glass, door, plant, tree, bench, bin, car, ...
+    kind: str
     x: int
     y: int
     w: int = 1
     h: int = 1
-    state: str = ""  # doors: "open" / "closed"
-    landmark: str = ""  # a name for the free spot beside it that people can walk to ("coffee_machine")
-    spec: str = ""  # old maps only (built from a layout entry); unused by the editor now
+    state: str = ""
+    landmark: str = ""
+    spec: str = ""
     spec_n: int = 0
-    carried_by: str = ""  # a person pushing or carrying it: it follows them, one tile behind
-    link: str = ""  # stairs: the id of the stairs at the other end (on another floor); walking onto one goes there
-    since: list = []  # [state, game second] when it got into this state, for states that end by themselves
-    # Off the map (in World.things): in someone's hands, or inside another object. See things.py.
-    held_by: str = ""  # a person's id
-    inside: str = ""  # a container's id (a bin, the fruit bowl)
+    carried_by: str = ""
+    link: str = ""
+    since: list = []
+    held_by: str = ""
+    inside: str = ""
     condition: str = ""  # free words the model writes: "half-eaten", "gone cold" (not a state: the game only shows it)
-    filled: bool = False  # a container's starting contents were put in (set in play; a scenario's is ignored)
-    contains: dict[str, int] | None = None  # what this one starts with, instead of its kind's `contains`: {} = empty
+    filled: bool = False
+    contains: dict[str, int] | None = None
 
 
 class Area(BaseModel):
@@ -246,10 +244,10 @@ class Area(BaseModel):
     y: int = 0
     w: int = 0
     h: int = 0
-    door: str = ""  # furniture id of the door that closes this area off, if any
-    desc: str = ""  # one line for the model: "two-lane road, a car passes every minute or so"
-    floor: str = ""  # hex colour for drawing, e.g. "#d8c4a0" (the usual floor for new tiles of this area)
-    outside: bool = False  # a yard, street or sidewalk: not under the roof
+    door: str = ""
+    desc: str = ""
+    floor: str = ""
+    outside: bool = False
 
 
 class Rect(BaseModel):
@@ -265,8 +263,8 @@ class Rect(BaseModel):
 class Cell(BaseModel):
     """What one kind of tile is: its floor, which area it belongs to, and whether it's wall."""
 
-    floor: str = ""  # hex colour; "" = grass
-    area: str = ""  # area name; "" = open ground (the lawn)
+    floor: str = ""
+    area: str = ""
     wall: bool = False
 
 
@@ -280,13 +278,13 @@ class Floor(BaseModel):
     sits over. Plain tiles ('.') in its block are open air: nobody walks there. Stairs (furniture with `link`)
     join it to the floor below. The browser shows one floor at a time."""
 
-    name: str  # "upstairs", "basement", "second floor"
-    level: int  # 1 is the floor above the ground, 2 the one above that, -1 the basement
+    name: str
+    level: int
     x: int
     y: int
     w: int
     h: int
-    over: tuple[int, int]  # the ground-floor tile under this block's top-left corner
+    over: tuple[int, int]
 
 
 class Room(BaseModel):
@@ -298,20 +296,18 @@ class Room(BaseModel):
     height: int
     tiles: list[str] = []
     key: dict[str, Cell] = {}
-    building: Rect | None = None  # the box around the building (walls and indoor floor), for framing the view
-    outdoors: list[Rect] = []  # old maps only: read once when turning them into tiles
+    building: Rect | None = None
+    outdoors: list[Rect] = []
     furniture: list[Furniture]
     areas: list[Area] = []
-    spots: dict[str, tuple[int, int]]  # named landmarks: "coffee_machine", "your_desk"
-    floors: list[Floor] = []  # floors above and below the ground floor; everything else is the ground floor
+    spots: dict[str, tuple[int, int]]
+    floors: list[Floor] = []
 
     @model_validator(mode="after")
     def _grid(self):
         if not self.tiles:
             _bake(self)
         return self
-
-    # ------------------------------------------------------------ reading tiles
 
     def cell(self, t: tuple[int, int]) -> Cell:
         x, y = t
@@ -321,7 +317,6 @@ class Room(BaseModel):
         return GROUND if ch == "." else self.key.get(ch, GROUND)
 
     def floor_at(self, t: tuple[int, int]) -> "Floor | None":
-        """The floor this tile belongs to; None for the ground floor (everything outside the floors' blocks)."""
         return next((f for f in self.floors if f.x <= t[0] < f.x + f.w and f.y <= t[1] < f.y + f.h), None)
 
     def level(self, t: tuple[int, int]) -> int:
@@ -329,12 +324,10 @@ class Room(BaseModel):
         return f.level if f else 0
 
     def on_plan(self, t: tuple[int, int]) -> tuple[int, int]:
-        """Where this tile is over (or under) the ground floor: the same spot seen from above."""
         f = self.floor_at(t)
         return (t[0] - f.x + f.over[0], t[1] - f.y + f.over[1]) if f else t
 
     def open_air(self) -> set[tuple[int, int]]:
-        """Plain tiles inside a floor's block: nothing there to stand on."""
         return {(x, y) for f in self.floors for y in range(f.y, f.y + f.h) for x in range(f.x, f.x + f.w)
                 if 0 <= y < self.height and 0 <= x < self.width and self.tiles[y][x] == "."}
 
@@ -356,10 +349,7 @@ class Room(BaseModel):
         a = self.area(c.area)
         return not (a and a.outside)
 
-    # ------------------------------------------------------------ changing tiles
-
     def paint(self, tiles, floor: str | None = None, area: str | None = None, wall: bool | None = None, sync: bool = True) -> int:
-        """Change some tiles. Only the parts given change. Returns how many tiles changed."""
         rows = [list(r) for r in self.tiles]
         codes = {(c.floor, c.area, c.wall): ch for ch, c in self.key.items()}
         n = 0
@@ -370,7 +360,7 @@ class Room(BaseModel):
             new = Cell(floor=c.floor if floor is None else floor, area=c.area if area is None else area,
                        wall=c.wall if wall is None else wall)
             if new.wall:
-                new = Cell(floor="", area="", wall=True)  # a wall belongs to no area
+                new = Cell(floor="", area="", wall=True)
             k = (new.floor, new.area, new.wall)
             ch = "." if new == GROUND else codes.get(k)
             if ch is None:
@@ -386,7 +376,6 @@ class Room(BaseModel):
         return n
 
     def resize(self, west: int = 0, east: int = 0, north: int = 0, south: int = 0) -> None:
-        """Grow (or with negative numbers, shrink) the map at its edges. Everything moves with the ground."""
         w, h = self.width + west + east, self.height + north + south
         if w < 4 or h < 4 or w > 120 or h > 120:
             raise ValueError(f"the map would be {w}x{h}; it must be between 4x4 and 120x120")
@@ -404,12 +393,11 @@ class Room(BaseModel):
         self.furniture = keep
         self.spots = {k: (v[0] + west, v[1] + north) for k, v in self.spots.items()
                       if 0 <= v[0] + west < w and 0 <= v[1] + north < h}
-        for f in self.floors:  # a floor's block, and the ground it sits over, both move with the ground
+        for f in self.floors:
             f.x, f.y, f.over = f.x + west, f.y + north, (f.over[0] + west, f.over[1] + north)
         self.sync()
 
     def sync(self) -> None:
-        """After tiles change: drop unused codes, refresh each area's box, and the building's box."""
         used = set("".join(self.tiles))
         self.key = {ch: c for ch, c in self.key.items() if ch in used}
         boxes: dict[str, list[int]] = {}
@@ -436,8 +424,7 @@ class Room(BaseModel):
                 x0, y0, x1, y1 = boxes[a.name]
                 a.x, a.y, a.w, a.h = x0, y0, x1 - x0 + 1, y1 - y0 + 1
                 kept.append(a)
-        # rooms first (small before big), then outside areas, the lawn last: anything that reads the boxes in
-        # order finds the most specific one first
+        # anything that reads the boxes in order finds the most specific one first
         self.areas = sorted(kept, key=lambda a: (a.name == "lawn", a.outside, a.w * a.h))
         for y, row in enumerate(self.tiles):
             for x, ch in enumerate(row):
@@ -450,7 +437,6 @@ class Room(BaseModel):
 
 
 def _bake(room: "Room") -> None:
-    """Turn an old map (areas as rectangles, the building's edge as wall, wall furniture) into tiles."""
     b = room.building
     walls: set[tuple[int, int]] = set()
     if b:
@@ -464,7 +450,7 @@ def _bake(room: "Room") -> None:
             walls |= {(f.x + dx, f.y + dy) for dx in range(f.w) for dy in range(f.h)}
     from rehearsal.catalog import doorways
     doors = doorways(room)
-    for a in room.areas:  # the old rule: an area inside the building's box is indoors
+    for a in room.areas:
         cx, cy = a.x + a.w // 2, a.y + a.h // 2
         a.outside = a.name == "lawn" or not (b and b.x < cx < b.x + b.w - 1 and b.y < cy < b.y + b.h - 1)
     room.tiles = ["." * room.width for _ in range(room.height)]
@@ -493,7 +479,7 @@ class Suggestion(BaseModel):
 
     label: str
     move_to: str
-    companions: list[str] = []  # people who agreed to come along
+    companions: list[str] = []
 
 
 class LogLine(BaseModel):
@@ -501,16 +487,14 @@ class LogLine(BaseModel):
     person's memory is this log filtered to what they witnessed."""
 
     turn: int
-    time: int = 0  # game clock, seconds
+    time: int = 0
     kind: Literal["speech", "action", "event", "system", "clip"]
-    speaker: str | None = None  # character id
+    speaker: str | None = None
     text: str
-    witnesses: dict[str, str] = {}  # character id -> "clear" | "partial" (heard) | "saw"
-    clip: str = ""  # the clip this line belongs to, if any
-    walk: list[tuple[int, int]] = []  # the route the speaker walked just before this line (the map plays it first)
-    errand: str = ""  # the goal of the errand this line was a step of ("" if none)
-    # objects that changed since the line before (taken, given, put in the bin, switched on): the map shows each
-    # change when its line plays, not all at the start or end of the turn
+    witnesses: dict[str, str] = {}
+    clip: str = ""
+    walk: list[tuple[int, int]] = []
+    errand: str = ""
     changes: list["ObjectChange"] = []
 
 
@@ -523,23 +507,24 @@ class ObjectChange(BaseModel):
 
 
 class Moment(BaseModel):
-    at: float  # seconds from the start of the clip
-    text: str
+    at: float = Field(description="Seconds from the start of the clip.")
+    text: str = Field(description="A short text.")
 
 
 class BringOut(BaseModel):
     """Something small a person takes out that no object here holds: their phone from a pocket, a pen from a drawer
-    nobody listed. Checked before it happens (actions.plan_problems): a model judges whether they could."""
-    what: str  # "a pen", "Mom's baster"
-    from_where: str  # "her apron pocket", "the kitchen drawer"
+    nobody listed. Before it happens, a model judges whether they could; if not, it comes back to you with why."""
+
+    what: str = Field(description='What it is: "a pen", "Mom\'s baster".')
+    from_where: str = Field(description='Where it comes from: "her apron pocket", "the kitchen drawer".')
 
 
 class ThingCondition(BaseModel):
     """How an object is now, in free words, when that changes without a use: a bite taken, the coffee gone cold.
     "gone" means it's finished: eaten up, drunk, used up (it leaves the world)."""
 
-    thing: str  # object id
-    condition: str  # "half-eaten", "gone cold", "crumpled", "gone"
+    thing: str = Field(description="Object id.")
+    condition: str = Field(description='"half-eaten", "gone cold", "crumpled", "gone".')
 
 
 class Beat(BaseModel):
@@ -550,30 +535,40 @@ class Beat(BaseModel):
     says: str
     action: str
     move_to: str
-    door: str = ""  # "<door id>:open" / "<door id>:closed", or ""
-    use: str = ""  # if they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), else ""
-    conditions: list[ThingCondition] = []  # objects whose condition changes in this beat ("half-eaten", "gone")
-    brings_out: list[BringOut] = []  # something new they take out, checked (BringOut)
-    causes: list[str]  # ids of the clip's outcome items that this beat brings about
-    problem: SkipJsonSchema[str] = ""  # set by the game: what the model still got wrong; the beat only says its words
+    door: str = Field("", description='"<door id>:open" or "<door id>:closed", or "".')
+    use: str = Field("", description='If they use an object: "<object id>:<use label>" (OBJECT USES in the prompt), '
+                     'else "".')
+    conditions: list[ThingCondition] = Field([],
+                                             description='Objects whose condition changes in this beat ("half-eaten", '
+                                             '"gone").')
+    brings_out: list[BringOut] = Field([], description="Something small they take out that no object here holds "
+                                       "(their phone, a pen from a drawer). It's checked. Usually [].")
+    causes: list[str] = Field(description="Ids of the clip's outcome items that this beat brings about.")
+    problem: SkipJsonSchema[str] = ""
 
 
 class ClipEffect(BaseModel):
-    id: str  # "t1", "o2": beats point at these
+    id: str = Field(description='Unique: t1, t2... for thoughts, o1, o2... for opinions. Beats point at these.')
     character: str
     kind: Literal["thought", "opinion"]
-    label: str  # thought label, or the reason for an opinion change
-    delta: int  # mood change for a thought, opinion change for an opinion
-    minutes: float = 0  # thoughts only
-    about: str = ""  # opinions only
-    repeats: str = ""  # thoughts only: label of an existing thought this is another case of
+    label: str = Field(description='The thought\'s label ("Blindsided by news"), or the reason for an opinion change.')
+    delta: int = Field(description="Mood change for a thought, opinion change for an opinion. -20 to 20: small things "
+                       "+/-2 to 5, big news 10 to 20.")
+    minutes: float = Field(0, description="Thoughts only: how long it lasts, 1 to 1440. A small thing 10-30, something "
+                           "that stings 60-120, big news the rest of the day (up to 1440).")
+    about: str = Field("", description="Opinions only: the character id the opinion is about.")
+    repeats: str = Field("", description="Thoughts only: if this is another case of a thought the character already "
+                         "has (another excuse, another interruption), that thought's exact label; repeats count less "
+                         "each time and only 3 of a kind stay. Otherwise \"\".")
 
 
 class ClipEnd(BaseModel):
     character: str
-    move_to: str
-    activity: str
-    new_beliefs: list[str]
+    move_to: str = Field(description='Where they end up: a landmark or area name, "near:<character id>", '
+                         '"at:<door id>" to stand in a doorway, "at:<seat id>" to sit, or "" to stay.')
+    activity: str = Field(description='What they\'re doing afterwards, ongoing: "typing the staffing plan".')
+    new_beliefs: list[str] = Field(description="0-2 of their own short notes on what's going on, from their point of "
+                                   "view; can be wrong.")
 
 
 class Clip(BaseModel):
@@ -584,15 +579,15 @@ class Clip(BaseModel):
     id: str
     turn: int
     round: int
-    start: int  # clock, seconds
+    start: int
     duration: float
     members: list[str]
     summary: str
     moments: list[Moment]
     effects: list[ClipEffect]
     ends: list[ClipEnd]
-    beats: list[Beat] = []  # empty until expanded
-    cut_at: float | None = None  # the player broke in here; nothing after it happened
+    beats: list[Beat] = []
+    cut_at: float | None = None
 
 
 class StoryEvent(BaseModel):
@@ -601,43 +596,41 @@ class StoryEvent(BaseModel):
     id: str
     earliest_minute: float
     text: str
-    thoughts: dict[str, Thought] = {}  # character id -> thought it causes
-    moves: dict[str, str] = {}  # character id -> place ("coffee_machine", "near:you")
-    returns: list[str] = []  # characters who come back
-    everyone: bool = False  # everyone present notices it (a notification on every screen); ignored with `at`
-    at: str = ""  # where it happens: an object id, landmark or area ("stove", "kitchen"); "" = around the people in it
-    perceived_by: list[Literal["hearing", "seeing"]] = []  # the senses that notice it, from `at`
-    loudness: Literal["", "talk", "shout", "alarm"] = ""  # for hearing: how far it carries (world_map.LOUDNESS)
-    needs: list[str] = []  # skip the event if any of these characters has left
+    thoughts: dict[str, Thought] = {}
+    moves: dict[str, str] = {}
+    returns: list[str] = []
+    everyone: bool = False
+    at: str = ""
+    perceived_by: list[Literal["hearing", "seeing"]] = []
+    loudness: Literal["", "talk", "shout", "alarm"] = ""
+    needs: list[str] = []
 
 
 class World(BaseModel):
-    # every object as it was at the last log line (engine.log): what the next line changed is the difference
     _objects: dict | None = PrivateAttr(default=None)
     scenario_id: str
     title: str
-    premise: str  # for the player only: the situation, including what they plan to do
+    premise: str
     player_goal: str
-    setting: str = ""  # what anyone there could know: time, place, who's around doing what. Characters get this, never the premise
-    start_time: str = "14:00"  # clock time at the start, HH:MM
+    setting: str = ""
+    start_time: str = "14:00"
     seed: int = 0
     turn: int = 0
-    clock: int = 0  # seconds since start
-    fired: list[str] = []  # reactions that already happened, once per object (reactions.react)
+    clock: int = 0
+    fired: list[str] = []
     room: Room
-    things: list[Furniture] = []  # objects off the map: in someone's hands or inside another object
+    things: list[Furniture] = []
     characters: list[Character]
     events: list[StoryEvent] = []
     fired_events: list[str] = []
     suggestion: Suggestion | None = None
     clips: list[Clip] = []
-    pending_plan: dict | None = None  # steps left of an action someone interrupted (an ActionPlan)
-    pause_reason: str = ""  # why the engine handed control back to the player
+    pending_plan: dict | None = None
+    pause_reason: str = ""
     log: list[LogLine] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _things_in_hands(self):
-        """Fill containers and make `holding` words ("a coffee") real objects (things.set_up)."""
         from rehearsal import things
         things.set_up(self)
         return self
@@ -665,7 +658,6 @@ class World(BaseModel):
         return f"{(hh - 1) % 12 + 1}:{mm:02d} {'AM' if hh % 24 < 12 else 'PM'}"
 
     def view(self) -> dict:
-        """What the browser gets: the state plus computed mood, opinions and clock."""
         from rehearsal.world_map import area_of
 
         data = self.model_dump(exclude={"events"})

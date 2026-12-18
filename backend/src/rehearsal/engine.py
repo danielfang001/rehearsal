@@ -1,18 +1,4 @@
-"""The turn loop.
-
-One turn: you act (walk, do something, speak, wait, or follow a suggestion). Then the others play
-out in rounds. Each round, every scene where someone perceived something new gets one model call
-(all scenes in parallel) and returns a clip. The engine keeps running rounds until a pause rule
-hands control back to you:
-- someone in your scene speaks to you or waits on you
-- someone comes into or leaves your view
-- you notice an event (a ping, a notification)
-- a minute of game time has passed
-- or nothing new is happening anywhere
-
-The model only proposes. This file applies clips and limits every number and place, so a model
-can't set someone's mood to -500, teleport someone, or invent a character.
-"""
+"""The turn loop (docs/MECHANISMS.md)."""
 
 import logging
 import math
@@ -29,15 +15,14 @@ from rehearsal.state import (BREAKS, RELIEF, Beat, ObjectChange, Break, Characte
 from rehearsal.world_map import area_of, dist, walkable, hearing, path, resolve
 
 MAX_DELTA = 20
-MAX_MINUTES = 24 * 60  # a mood thought lasts at most a day; longer hurts are long-term memories (memories.py)
+MAX_MINUTES = 24 * 60  # longer hurts are long-term memories (memories.py)
 MEMORY_MINUTES = 240
-# how long a hurt stays, by the character's lets_go (library.LETS_GO): bad opinion memories last this many times
-# longer. Good ones always last MEMORY_MINUTES, so a grudge-holder isn't also slow to warm up.
+# only bad memories scale, so a grudge-holder isn't also slow to warm up
 HURT_LASTS = {"in minutes": 0.25, "in a few days": 6, "holds on for years": 30}
 SECONDS_PER_TILE = 1.0
 SECONDS_PER_WORD = 0.4
 MAX_ROUNDS = 3
-TURN_CAP = 60  # seconds of other people's time before you get control back
+TURN_CAP = 60
 MAX_BELIEFS = 6
 
 
@@ -46,8 +31,7 @@ def clamp(v, lo, hi):
 
 
 def objects(w: World) -> dict:
-    """Every object, on the map or off it (held, inside something), as it is now. Pushed ones are left out: the
-    map already moves them along with whoever pushes them."""
+    """Pushed ones are left out: the map already moves them along with whoever pushes them."""
     return {f.id: f.model_dump(exclude={"since"}) for f in [*w.room.furniture, *w.things] if not f.carried_by}
 
 
@@ -55,7 +39,6 @@ def log(w: World, kind: str, text: str, speaker: str | None = None, *, about: li
         everyone: bool = False, time: float | None = None, clip: str = "") -> LogLine:
     line = LogLine(turn=w.turn, time=int(w.clock if time is None else time), kind=kind, speaker=speaker, text=text,
                    witnesses=witnesses(w, kind, speaker, about, everyone), clip=clip)
-    # what changed since the last line (every change is made just before the line that tells it)
     now = objects(w)
     was = now if w._objects is None else w._objects
     line.changes = [ObjectChange(id=i, before=was.get(i), after=now.get(i))
@@ -66,8 +49,6 @@ def log(w: World, kind: str, text: str, speaker: str | None = None, *, about: li
 
 
 def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
-    """Move a character to a named place along a real path. Returns seconds spent walking.
-    keep_path: add to this turn's path (several walks in one turn animate one after another)."""
     goal = resolve(w, where, c.id)
     if goal is None or goal == tuple(c.pos):
         return 0
@@ -76,7 +57,7 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
         w.room.furniture.remove(f)
     route = path(w.room, tuple(c.pos), goal)
     if route and len(route) >= 2:
-        for f in carried:  # it ends up one tile behind you
+        for f in carried:
             f.x, f.y = route[-2]
     w.room.furniture += carried
     if not route:
@@ -85,8 +66,6 @@ def walk(w: World, c: Character, where: str, keep_path: bool = False) -> int:
     c.pos = goal
     return int((len(route) - 1) * SECONDS_PER_TILE)
 
-
-# ---------------------------------------------------------------- your action
 
 def set_door(w: World, spec: str) -> bool:
     door_id, _, state = spec.partition(":")
@@ -113,20 +92,14 @@ def step_through(w: World, c: Character) -> None:
 
 
 def watchers(w: World) -> set[str]:
-    """People who can see the player right now."""
     return visible_people(w, w.player()) & {c.id for c in w.npcs()}
 
 
 def _fill_from_use(w: World, x, who) -> tuple | None:
-    """A step or beat that names a use ("tv12:Turn the TV on") gets where to go and any door from the catalog.
-    When the use walks somewhere (to the cooler, onto the sofa), its walk wins: a use done from the wrong spot
-    isn't done. The step's own `move_to` then only picks which part: on a seat, the free spot nearest it ("sit next
-    to Nani" sits on the sofa beside her). A use that doesn't walk (drinking what you hold) keeps the step's walk.
-    Returns the use, looked up now (before a door it opens changes what applies), for uses.apply after the walk.
-    Unknown uses are ignored: the free text still happens."""
-    if not getattr(x, "use", "") or x.use in uses.OWN:  # go, say and wait need no object: move_to, say, minutes do them
+    """The use is looked up now, before a door it opens changes what applies (docs/PLANS.md)."""
+    if not getattr(x, "use", "") or x.use in uses.OWN:
         return None
-    if x.use.startswith(uses.HELD):  # a scene's beat or an errand naming what's in hand by kind: the one held now
+    if x.use.startswith(uses.HELD):
         bound, _ = uses.bind(w, x.use, who)
         if not bound:
             log_.warning("%s holds no %s for %r", who.id, x.use.split(":")[1], x.use)
@@ -147,8 +120,6 @@ def _fill_from_use(w: World, x, who) -> tuple | None:
 
 
 def _split_uses(w: World, steps: list[PlanStep]) -> list[PlanStep]:
-    """A step naming a whole use with several walks ("make a coffee for Priya": the counter, then Priya)
-    becomes one step per walk."""
     out = []
     for s in steps:
         later = uses.later_parts(w, s.use) if s.use and not s.move_to else []
@@ -162,9 +133,6 @@ def _split_uses(w: World, steps: list[PlanStep]) -> list[PlanStep]:
 
 
 def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], checkpoints: bool = True) -> list[PlanStep]:
-    """Do the player's steps one by one, moving the clock. Each step is logged with who saw it from
-    where the player was at that moment. With checkpoints, stop right after a step that brings the
-    player into a new person's view, so they can react. Returns the steps not done yet."""
     p = w.player()
     steps = _split_uses(w, steps)
     for i, step in enumerate(steps):
@@ -175,7 +143,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
                 step = step.model_copy(update={"use": bound})
             else:
                 why = f"you're not holding {'an' if lacking[:1] in 'aeiou' else 'a'} {lacking.split('/')[-1]}"
-        if why:  # it can't happen: say what really happened, then stop or go on as the step says
+        if why:
             text = f"try to {step.text.rstrip('.')}, but {why}"
             p.action = text
             log(w, "action", text + ".", p.id)
@@ -184,39 +152,39 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
             return []
         used = _fill_from_use(w, step, p)
         door = next((f for f in w.room.furniture if catalog.in_wall(f) and f.id == step.door.partition(":")[0]), None)
-        if door:  # a door step: go up to the door (stopping on your side of it), whatever move_to says
-            spot = min(catalog.tiles(door), key=lambda t: dist(t, tuple(p.pos)))  # its nearest tile (wide doors)
+        if door:
+            spot = min(catalog.tiles(door), key=lambda t: dist(t, tuple(p.pos)))  # wide doors have several tiles
             if dist(spot, tuple(p.pos)) > 1.5:
                 route = path(w.room, tuple(p.pos), spot)
                 if len(route) >= 2:
                     w.clock += walk(w, p, f"tile:{route[-2][0]},{route[-2][1]}", keep_path=True)
-            if step.through:  # walk onto the door tile; closing it below moves you out the far side
+            if step.through:  # closing it below moves you out the far side
                 w.clock += walk(w, p, f"tile:{spot[0]},{spot[1]}", keep_path=True)
         elif step.move_to:
             w.clock += walk(w, p, step.move_to, keep_path=True)
         if door:
             set_door(w, step.door)
-        if step.use and step.use not in uses.OWN and not used:  # the bowl is empty: you go and find out, instead of "taking an apple" from nothing
+        if step.use and step.use not in uses.OWN and not used:  # the bowl is empty: you find out, instead of "taking an apple" from nothing
             text = errands.missing(w, p, step.use)[0]
             text = re.sub(r"^(reaches|goes)\b", lambda m: {"reaches": "reach", "goes": "go"}[m.group(1)], text)  # "You reach..."
             p.action = text
             log(w, "action", text + ".", p.id)
             if step.if_fails == "skip":
                 continue
-            return []  # the rest of the plan depended on it
+            return []
         if used:
             uses.apply(w, p, used, step.use, clock=True)
         _conditions(w, step.conditions, p)
         _bring_out(w, step.brings_out, p)
-        p.action = step.text  # what others see you doing
+        p.action = step.text
         log(w, "action", step.text.rstrip(".") + ".", p.id)  # seen from the doorway, before you step out
-        at = w.clock - clip.start  # the step's beat (and its line) start here, before the time spent talking
-        if step.say.strip():  # a line said as part of the step: heard like any Say, from where you are now
+        at = w.clock - clip.start  # before the time spent talking
+        if step.say.strip():
             log(w, "speech", step.say.strip(), p.id)
             w.clock += max(3, int(len(step.say.split()) * SECONDS_PER_WORD))
         if door and tuple(p.pos) in catalog.tiles(door):
             step_through(w, p)
-        # the beat keeps the exact tile you ended on, so a break-in can replay it
+        # the exact tile, so a break-in can replay it
         clip.beats.append(Beat(at=at, character=p.id, says=step.say.strip(), action=step.text,
                                move_to=f"tile:{p.pos[0]},{p.pos[1]}", door=step.door,
                                conditions=step.conditions, causes=[]))
@@ -231,9 +199,7 @@ def run_steps(w: World, clip: Clip, steps: list[PlanStep], known: set[str], chec
 
 
 def _bring_out(w: World, items, c) -> None:
-    """Something small a person took out that the game didn't know about (their phone, a pen from a drawer): it
-    appears in their hands. Checked when the step was planned (actions.plan_problems); a kind it isn't yet is
-    drawn in the background (drawer.py)."""
+    """docs/OBJECTS.md, "Things people bring out"."""
     from rehearsal import things
     for b in items:
         if c is not None and b.what.strip() and not things.find_held(w, c, b.what):
@@ -241,7 +207,6 @@ def _bring_out(w: World, items, c) -> None:
 
 
 def _conditions(w: World, changes, c=None) -> None:
-    """Objects whose condition a step or line changed: "half-eaten"; "gone" takes them away."""
     from rehearsal import things
     for ch in changes:
         t = things.find(w, ch.thing)
@@ -250,7 +215,6 @@ def _conditions(w: World, changes, c=None) -> None:
 
 
 def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
-    """Do the player's action, moving the clock. Returns plan steps still to do (see run_steps)."""
     p = w.player()
     pending = ActionPlan.model_validate(w.pending_plan) if w.pending_plan else None
     w.pending_plan = None
@@ -291,11 +255,8 @@ def apply_player(w: World, act: PlayerAction) -> list[PlanStep]:
     return left
 
 
-# ---------------------------------------------------------------- clips
-
 def who(w: World, ref: str) -> str:
-    """A character id from what the model wrote: the id, their name, or "player" for the player. The model often
-    calls the player "player" (the prompt does), and an opinion about an unknown id used to be dropped."""
+    """The model often calls the player "player", because the prompt does."""
     if any(c.id == ref for c in w.characters):
         return ref
     r = ref.strip().lower()
@@ -305,7 +266,6 @@ def who(w: World, ref: str) -> str:
 
 
 def make_clip(w: World, members: list[str], out: SceneOut, rnd: int, index: int) -> Clip:
-    """Check what the model returned: only real characters in this scene, numbers in range."""
     npcs = {m for m in members if not w.char(m).is_player}
     ids = {c.id for c in w.characters}
     duration = clamp(out.duration_seconds, 3, 180)
@@ -338,13 +298,11 @@ def clean_beats(beats: list[Beat], npcs: set[str], duration: float, effect_ids: 
     return out
 
 
-STACK_LIMIT = 3  # at most this many thoughts of one kind at once (RimWorld's stack limit)
-STACK_FACTOR = 0.75  # each earlier thought of the same kind makes a new one count this much less
+STACK_LIMIT = 3
+STACK_FACTOR = 0.75
 
 
 def add_thought(c: Character, label: str, mood: int, minutes: float, repeats: str = "") -> None:
-    """Add a mood thought. If it repeats an existing one ("another excuse"), it joins that one's kind:
-    it counts 0.75x for each earlier one of the kind still active, and only the newest 3 stay."""
     kind = label
     if repeats:
         old = next((t for t in c.thoughts if t.label.strip().lower() == repeats.strip().lower()), None)
@@ -360,7 +318,6 @@ def add_thought(c: Character, label: str, mood: int, minutes: float, repeats: st
     c.thoughts.append(Thought(label=label, mood=mood, minutes_left=minutes, kind=kind))
 
 
-# what an animal may "say": its own sounds, nothing with words in it
 ANIMAL_SOUND = re.compile(
     r"[\s*.,!?~-]*((wo+f|ar+f|ru+f|bo+rk|ba+rk|yi+p|ya+p|gr+|hu+ff|whi+ne|aw+o+|a+r+o+o+|me+o+w|mi+a+o+w|mr+p|mr+o+w|pu+rr+|"
     r"hi+ss+|chi+rp|twee+t|squa+wk|cheep|cau+|ca+w|coo+|hoo+t|nei+gh|whi+nn+y|mo+o+|ba+a+|qua+ck|oi+nk|squee+k|snort|"
@@ -380,8 +337,6 @@ def _apply_effect(w: World, e: ClipEffect) -> None:
 
 
 def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
-    """Make a clip happen. With beats, line by line; with only a summary, as one summary line.
-    `upto`: the player broke in at this many seconds; beats after it never happened."""
     full = upto is None or upto >= clip.duration
     done: set[str] = set()
     effects = {e.id: e for e in clip.effects}
@@ -393,11 +348,11 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             c = w.char(b.character)
             if c.status != "present":
                 continue
-            if b.problem:  # the model couldn't get it right (scenes.refuse): what's said was said, nothing else happens
+            if b.problem:
                 b = b.model_copy(update={"use": "", "move_to": "", "door": "", "conditions": [], "brings_out": [], "action": ""})
             used = _fill_from_use(w, b, c)
             if b.use and b.door and b.move_to == f"at:{b.door.partition(':')[0]}":
-                # using a door: stop beside it, not in the doorway it's about to close
+                # stop beside the door, not in the doorway it's about to close
                 d = next(f for f in w.room.furniture if f.id == b.door.partition(":")[0])
                 spot = min(catalog.tiles(d), key=lambda t: dist(t, tuple(c.pos)))
                 route = path(w.room, tuple(c.pos), spot) if dist(spot, tuple(c.pos)) > 1.5 else []
@@ -411,7 +366,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
             if b.door:
                 set_door(w, b.door)
             if used:
-                def track(do):  # a walk inside a use (the counter, then Priya; mowing a lawn) plays before the line
+                def track(do):  # a walk inside a use (mowing a lawn) plays before the line
                     start, n = tuple(c.pos), len(c.path)
                     do()
                     if len(c.path) > n:
@@ -431,7 +386,7 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
                 c.action = b.action
                 log(w, "action", b.action, c.id, time=t, clip=clip.id)
             if b.says and c.is_animal and not ANIMAL_SOUND.fullmatch(b.says.strip()):
-                log_.warning("animal %s spoke: %r", c.id, b.says)  # animals don't talk; keep it as something it does
+                log_.warning("animal %s spoke: %r", c.id, b.says)
                 log(w, "action", f"makes a noise ({b.says.strip()})" if len(b.says) < 30 else "whines", c.id, time=t, clip=clip.id)
             elif b.says:
                 log(w, "speech", b.says, c.id, time=t, clip=clip.id)
@@ -458,16 +413,12 @@ def apply_clip(w: World, clip: Clip, upto: float | None = None) -> None:
         c.beliefs = (c.beliefs + end.new_beliefs[:2])[-MAX_BELIEFS:]
 
 
-# ---------------------------------------------------------------- a turn
-
 def take_turn(world: World, director: Director, act: PlayerAction, detail: bool = True,
               snaps: dict[int, World] | None = None) -> World:
-    """`detail`: write scenes the player is in line by line now (otherwise only as summaries).
-    `snaps`: filled with the world before each round, so the player can break in later."""
     w = world.model_copy(deep=True)
     w.turn += 1
     w.pause_reason = ""
-    w._objects = objects(w)  # this turn's lines say what changed from here
+    w._objects = objects(w)
     rng = random.Random(f"{w.seed}-{w.turn}")
     for c in w.characters:
         c.action, c.path, c.hears = errands.doing(c), [], ""
@@ -476,8 +427,6 @@ def take_turn(world: World, director: Director, act: PlayerAction, detail: bool 
     tick(w, w.clock - start)
     storyteller.maybe_fire(w, rng)
     update_last_seen(w)
-    # an action with steps left stopped at a checkpoint: let the people who just noticed react;
-    # carry on unless someone speaks to you or you notice something
     for _ in range(4):
         if not left:
             break
@@ -505,8 +454,6 @@ def finish(w: World, rng: random.Random, start: int) -> World:
 
 def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, snaps: dict[int, World] | None,
                moving: bool = False) -> str:
-    """Scene rounds until a pause rule fires. Returns why it stopped: respond / view / event / cap / quiet.
-    moving: the player is in the middle of an action, so people coming into view doesn't stop it."""
     p = w.player()
     start = w.clock
     in_view = visible_people(w, p)
@@ -545,7 +492,6 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
         storyteller.maybe_fire(w, rng)
         update_last_seen(w)
 
-        # pause rules
         now_view = visible_people(w, p)
         noticed = [l for l in w.log[log_before:] if l.kind == "event" and p.id in l.witnesses]
         if respond:
@@ -569,7 +515,6 @@ def run_rounds(w: World, director: Director, detail: bool, rng: random.Random, s
 
 
 def suggest(w: World, members: list[str], out: SceneOut) -> None:
-    """A move the conversation points to becomes a button; following it is your next action."""
     p = w.player()
     if not out.suggest_move_to:
         return
@@ -583,12 +528,7 @@ def suggest(w: World, members: list[str], out: SceneOut) -> None:
     w.suggestion = Suggestion(label=label, move_to=out.suggest_move_to, companions=companions)
 
 
-# ---------------------------------------------------------------- breaking in
-
 def break_in(before_round: World, finished: World, clip_id: str, at: float, beats: list[Beat]) -> World:
-    """The player breaks into a clip at `at` seconds. Start from the world before that round,
-    replay the target clip's beats up to `at`, keep other clips of the round that ended by then,
-    and drop the rest. The result replaces the finished turn: a new branch."""
     w = before_round.model_copy(deep=True)
     target = next(c for c in finished.clips if c.id == clip_id)
     for clip in [c for c in finished.clips if c.turn == target.turn and c.round == target.round]:
@@ -613,8 +553,6 @@ def break_in(before_round: World, finished: World, clip_id: str, at: float, beat
 
 
 def break_in_action(prev: World, finished: World, at: float) -> World:
-    """Break into your own action at `at` seconds: from the turn before, redo your steps up to that
-    moment, and stop. Reactions that happened in between are dropped with the rest."""
     target = next(c for c in finished.clips if c.id == f"{finished.turn}.you")
     w = prev.model_copy(deep=True)
     w.turn = finished.turn
@@ -644,8 +582,6 @@ def break_in_action(prev: World, finished: World, at: float) -> World:
 
 
 def tick(w: World, seconds: float) -> None:
-    """Thoughts and memories fade with game time, needs run down, and states that end by themselves end (the
-    dishwasher's run)."""
     timers(w)
     for c in w.npcs():
         for n in c.needs:
@@ -663,7 +599,6 @@ def tick(w: World, seconds: float) -> None:
 
 
 def holds(w: World, c: Character, s: Situation) -> bool:
-    """Is everything this situation asks for true for this person right now?"""
     from rehearsal.world_map import perceives
     pos = tuple(c.pos)
     here = area_of(w.room, pos)
@@ -679,8 +614,8 @@ def holds(w: World, c: Character, s: Situation) -> bool:
     if s.alone and any(perceives(w, pos, tuple(o.pos), sense(c, "sight"), sense(c, "hearing")) for o in others):
         return False
     if s.near:
-        # on the same floor only: floors are drawn side by side, so a raw tile distance could put someone
-        # upstairs "near" the TV downstairs (docs/FLOORS.md)
+        # floors are drawn side by side, so a raw tile distance could put someone upstairs "near" the TV
+        # downstairs (docs/FLOORS.md)
         r = w.room
         found = [f for f in r.furniture if s.near in (f.id, f.kind) and r.level((f.x, f.y)) == r.level(pos)
                  and (dist(r.on_plan(pos), r.on_plan((f.x, f.y))) <= 5 or area_of(r, (f.x, f.y)) == here)]
@@ -692,8 +627,6 @@ def holds(w: World, c: Character, s: Situation) -> bool:
 
 
 def situations(w: World) -> None:
-    """Mood from what's around them: each person's `bothers` that hold right now are thoughts; the rest go.
-    No model call. Runs whenever the clock moves (tick)."""
     for c in w.npcs():
         c.thoughts = [t for t in c.thoughts if not t.situational]
         if c.status != "present":
@@ -709,7 +642,6 @@ def situations(w: World) -> None:
 
 
 def fill_needs(c: Character, label: str) -> None:
-    """A use whose label has one of a need's words ("Eat the apple" for hunger) fills that need."""
     words = set(re.findall(r"[a-z]+", label.lower()))
     for n in c.needs:
         if any(f.lower() in words for f in n.filled_by):
@@ -717,8 +649,6 @@ def fill_needs(c: Character, label: str) -> None:
 
 
 def check_breaks(w: World, rng: random.Random, minutes: float) -> None:
-    """RimWorld's mental breaks. Below a tier's mood, a break comes by chance: the longer they stay down there,
-    the likelier (a mean time per tier, in game minutes). The next scene with them plays it (`breaking`)."""
     for c in w.npcs():
         if c.status != "present" or c.breaking or c.is_animal or minutes <= 0:
             continue
@@ -729,8 +659,6 @@ def check_breaks(w: World, rng: random.Random, minutes: float) -> None:
 
 
 def broke(w: World, c: Character) -> None:
-    """After a scene that played someone's break: some relief, so breaks don't chain. At the extreme they're done
-    and walk out, as before tiers existed."""
     b = c.breaking
     if not b or c.status != "present":
         return
@@ -744,15 +672,12 @@ def broke(w: World, c: Character) -> None:
 
 
 def expand(director: Director, before_round: World, clip: Clip) -> list[Beat]:
-    """Write a folded clip line by line, from the world as it was when the clip started."""
     npcs = {m for m in clip.members if not before_round.char(m).is_player}
     return clean_beats(director.expand(before_round, clip), npcs, clip.duration, {e.id for e in clip.effects})
 
 
 def timers(w: World) -> None:
-    """States with an `after` rule move on once their minutes are up: a running dishwasher becomes clean. A state
-    set without a time (by the builder, or at the start) counts from the first time this sees it. People who see
-    the object, or are near enough to hear it, notice the `say` line."""
+    """A state set without a time (by the builder, or at the start) counts from the first time this sees it."""
     from rehearsal import catalog
     from rehearsal.world_map import _opaque, carries, sees
     for f in w.room.furniture:

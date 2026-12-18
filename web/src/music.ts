@@ -1,6 +1,4 @@
-// Background music: one quiet loop at a time, picked to suit the place, faded in and out when it changes.
-// Browsers only allow sound after you've clicked something, so the first track waits for a click.
-// Music on/off and volume are in the pause menu's settings, and are remembered.
+// Background music: one quiet loop at a time, picked to suit the place.
 
 import type { World } from "./api";
 
@@ -17,9 +15,8 @@ let current: HTMLAudioElement | null = null;
 let currentName = "";
 let on = localStorage.getItem("music") !== "off";
 let level = Number(localStorage.getItem("musicVolume") ?? 0.5);
-let waiting = false; // a track is waiting for the first click
+let waiting = false;
 
-/** Which track suits a scenario: by words in its title, setting and area names. */
 export function trackFor(w: World): string {
   const text = [w.title, (w as unknown as { setting?: string }).setting ?? "", ...w.room.areas.map((a) => a.name)].join(" ").toLowerCase();
   if (/caf[eé]|coffee shop|restaurant|bar\b|diner/.test(text)) return "cafe";
@@ -38,7 +35,6 @@ function fade(a: HTMLAudioElement, to: number, done?: () => void) {
   requestAnimationFrame(step);
 }
 
-/** Play a track by name ("menu", "home", "office", "cafe"); the same track keeps playing. */
 export function play(name: string) {
   if (name === currentName && current) return;
   const old = current;
@@ -68,7 +64,6 @@ export function forWorld(w: World) {
 export const isOn = () => on;
 export const volume = () => level;
 
-/** Turn music on or off; remembered between visits. */
 export function setOn(v: boolean) {
   on = v;
   localStorage.setItem("music", on ? "on" : "off");
@@ -83,7 +78,6 @@ export function setOn(v: boolean) {
   }
 }
 
-/** Music volume, 0 to 1; remembered between visits. */
 export function setVolume(v: number) {
   level = v;
   localStorage.setItem("musicVolume", String(v));

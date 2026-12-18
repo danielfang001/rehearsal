@@ -21,7 +21,7 @@ def door(tmp_path, monkeypatch):
 
 def test_accounts_need_the_invite_and_a_good_password(door):
     c = TestClient(gate.app, follow_redirects=False)
-    assert c.get("/").headers["location"] == "/login"  # not logged in: the login page
+    assert c.get("/").headers["location"] == "/login"
     assert c.get("/api/state").status_code == 401
     assert "invite code isn" in c.post("/signup", data={"name": "ann", "password": "longenough", "invite": "nope"}).text
     assert "at least 8" in c.post("/signup", data={"name": "ann", "password": "short", "invite": "letmein"}).text

@@ -98,7 +98,8 @@ nobody hears it, and it doesn't come back on. Ask Dad: his answer must agree wit
 
 Freestyle does the most, but its changes don't reach the rest of the game: "burning", "open, half drunk" are
 states no use or rule knows, and the note came from paper that never existed. Blocks keep the world consistent,
-and a rule written once is reused: on the second pass the writer ran 2 times instead of 13.
+and a rule written once is reused: on the second pass the writer ran 2 times instead of 13. (`eval/lab/compare.py`
+plays every action twice; the second pass starts from a fresh map but keeps the uses and reactions the first wrote.)
 
 What it took for blocks to work, all now in the game:
 - the planner asks for a use nobody wrote (`new:<object>:<what>`) instead of stretching a close one;
@@ -109,8 +110,10 @@ What it took for blocks to work, all now in the game:
 
 So blocks are in the game (2026-12-17): `writer.py` writes uses, kinds and reactions when the planner asks for a
 use (`new:`), checks them, and saves them to `catalog/mine/_played.json`; the planner then plans again.
-`reactions.py` runs reactions after every use, once per object. `REHEARSAL_WRITER=off` turns the writer off
-(arm 1 in the lab). Freestyle stays in the lab only, as the thing to compare against.
+`reactions.py` runs reactions after every use, with no model call: each fires once per object (and once per thing
+it's near), and a chain of one reaction setting off another stops after 4 rounds. `REHEARSAL_WRITER=off` turns
+the writer off (arm 1 in the lab); a step no use does then doesn't happen, and says so. Freestyle stays in
+the lab only, as the thing to compare against.
 
 Still open: a block that puts a thing onto an object (the pot on the stove), and a second model reviewing new uses
 for "plausible but wrong" (water used up to make a note).

@@ -1,17 +1,9 @@
-"""Uses, kinds and reactions written during play (docs/FREEDOM.md, layers 2 and 3).
-
-When a plan has a step no use does ("new:plant16:water it with the water in hand"), a model writes the missing use
-from blocks (catalog.Effect), with any new kind it needs and any reaction it sets off. It's checked like everything
-the model hands in (CLAUDE.md, "Reject, don't patch"): wrong answers go back with the reason. What passes is saved
-(catalog.save_played) and works for everyone from then on; the planner then plans again with it.
-
-REHEARSAL_WRITER=off turns it off: a step no use does then just doesn't happen (and says so).
-"""
+"""Uses, kinds and reactions written during play (docs/FREEDOM.md, layers 2 and 3)."""
 import logging
 import os
 from typing import Literal
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from rehearsal import catalog, llm
 from rehearsal.catalog import KINDS, REACTION_BLOCKS, Effect, Noise, Reaction, Use, in_category
@@ -20,7 +12,7 @@ from rehearsal.state import World
 log_ = logging.getLogger("rehearsal")
 ON = os.environ.get("REHEARSAL_WRITER", "on") != "off"
 
-BLOCKS = {  # the blocks the model may use, and what the value means
+BLOCKS = {
     "go": 'walk: "here" to the object, "seat" onto it, "person" to the person the use is for',
     "wait": "take this many minutes",
     "door": '"open" or "closed"',
@@ -40,48 +32,62 @@ BLOCKS = {  # the blocks the model may use, and what the value means
     "noise": "a sound people nearby hear (\"glass smashing\")",
 }
 KIND_VALUES = {"add", "becomes", "make", "take_out"}
-USED_UP = {"finish", "becomes", "gone", "remove"}  # blocks that use up or change something that exists
+USED_UP = {"finish", "becomes", "gone", "remove"}
 
 
 class BlockDraft(BaseModel):
     block: Literal[tuple(BLOCKS)]  # type: ignore[valid-type]
-    value: str
-    on_held: bool  # the block acts on the thing in hand the use needs (if_holding), not the object the use is on
+    value: str = Field(description='always a string: "true" or "false" for take, put, hand_to, gone, remove and '
+                                   "take_along; a number of minutes for wait")
+    on_held: bool = Field(description="true: this block acts on the thing in hand the use needs (if_holding), not on "
+                                      "the object the use is on. Not allowed in a reaction.")
 
 
 class UseDraft(BaseModel):
-    on: str  # the kind or category it belongs to: every one of them gets it
-    label: str  # the menu text: "{the}" is the object ("Peel {the}"), "{name}" the person (for_each_person)
-    for_each_person: bool
-    if_state: str  # only in this state ("" any)
-    if_holding: str  # only while holding this kind or category ("" nothing needed); {held} in the label names it
-    blocks: list[BlockDraft]
+    on: str = Field(description='the kind ("orange") or category ("consumable/drink") it belongs to: every kind in it '
+                                "gets the use, so put it where it's true in general, not on one object")
+    label: str = Field(description='the menu text, a short action: {the} is the object ("Peel {the}"), {name} the '
+                                   "person (for_each_person), {held} the thing in hand (if_holding). Not a label the "
+                                   "kind already has.")
+    for_each_person: bool = Field(description='one menu item per person here ("Make a coffee for {name}"); needed '
+                                              'for go "person" and hand_to')
+    if_state: str = Field(description='only when the object is in this state ("" any)')
+    if_holding: str = Field(description='only while holding this kind or category: "lighter", "consumable/drink" '
+                                        '("" nothing needed)')
+    blocks: list[BlockDraft] = Field(description='what the engine runs, in order. Usually starts with go "here" '
+                                                 "(walk to it); a use done to the thing in hand has no go.")
 
 
 class KindDraft(BaseModel):
-    name: str  # "peeled orange"
-    category: str  # an existing category path: "consumable/food/fruit"
-    portable: bool  # people can carry it
+    name: str = Field(description='"peeled orange"')
+    category: str = Field(description='an existing category path: "consumable/food/fruit"')
+    portable: bool = Field(description="people can pick it up and carry it; a portable kind can also stand on a "
+                                       "table")
 
 
 class ReactionDraft(BaseModel):
-    label: str  # in plain words: "wet electronics short out"
-    on: str  # the kind or category that reacts: "electronics"
-    when_state: str  # it fires when one of them is in this state ("" if it's `near`)
-    near: str  # it fires when one of them is within `radius` tiles of this kind or category ("" if when_state)
-    near_state: str  # ...and that one is in this state ("" any)
-    radius: int
-    blocks: list[BlockDraft]  # done to the one that reacts
+    label: str = Field(description='in plain words: "wet electronics short out"')
+    on: str = Field(description='the kind or category that reacts: "electronics"')
+    when_state: str = Field(description='it fires when one of them is in this state ("" when you use near)')
+    near: str = Field(description="it fires when one of them is within radius tiles of an object of this kind or "
+                                  'category ("" when you use when_state)')
+    near_state: str = Field(description='with near: only when that object is in this state ("" any)')
+    radius: int = Field(description="with near: how many tiles between them still counts (0: on the same tile; "
+                                 "1: next to it)")
+    blocks: list[BlockDraft] = Field(description="done to the one that reacts, once per object (and once per thing "
+                                                 "it's near). Only state, becomes, add, remove, gone, noise, finish.")
 
 
 class Rules(BaseModel):
-    possible: bool  # false: nothing physical changes, or no blocks can do it
-    why_not: str
-    missing_block: str  # if blocks can't do it: the change the engine would need, in a few words ("" otherwise)
-    kinds: list[KindDraft]
+    possible: bool = Field(description="false when the action changes nothing in the world (waving, juggling), or "
+                                       "when these blocks can't do it")
+    why_not: str = Field(description="when possible is false: why")
+    missing_block: str = Field(description="when blocks can't do it: the change the engine would need, in a few "
+                                           'words ("" otherwise)')
+    kinds: list[KindDraft] = Field(description="new kinds your uses and reactions name; only kinds that don't exist")
     uses: list[UseDraft]
-    reactions: list[ReactionDraft]
-
+    reactions: list[ReactionDraft] = Field(description="only reactions this action really sets off and that aren't "
+                                                       "there already")
 
 SYSTEM = """You extend the physics of a life sim. Someone wants to do something that no use the game has can do.
 Everything that changes in the world happens through USES on objects; a use is a list of BLOCKS the engine runs.
@@ -90,13 +96,7 @@ You may add uses, kinds and reactions; then the game's planner plans their words
 BLOCKS (each has one value, as a string):
 """ + "\n".join(f"- {k}: {v}" for k, v in BLOCKS.items()) + """
 
-A USE belongs to a kind ("orange") or a category ("consumable/drink"): every kind in it gets the use, so write it
-where it's true in general, not for one object. The label is a short action, "{the}" stands for the object:
-"Peel {the}". A use usually starts with a `go` "here" (walk to it) unless it's done to something in hand. Use
-if_holding for what must be in hand (a kind like "lighter", or a category like "consumable/drink"); then "{held}"
-in the label names it. A use done to the object you hold has no `go`.
-A use changes two objects with `on_held`: a block with on_held true acts on the thing in hand (the one if_holding
-names), not the object the use is on. "Pour {held} on {the}" on electronics, if_holding "consumable/drink": go
+A use changes two objects with `on_held`. "Pour {held} on {the}" on electronics, if_holding "consumable/drink": go
 here; state "wet" (the TV); finish "" with on_held (the drink is used up).
 Prefer a state to a new kind when the thing stays what it is ("half eaten" banana, "half full" beer); use
 `becomes` when it turns into something else (an orange into a peeled orange).
@@ -105,16 +105,10 @@ Nothing comes from nothing: a use that makes a new object (add, make) also uses 
 (paper `finish` on_held, then `add` "note"), unless the object already produces that kind (a sink gives water).
 If nothing here could make it, the action isn't possible.
 
-A REACTION is what happens by itself, without anyone choosing it: "wet electronics short out". It belongs to a
-category or kind (`on`) and fires either when one of them is in a state (`when_state`), or when one of them is
-within `radius` tiles of something of a kind or category (`near`, optionally only in `near_state`). Its blocks
-happen to the one that reacts, and may only be: state, becomes, add, remove, gone, noise, finish. Reactions run
-after every use, for everyone, forever, so write them general and true. Only write reactions this action really
-sets off and that aren't there already.
+A REACTION is what happens by itself, without anyone choosing it: "wet electronics short out". Reactions run
+after every use, for everyone, forever, so write them general and true.
 
-Answer possible=false (with why_not) when the action changes nothing in the world (waving, juggling), or when it
-can't be done with these blocks: then also say in `missing_block` what the engine would need. Don't add a use
-whose blocks claim less or more than the words."""
+Don't add a use whose blocks claim less or more than the words."""
 
 
 def _category_exists(c: str) -> bool:
@@ -164,14 +158,11 @@ def use(d: UseDraft) -> tuple[Use | None, list[str]]:
 
 
 def makers(kind: str) -> set[str]:
-    """What this kind already produces in the catalog (a sink: water): any of its uses with `make`."""
     k = KINDS.get(kind)
     return {e.make for u in (k.uses if k else []) for e in u.effects if e.make}
 
 
 def from_nothing(blocks: list[BlockDraft], on: str, label: str) -> list[str]:
-    """A new object (`add`, `make`) must come from something: in the same use, a block uses up or changes the object
-    or the thing in hand, or the object is one that produces that kind. Nothing appears from nothing."""
     if any(b.block in USED_UP for b in blocks):
         return []
     out = []
@@ -185,7 +176,6 @@ def from_nothing(blocks: list[BlockDraft], on: str, label: str) -> list[str]:
 
 
 def problems(r: Rules) -> list[str]:
-    """What's wrong with the writer's answer, for it to fix."""
     if not r.possible:
         return []
     out = []
@@ -234,7 +224,6 @@ def problems(r: Rules) -> list[str]:
 
 
 def save(r: Rules) -> list[str]:
-    """Add an answer that passed to the catalog, kept for later games. Returns what was added, in words."""
     objects = {k.name: {"category": k.category, "portable": k.portable, "on_top": k.portable, "made_in_play": True}
                for k in r.kinds}
     uses_ = [(d.on, use(d)[0]) for d in r.uses]
@@ -246,8 +235,6 @@ def save(r: Rules) -> list[str]:
 
 
 def write(backend: str, w: World, words: list[str], asked: list[str]) -> list[str]:
-    """Ask for the uses (and kinds, reactions) these steps need. `words`: what each person wanted, `asked`: the
-    planner's "<object or kind>: <what>" requests. Saves what passes; returns what was added ([] if nothing)."""
     from rehearsal.actions import place_description
     if not ON or backend == "mock" or not asked:
         return []

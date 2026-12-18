@@ -1,6 +1,4 @@
-// The scenario builder screen: you talk to the builder agent on the right, and the map behind shows the
-// draft, redrawn after every change it makes. Your messages, its messages and its edits are listed in the
-// order they happened. When it asks something, the box answers it (or Skip lets it guess).
+// The scenario builder screen: chat with the builder agent while the map shows the draft.
 
 import { CATALOG_VERSION, inWall, loadCatalog, PALETTE, type PaletteItem } from "./catalog";
 import { api, type BuildState, type Furniture, type Payload, type Routine, type Situation } from "./api";
@@ -8,15 +6,10 @@ import { cellAt, type Brush, type EditPick, type RoomScene } from "./room";
 import { BEARDS, faceSVG, HAIR_COLORS, HAIRS, SKINS } from "./face";
 import { CharactersTab } from "./characters";
 
-/** Something picked on the map that the next chat message is about. */
 interface Ctx { key: string; label: string }
 
-// the palette comes from the catalog; a piece is placed by its name ("table" is a 2x2 desk), which the backend
-// turns into a kind
 const key = (p: PaletteItem) => p.name.toLowerCase();
-// face parts (match backend/src/rehearsal/looks.py)
 const FLOOR_NAMES = ["wood", "carpet", "tile", "concrete", "stone", "linoleum", "dark wood", "marble", "rug", "grass"];
-// creative mode: what a left-drag on the map does
 const BRUSHES: [NonNullable<Brush>["kind"] | "", string, string][] = [
   ["", "Select", "Click to pick, drag furniture and people to move them"],
   ["room", "Room", "Drag a rectangle: floor with walls around it. Draw over a room to extend it"],
@@ -28,7 +21,6 @@ const BRUSHES: [NonNullable<Brush>["kind"] | "", string, string][] = [
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-// the agent writes a little markdown: keep **bold**, drop heading marks
 const md = (s: string) => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/^#+\s*/gm, "");
 
 const STEP_NAMES: Record<string, string> = {
@@ -58,15 +50,15 @@ export class Builder {
   private st: BuildState | null = null;
   private pickedF: Furniture | null = null;
   private note = "";
-  private pickedRoom = ""; // the area the editor has picked, to refresh its panel after a change
+  private pickedRoom = "";
   private brushFloor = "wood";
   private size = "";
   private drawn = -1;
   private timer = 0;
 
   private scene: RoomScene;
-  private ctx: Ctx[] = []; // what the next message is about: click picks one, shift-click adds or removes
-  private shift = false; // shift held on the last click on the map
+  private ctx: Ctx[] = [];
+  private shift = false;
   private lib = new CharactersTab(document.createElement("div"), $("bLibForm"));
   private hooks: { onSaved: (p: Payload) => void; onClose: () => void };
 
@@ -95,7 +87,6 @@ export class Builder {
       const ts = tiles.map(([x, y]) => [x, y]);
       if (b.kind === "wall") return this.edit("paint", { tiles: ts, wall: true });
       if (b.kind === "erase") return this.edit("paint", { tiles: ts, ground: true });
-      // floor: the stroke joins the area it starts in (or stays open ground)
       const area = this.st?.world ? cellAt(this.st.world, sx, sy).area : "";
       this.edit("paint", { tiles: ts, floor: this.brushFloor, wall: false, area });
     };
@@ -114,11 +105,10 @@ export class Builder {
     }, true); // capture: runs before the pause menu's Esc
     $<HTMLTextAreaElement>("bInput").onkeydown = (e) => {
       if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); this.send(); }
-      e.stopPropagation(); // typing here must not move the camera (WASD)
+      e.stopPropagation(); // so typing doesn't move the camera (WASD)
     };
   }
 
-  /** fresh: start a new draft; otherwise pick up the one in progress. */
   async open(fresh: boolean) {
     document.body.classList.add("building");
     $("builder").hidden = false;
@@ -174,7 +164,6 @@ export class Builder {
     }
   }
 
-  // ---------------------------------------------------------------- hand editing
 
   private async edit(name: string, args: Record<string, unknown>) {
     try {
@@ -234,7 +223,6 @@ export class Builder {
   }
 
   private newRoom(rect: { x: number; y: number; w: number; h: number }) {
-    // drawn over an existing room: extend it; otherwise a new room you can rename
     const w = this.st?.world;
     const over = w ? cellAt(w, rect.x, rect.y).area : "";
     let name = over;
@@ -248,13 +236,12 @@ export class Builder {
       .then(() => this.scene.pick({ room: name }));
   }
 
-  /** Close the library form and take it out of the page (its ids are the Characters tab's). */
+  /** Its ids are the same as the Characters tab's form, so it's taken out of the page. */
   private hideLib() {
     $("bLib").hidden = true;
     $("bLibForm").innerHTML = "";
   }
 
-  /** A person's fields in this scenario, editable in their card. Each saves when you leave it. */
   private personForm(c: BuildState["draft"]["characters"][number], running: boolean): string {
     const off = running ? "disabled" : "";
     const line = (k: string, label: string, v: string, hint = "") =>
@@ -322,8 +309,8 @@ export class Builder {
           const { profile } = await api.build.toLibrary(id);
           await this.lib.openOne(profile);
           $("bLib").hidden = false;
-          form.closest("details")!.open = false; // the form takes its place
-          this.run(api.build.state()); // the card now says they're in the library
+          form.closest("details")!.open = false;
+          this.run(api.build.state());
         } catch (e) {
           this.note = String(e).replace(/^Error: \d+: /, "");
           this.run(api.build.state());
@@ -332,7 +319,6 @@ export class Builder {
     }
   }
 
-  /** A click on the map sets what the chat is about; a shift-click adds it, or takes it off if it's there. */
   private pickContext(what: EditPick) {
     const w = this.st?.world;
     const f = what.furniture;
@@ -341,7 +327,7 @@ export class Builder {
       : c ? { key: `p:${c.id}`, label: c.is_player ? "You" : c.name }
       : what.room ? { key: `r:${what.room}`, label: what.room } : null;
     if (!this.shift) return this.setContext(item ? [item] : []);
-    if (!item) return this.setContext(this.ctx); // shift-click on nothing: keep what's there
+    if (!item) return this.setContext(this.ctx);
     const has = this.ctx.some((x) => x.key === item.key);
     this.setContext(has ? this.ctx.filter((x) => x.key !== item.key) : [...this.ctx, item]);
   }
@@ -359,7 +345,6 @@ export class Builder {
       (b.onclick = () => this.setContext(this.ctx.filter((_, i) => i !== Number(b.dataset.i)))));
   }
 
-  /** One picked thing, for the builder agent: what it is, its id and where. */
   private describe(c: Ctx): string {
     const [kind, id] = [c.key.slice(0, 1), c.key.slice(2)];
     const w = this.st?.world;
@@ -403,11 +388,10 @@ export class Builder {
     this.showMenu(box, f!.id);
   }
 
-  /** The right-click menu the player would get on this object, as things stand: a preview, nothing to click. */
   private async showMenu(box: HTMLElement, id: string) {
     const items = await api.build.menu(id).catch(() => [] as string[]);
     const own = items.filter((l) => !/^Walk over to |^Do something with /.test(l));
-    if (this.pickedF?.id !== id || !own.length) return; // picked something else meanwhile, or nothing to show
+    if (this.pickedF?.id !== id || !own.length) return;
     const div = document.createElement("div");
     div.className = "menuPreview";
     div.innerHTML = `<span class="hint">Right-click menu in play:</span> ` + own.map((l) => `<span>${esc(l)}</span>`).join("");
@@ -472,7 +456,6 @@ export class Builder {
   private show(st: BuildState) {
     this.st = st;
     if (st.catalog_version !== CATALOG_VERSION && !this.fetchingCatalog) {
-      // the builder made a new kind of object or floor: learn how it looks, then draw again, view kept
       this.fetchingCatalog = true;
       void loadCatalog().finally(() => (this.fetchingCatalog = false)).then(() => {
         if (this.st?.world) this.scene.redraw(this.st.world, false);
@@ -486,19 +469,16 @@ export class Builder {
     }
     this.scene.editRooms = st.rooms ?? []; // before redrawing, so the picked room's outline has its new size
     if (st.world && st.version !== this.drawn) {
-      // fit the view the first time and whenever the map changes size; otherwise leave it where you put it
       const size = `${st.world.room.width}x${st.world.room.height}`;
       this.scene.redraw(st.world, this.drawn < 0 || size !== this.size);
       this.size = size;
       this.drawn = st.version;
     }
-    // you can move things by hand while the agent isn't working on the draft
     this.scene.editing = !!st.world && !st.running;
     this.scene.editRooms = st.rooms ?? [];
     $("bPalette").hidden = !this.scene.editing;
     if (!$("bPalette").hidden) this.renderPalette();
     if (st.running) this.scene.pick({});
-    // keep asking for news while the agent works
     window.clearInterval(this.timer);
     if (st.running) this.timer = window.setInterval(() => api.build.state().then((s) => this.show(s)).catch(() => {}), 1000);
 
@@ -518,7 +498,6 @@ export class Builder {
       : st.world ? "Ask for a change (\"make Maya more guarded\"), or drag things on the map yourself"
       : "Describe the moment (Enter to send, Shift+Enter for a new line)";
 
-    // chat and edits, in the order they happened
     const items: string[] = [];
     let si = 0;
     const steps = st.steps;
@@ -555,7 +534,6 @@ export class Builder {
       const w = st.world?.characters.find((x) => x.id === id);
       return w ? faceSVG(w.looks, color) : "";
     };
-    // person cards, you first; each has a face editor (the same looks the builder agent sets)
     const open = new Set([...$("bPeople").querySelectorAll<HTMLDetailsElement>("details[open]")].map((d) => d.dataset.id));
     const people = [...st.draft.characters].sort((a, b) => Number(!!b.is_player) - Number(!!a.is_player));
     // not while you're typing in a card: drawing it again would throw away what you typed
@@ -584,7 +562,6 @@ export class Builder {
     }).join("");
     if (!typing) $("bPeople").innerHTML = html;
     this.wirePersonForms();
-    // one card open at a time
     for (const d of $("bPeople").querySelectorAll<HTMLDetailsElement>("details"))
       d.ontoggle = () => { if (d.open) for (const o of $("bPeople").querySelectorAll<HTMLDetailsElement>("details")) if (o !== d) o.open = false; };
     for (const box of $("bPeople").querySelectorAll<HTMLElement>(".faceedit")) {
@@ -608,8 +585,6 @@ export class Builder {
   }
 }
 
-/** When a routine happens, in words: "every 40 min, from 19:45", "at 19:45". */
-/** When a situation holds, in words: "near the TV (on), with Jordan". */
 function situationWhen(b: Situation): string {
   return [b.near ? `near ${b.near}${b.state ? ` (${b.state})` : ""}` : "", b.person ? `with ${b.person}` : "",
     b.area ? `in the ${b.area}` : "", b.crowd ? `${b.crowd}+ others around` : "", b.alone ? "alone" : ""]

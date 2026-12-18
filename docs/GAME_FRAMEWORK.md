@@ -2,7 +2,7 @@
 
 How to build every idea in docs/GAME.md (heists, the hitman party, detective, the campaign, rehearsals as levels)
 without writing each one in code. A mode, a job and a campaign are data. A small layer of code reads that data and
-runs it on the engine. Written 2026-12-17; nothing here is built yet.
+runs it on the engine. Written 2026-12-17; part of it is built, see "What's built" below.
 
 ## Three layers
 
@@ -239,6 +239,25 @@ after an engine change shows up here before a player finds it.
 
 A new idea should be new content first. Only when content can't say it does the rules layer get a new block, and
 that block is written once and works for every job after.
+
+## What's built: `rules.py` (not wired into the game yet)
+
+The rules layer only reads and judges the world; it never decides what a person does. Whether Dolores hands over
+her keycard is hers to decide, from who she is and what she knows (the scene's model). If people are too easily
+talked into things, fix how they're played, not by adding a rule here. So a trigger or Director change can only end
+the run, fire a scene event, set a flag, set an object's state, or move a routine's time.
+
+A condition is a dict with one block, combined with `all`, `any` and `not`. `believes` asks a small model (`pick.py`)
+for yes / no / unsure from what that person knows, and the answer is kept per person, claim and what they knew, so
+the same question costs one call. A job with a block that doesn't exist is refused when it loads. Words starting
+with `$` are filled in: `$player`, `$self` (the person being measured) and the job's own roles (`$culprit`). The
+last ending has no `if`, so every run ends with one.
+
+A job's map and cast are made with the game's own builder, from a description written the way a player would ask:
+`cd backend && uv run python games/build_job.py bank` (or `detective`). The builder runs in a private backend
+(eval/replay's), answers its own questions from the description, and saves scenario.json, map.png and builder.json
+(its chat, steps and problems) in `games/built/<job>/`. Kinds it makes and its gap reports go there too, never into
+your own catalog. The job is then edited by hand on top.
 
 ## Where it would live
 

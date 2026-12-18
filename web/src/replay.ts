@@ -1,7 +1,4 @@
-// The replay page. Two views:
-// - an episode: its moments (one line each, with how they did), the chosen pictures of each place, the run buttons
-// - a moment (?case=s1e1&moment=...): the result first (where the runs landed, what failed), everything else folded
-// The data comes from replay's server (replay/server.py); see replay/DESIGN.md for what it all means.
+// The replay page: an episode's moments, or one moment (?case=s1e1&moment=...); see replay/DESIGN.md.
 import "./style.css";
 import "./replay.css";
 import { drawPreview, type MapPreview, type CastMember } from "./preview";
@@ -12,7 +9,7 @@ const $ = (id: string) => document.getElementById(id)!;
 const params = new URLSearchParams(location.search);
 let caseId = params.get("case") ?? "";
 let momentId = params.get("moment") ?? "";
-let setupOpen = ""; // the setup whose runs are shown
+let setupOpen = "";
 let data: any = null;
 let poll = 0;
 
@@ -45,7 +42,6 @@ window.onpopstate = () => {
   refresh();
 };
 
-// ---------------------------------------------------------------- left: the episodes
 
 async function loadCases() {
   let cases: any[];
@@ -94,7 +90,6 @@ function runBar(moment = ""): string {
   </div>`;
 }
 
-// ---------------------------------------------------------------- an episode
 
 function episodePage(): string {
   const d = data;
@@ -120,7 +115,6 @@ function episodePage(): string {
     ${logHTML()}`;
 }
 
-// places with chosen pictures come first; the others (no moment tested there yet) are folded
 function placesHTML(): string {
   const used = data.places.filter((p: any) => p.chosen.length || p.description);
   const rest = data.places.filter((p: any) => !used.includes(p));
@@ -129,7 +123,6 @@ function placesHTML(): string {
     ${rest.length ? fold(`Other places <span class="muted">(${rest.length}, pictures found but not chosen yet)</span>`, rest.map(placeHTML).join(""), "other-places") : ""}</section>`;
 }
 
-// "Same night, same bar, but this time Tricia's laptop died this afternoon. She..." -> "Tricia's laptop died this afternoon"
 function setupName(st: any): string {
   if (st.id === "base") return "As it really was";
   const t = (st.change || st.id).replace(/^.*?\bbut (this time,?\s*)?/i, "").split(/(?<=[a-z])\.\s/)[0].replace(/\.$/, "");
@@ -137,7 +130,6 @@ function setupName(st: any): string {
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 
-// a new reaction's label from the judge: "angry_stays_demands_accountability: Furious and..." -> "angry, stays, demands accountability"
 function newName(label: string): string {
   const head = label.replace(/^new: /, "").split(":")[0];
   return head.includes(" ") ? head : head.replace(/_/g, " ");
@@ -148,7 +140,6 @@ function reactionName(r: any, id: string, newLabel = ""): string {
   return r?.reactions?.find((x: any) => x.id === id)?.label ?? id;
 }
 
-// one plain sentence: what the runs mostly did, whether the real reaction came up, whether changing the setup worked
 function headline(r: any, others: string): string {
   const s = r.summary;
   const all: string[] = r.setups.flatMap((st: any) => st.landed);
@@ -163,7 +154,6 @@ function headline(r: any, others: string): string {
     + (s.variants ? `Changing the situation made her react the intended way in ${s.steered} of ${s.variants} setups.` : "");
 }
 
-// ", though 3 tries made one of its moves" from the beat-by-beat rows
 function realBeats(r: any): string {
   const row = r.beats?.find((b: any) => b.source === "real");
   if (!row) return "";
@@ -202,7 +192,6 @@ function logHTML(): string {
   return `<section>${fold("Log", `<pre class="log">${esc(data.log.join("\n")) || "Nothing run yet."}</pre>`, "log")}</section>`;
 }
 
-// ---------------------------------------------------------------- a moment
 
 function momentPage(m: any): string {
   const mo = m.moment;
@@ -260,7 +249,6 @@ function stepsHTML(m: any): string {
   return `<section><h3>Progress</h3><div class="steps">${have.map(([t, ok]) => `<span class="${ok ? "pos" : "muted"}">${ok ? "✓" : "○"} ${t}</span>`).join("")}</div></section>`;
 }
 
-// the main result: one row per setup, one column per known reaction, a dot per run
 function landedHTML(m: any, r: any): string {
   const news: string[] = r.summary.new;
   const cols = [...r.reactions.map((x: any) => ({ id: x.id, label: x.label, real: x.source === "real", isNew: false })),
@@ -280,7 +268,6 @@ function landedHTML(m: any, r: any): string {
 
 const STRENGTH: Record<string, string> = { same_words: "same words", same_meaning: "same meaning", same_move: "same move" };
 
-// each known reaction as its beats in order: how many tries hit each beat, inside the window
 function beatsHTML(r: any, player: string): string {
   const name = (id: string) => setupName(r.setups.find((st: any) => st.id === id) ?? { id });
   const rows = r.beats.map((x: any) => {
@@ -313,7 +300,6 @@ function beatsHTML(r: any, player: string): string {
     <div class="beats">${rows}</div></section>`;
 }
 
-// line number (1-based) -> the show beats that line was matched with
 function lineMatches(m: any, r: any): Map<number, any[]> {
   const out = new Map<number, any[]>();
   for (const row of m.report?.beats ?? []) {
@@ -342,7 +328,6 @@ function matchTag(x: any): string {
     <span class="muted">· ${esc(STRENGTH[h.strength] ?? h.strength)}${h.tone ? `, ${esc(h.tone)}` : ""}${h.hit ? "" : ` · doesn't count: ${esc(why(h, b))}`}</span></div>`;
 }
 
-// what the runs say about the game, and what to change: each proposal folded, its title visible
 function insightsHTML(x: any, val: any): string {
   const ev = (e: any) => `<li>${e.setup ? `<span class="muted">${esc(e.setup === "base" ? "as it really was" : e.setup)}${e.run ? `, try ${e.run}` : ""}:</span> ` : ""}“${esc(e.quote)}”</li>`;
   const tested = (n: number) => {
@@ -370,7 +355,6 @@ function insightsHTML(x: any, val: any): string {
     ${items}</section>`;
 }
 
-// one other situation: what it is, and, once validated, whether the problem showed up in our game
 function exampleHTML(o: any, v: any): string {
   if (typeof o === "string") return `<div class="ex">${esc(o)}</div>`;  // insights written before examples were built
   const res = !v ? `<span class="muted">not tested yet</span>`
@@ -509,7 +493,6 @@ function list(title: string, items: string[], cls = ""): string {
   return items?.length ? `<h4 class="${cls}">${title}</h4><ul>${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "";
 }
 
-// ---------------------------------------------------------------- events
 
 function wire(m: any) {
   for (const b of document.querySelectorAll<HTMLElement>(".mrow")) b.onclick = () => go(caseId, b.dataset.moment!);

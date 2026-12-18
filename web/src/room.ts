@@ -1,8 +1,4 @@
-// The world view: ground, building, furniture, characters, speech bubbles. Full screen, with a
-// camera you can drag and zoom. Draws whatever state the backend sends; holds no game logic.
-//
-// Mouse: right-click floor = walk there · right-click a person or object = action menu ·
-// left-click a person = inspect · drag = look around.
+// The world view (Phaser): draws the state the backend sends; holds no game logic.
 
 import { CATALOG_VERSION, drawObject, hasStates, inWall, KINDS, loadCatalog, TILES, type Where } from "./catalog";
 import Phaser from "phaser";
@@ -16,7 +12,7 @@ const DIM = 0.18; // older speech bubbles fade back so the newest line stands ou
 const TEXT_RES = DPR * 2; // text stays sharp when zoomed in
 const STEP_MS = 160; // animation time per tile walked
 
-const WALL = 0x4a453d; // warm dark stone
+const WALL = 0x4a453d;
 const MARGIN = 60; // tiles of plain ground drawn past the edge of the map, so it doesn't end in a void
 
 interface Pawn {
@@ -27,7 +23,7 @@ interface Pawn {
   thinking: Phaser.GameObjects.Text;
   walking?: Phaser.Tweens.Tween;
   tile: Tile;
-  hands: Phaser.GameObjects.Container; // what they hold, drawn small at their sides
+  hands: Phaser.GameObjects.Container;
   handsKey: string; // what's drawn there now, so it's only redrawn when it changes
 }
 
@@ -36,11 +32,9 @@ const center = (x: number, y: number): [number, number] => [x * TILE + TILE / 2,
 
 export type EditPick = { furniture?: Furniture; person?: string; room?: string };
 export interface EditRoom { name: string; x: number; y: number; w: number; h: number; floor: string; outside: boolean }
-/** creative mode: what a left-drag does. room = drag a rectangle; floor/wall/erase = paint tiles; door = click a wall */
 export type Brush = { kind: "room" | "floor" | "wall" | "erase" | "door"; floor?: string } | null;
 const GROUND = { floor: "", area: "", wall: false };
 
-/** what a tile is, from the map's tile grid */
 export function cellAt(world: World, x: number, y: number) {
   const r = world.room;
   if (x < 0 || y < 0 || x >= r.width || y >= r.height) return GROUND;
@@ -54,15 +48,14 @@ export class RoomScene extends Phaser.Scene {
   private newest: Phaser.GameObjects.Container | null = null;
   private doors = new Map<string, Phaser.GameObjects.Graphics>();
   private things = new Map<string, { g: Phaser.GameObjects.Graphics; x: number; y: number; x0: number; y0: number; look: string }>();
-  private changed = new Map<string, Tile>(); // floor tiles changed this turn, not yet repainted
+  private changed = new Map<string, Tile>();
   private followers = new Map<string, string[]>(); // person id -> objects they push this turn
   private floorFix?: Phaser.GameObjects.Graphics;
   private lastRoom?: World["room"];
-  private walksEnd = 0; // when the last walk now playing ends (scene time, ms)
+  private walksEnd = 0;
   private hover?: Phaser.GameObjects.Graphics;
   private world?: World;
-  // every object as the map shows it now (on the map, in hands, inside things): during playback, as of the last
-  // line shown; after it, as the turn ended. Pushed ones are left out: they follow whoever pushes them.
+  // pushed objects are left out: they follow whoever pushes them
   private shown = new Map<string, Thing>();
   private drawnScenario = "";
   private selected = "";
@@ -70,7 +63,6 @@ export class RoomScene extends Phaser.Scene {
   private userZoom = 1;
   private drag = { down: false, moved: false, x: 0, y: 0 };
   onSelect: (id: string) => void = () => {};
-  // the builder's hand editing: left-drag furniture or people to move them, click to pick
   editing = false;
   onEditPick: (what: EditPick) => void = () => {};
   onEditDrop: (what: EditPick, tile: Tile) => void = () => {};
@@ -78,13 +70,10 @@ export class RoomScene extends Phaser.Scene {
   onEditNewRoom: (r: Rect) => void = () => {};
   onEditPaint: (tiles: Tile[], start: Tile) => void = () => {};
   onEditDoor: (tile: Tile) => void = () => {};
-  /** set by the builder's tool bar */
   brush: Brush = null;
   private stroke: Map<string, Tile> | null = null;
   private strokeStart: Tile = [0, 0];
-  /** where the draft's rooms are (from the builder), for picking and resizing them */
   editRooms: EditRoom[] = [];
-  /** set by the palette: the next click places this piece of furniture */
   placing: { kind: string; w: number; h: number } | null = null;
   private grab: { furniture?: Furniture; person?: string; off: Tile; at: Tile; moved: boolean } | null = null;
   private drawing: { from: Tile; to: Tile } | null = null;
@@ -95,13 +84,10 @@ export class RoomScene extends Phaser.Scene {
   onMenu: (tile: Tile, screenX: number, screenY: number) => void = () => {};
   onReady: () => void = () => {};
   onLineShown: (line: LogLine) => void = () => {};
-  /** ended=true when the lines played to the end, false when they were cut short. */
   onPlaybackDone: (ended: boolean) => void = () => {};
-  /** the floors changed (which one is shown, who's on each): for the floor buttons */
   onFloors: () => void = () => {};
-  /** the floor shown ("" the ground floor). Floors are blocks of the grid side by side; one is shown at a time. */
   viewFloor = "";
-  private playerFloor = ""; // the player's floor when the view last followed them
+  private playerFloor = "";
   private covers?: Phaser.GameObjects.Graphics;
   private timers: { at: number; run: () => void; t: Phaser.Time.TimerEvent }[] = [];
 
@@ -159,10 +145,7 @@ export class RoomScene extends Phaser.Scene {
     this.showLines(newLines, Math.min(longestWalk, 1500));
   }
 
-  // ---------------------------------------------------------------- things that change during play
 
-  /** Floors that changed this turn (grass that got mowed): each is repainted when someone walks onto it,
-   * and the rest once everyone has arrived. */
   private updateFloor(world: World) {
     const prev = this.lastRoom;
     if (!prev || !this.floorFix) return;
@@ -178,8 +161,6 @@ export class RoomScene extends Phaser.Scene {
     this.floorFix.lineStyle(1, 0x000000, 0.06).strokeRect(x * TILE, y * TILE, TILE, TILE);
   }
 
-  /** Objects added, removed or moved this turn. One that ends right behind someone who walked was pushed or
-   * carried: it follows them step by step. */
   private updateThings(world: World) {
     const now = new Set(world.room.furniture.filter((f) => !hasStates(f.kind)).map((f) => f.id));
     for (const [id, t] of this.things) if (!now.has(id)) { t.g.destroy(); this.things.delete(id); }
@@ -203,7 +184,6 @@ export class RoomScene extends Phaser.Scene {
     this.tweens.add({ targets: t.g, x: (x - t.x0) * TILE, y: (y - t.y0) * TILE, duration: animate ? STEP_MS : 0 });
   }
 
-  /** Show nothing (the builder before there's a place). */
   blank() {
     this.children.removeAll(true);
     this.pawns.clear();
@@ -215,7 +195,6 @@ export class RoomScene extends Phaser.Scene {
     this.drawnScenario = "";
   }
 
-  /** Draw a world from scratch (the builder's draft changes its map, not just who's where). */
   redraw(world: World, fit = true) {
     this.drawnScenario = "";
     this.keepCamera = !fit;
@@ -229,7 +208,7 @@ export class RoomScene extends Phaser.Scene {
     for (const [pid, p] of this.pawns) p.ring.setVisible(pid === id);
   }
 
-  /** Center on someone: first show their floor (so the camera doesn't pan onto a covered one), then pan. */
+  /** Shows their floor first, so the camera doesn't pan onto a covered one. */
   focus(id: string) {
     const p = this.pawns.get(id);
     if (!p) return;
@@ -244,14 +223,13 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  /** Where a tile's center is on screen, in CSS pixels (used by tests). */
+  /** Used by tests. */
   tileToScreen([x, y]: Tile): [number, number] {
     const cam = this.cameras.main;
     const [wx, wy] = center(x, y);
     return [((wx - cam.worldView.x) * cam.zoom) / DPR, ((wy - cam.worldView.y) * cam.zoom) / DPR];
   }
 
-  // ---------------------------------------------------------------- camera and mouse
 
   private tileAt(p: Phaser.Input.Pointer): Tile {
     const pt = this.cameras.main.getWorldPoint(p.x, p.y);
@@ -287,7 +265,6 @@ export class RoomScene extends Phaser.Scene {
       if (this.drag.moved) return;
       const tile = this.tileAt(p);
       const ev = p.event as MouseEvent;
-      // right-click: on bare floor, walk there; on a person, object or wall, show what you can do
       if (p.button !== 2 || !this.inLot(tile) || !this.inView(tile)) return; // left-click on a person selects them (handled by the person)
       const person = over.length > 0 || this.world!.characters.some((c) => c.pos[0] === tile[0] && c.pos[1] === tile[1]);
       const thing = this.thingAt(tile);
@@ -310,7 +287,6 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
-  // ---------------------------------------------------------------- hand editing (builder)
 
   private editDown(tile: Tile) {
     if (this.placing) return;
@@ -336,7 +312,6 @@ export class RoomScene extends Phaser.Scene {
     for (const [x, y] of this.stroke.values()) this.hover?.fillRect(x * TILE, y * TILE, TILE, TILE);
   }
 
-  /** true = the editor handled the move (so the camera doesn't pan) */
   private editMove(tile: Tile): boolean {
     if (this.grab) {
       this.moveGrab(tile);
@@ -393,7 +368,6 @@ export class RoomScene extends Phaser.Scene {
       return this.onEditPlace(kind, tile);
     }
     if (this.drag.moved) return;
-    // a click on a thing picks it (startGrab did); on floor, the area it belongs to; outside everything clears the pick
     if (this.thingAt(tile)) return;
     const a = this.world ? cellAt(this.world, tile[0], tile[1]).area : "";
     this.pick(a ? { room: a } : {});
@@ -450,7 +424,6 @@ export class RoomScene extends Phaser.Scene {
     if (g.moved) this.onEditDrop(what, g.at);
   }
 
-  /** Outline what the editor has picked (furniture or a person); {} clears it. */
   pick(what: EditPick) {
     this.picked = what.furniture ? `f:${what.furniture.id}` : what.person ? `p:${what.person}`
       : what.room ? `r:${what.room}` : "";
@@ -458,7 +431,6 @@ export class RoomScene extends Phaser.Scene {
     this.drawPicked();
   }
 
-  /** Things the builder chat is about besides the pick ("f:sofa", "p:sam", "r:kitchen"): outlined thinner. */
   marked: string[] = [];
 
   drawPicked() {
@@ -490,7 +462,6 @@ export class RoomScene extends Phaser.Scene {
     return !this.world.room.furniture.some((f) => inWall(f.kind) && x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
-  /** The object on a tile; a mug on a table, not the table. */
   private thingAt([x, y]: Tile) {
     const here = (this.world?.room.furniture ?? []).filter((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
     return here.find((f) => KINDS[f.kind]?.on_top) ?? here[0];
@@ -503,21 +474,18 @@ export class RoomScene extends Phaser.Scene {
     if (!this.inLot(tile)) return;
     const f = this.thingAt(tile);
     if (f && !inWall(f.kind)) {
-      // outline the whole object: right-click it for what you can do with it
       g.lineStyle(2, 0xd9b04f, 0.8).strokeRoundedRect(f.x * TILE + 1, f.y * TILE + 1, f.w * TILE - 2, f.h * TILE - 2, 6);
     } else {
       g.lineStyle(2, 0xffffff, this.isWall(tile) ? 0.25 : 0.55).strokeRoundedRect(tile[0] * TILE + 3, tile[1] * TILE + 3, TILE - 6, TILE - 6, 6);
     }
   }
 
-  // ---------------------------------------------------------------- floors (docs/FLOORS.md)
+  // floors: see docs/FLOORS.md
 
-  /** The floor a tile belongs to (undefined: the ground floor). */
   floorAt([x, y]: Tile): Floor | undefined {
     return this.world?.room.floors?.find((f) => x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h);
   }
 
-  /** Floors to show buttons for, top first, with how many people are on each. */
   floors(): { name: string; level: number; people: number }[] {
     const w = this.world;
     if (!w?.room.floors?.length) return [];
@@ -527,7 +495,6 @@ export class RoomScene extends Phaser.Scene {
     }));
   }
 
-  /** Show another floor. The camera stays over the same spot of the house, as if looking up or down. */
   showFloor(name: string) {
     if (name === this.viewFloor) return this.onFloors();
     const origin = (n: string) => {
@@ -543,7 +510,6 @@ export class RoomScene extends Phaser.Scene {
     this.onFloors();
   }
 
-  /** One floor at a time: everything but the shown floor is covered (in the builder, nothing is). */
   private drawCovers() {
     const g = this.covers, w = this.world;
     if (!g || !w) return;
@@ -564,7 +530,6 @@ export class RoomScene extends Phaser.Scene {
     g.fillRect(x0, fy0, fx0 - x0, fy1 - fy0).fillRect(fx1, fy0, x1 - fx1, fy1 - fy0);
   }
 
-  /** Is this tile on the floor being shown? Clicks elsewhere are on a covered floor. */
   private inView(tile: Tile) {
     return !this.world?.room.floors?.length || this.editing || (this.floorAt(tile)?.name ?? "") === this.viewFloor;
   }
@@ -604,12 +569,10 @@ export class RoomScene extends Phaser.Scene {
     const set = cell.floor || world.room.areas.find((ar) => ar.name === a)?.floor;
     const kind = set ? TILES[set] : undefined;
     if (kind) {
-      // a floor named in the catalog: stripes (mowed grass) run along the rows
       const c = Phaser.Display.Color.HexStringToColor(kind.stripe && y % 2 ? kind.stripe : kind.color);
       return kind.stripe ? c.color : odd ? c.color : c.darken(3).color;
     }
     if (set) {
-      // the scenario's colour, with a faint checker so tiles stay readable
       const c = Phaser.Display.Color.HexStringToColor(set);
       return odd ? c.color : c.darken(3).color;
     }
@@ -625,9 +588,7 @@ export class RoomScene extends Phaser.Scene {
   private drawWorld(world: World) {
     const { width, height } = world.room;
     const g = this.add.graphics();
-    // past the edge of the map: flat, darker ground with nothing on it
     g.fillStyle(0x4f5c37).fillRect(-MARGIN * TILE, -MARGIN * TILE, (width + 2 * MARGIN) * TILE, (height + 2 * MARGIN) * TILE);
-    // a shadow under every wall, so buildings stand up off the grass (the tiles drawn next cover most of it)
     g.fillStyle(0x000000, 0.25);
     for (let y = 0; y < height; y++)
       for (let x = 0; x < width; x++) if (cellAt(world, x, y).wall) g.fillRect(x * TILE + 8, y * TILE + 10, TILE, TILE);
@@ -640,7 +601,6 @@ export class RoomScene extends Phaser.Scene {
         if (area === "street" && this.areaAt(world, x, y - 1) === "street" && this.areaAt(world, x, y + 1) === "street" && x % 3 === 0)
           g.fillStyle(0xe8d36a).fillRect(x * TILE + 8, y * TILE + TILE / 2 - 2, TILE - 16, 4);
       }
-    // open air on an upper floor: the floor below, faded, as if looking down past the edge
     for (const f of world.room.floors ?? [])
       for (let y = f.y; y < f.y + f.h; y++)
         for (let x = f.x; x < f.x + f.w; x++) {
@@ -649,8 +609,8 @@ export class RoomScene extends Phaser.Scene {
           g.fillStyle(0x16181c).fillRect(x * TILE, y * TILE, TILE, TILE);
           g.fillStyle(cellAt(world, bx, by).wall ? WALL : this.floorColor(world, bx, by), 0.35).fillRect(x * TILE, y * TILE, TILE, TILE);
         }
-    g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE); // edge of the map
-    this.floorFix = this.add.graphics().setDepth(0.5); // floors changed during play (mowed grass)
+    g.lineStyle(2, 0x000000, 0.25).strokeRect(0, 0, width * TILE, height * TILE);
+    this.floorFix = this.add.graphics().setDepth(0.5);
     for (const f of world.room.furniture) if (!hasStates(f.kind)) this.drawFurniture(f);
     const labelled = new Set<string>();
     // area names, faint on the floor (not the lawn, which is everywhere)
@@ -663,7 +623,6 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  /** Something whose look depends on its state (a door, open or closed): its own layer, drawn again on change. */
   private drawStateful(f: Furniture) {
     let g = this.doors.get(f.id);
     if (!g) {
@@ -673,7 +632,6 @@ export class RoomScene extends Phaser.Scene {
     g.clear();
     let at: Where = { state: f.state };
     if (inWall(f.kind)) {
-      // a door in a wall that runs left-right is drawn flat; in a wall that runs up-down, upright
       const bld = this.world!.room.building;
       const solid = (tx: number, ty: number) =>
         this.isWall([tx, ty]) || this.world!.room.furniture.some((o) => ["wall", "glass", "window"].includes(o.kind) && tx >= o.x && tx < o.x + o.w && ty >= o.y && ty < o.y + o.h);
@@ -691,10 +649,7 @@ export class RoomScene extends Phaser.Scene {
     this.things.set(f.id, { g, x: f.x, y: f.y, x0: f.x, y0: f.y, look: lookKey(f) });
   }
 
-  // ---------------------------------------------------------------- characters
 
-  /** Put a character where the backend says, walking along their path. Returns walk time in ms.
-   * hold: draw them but leave them where they are (a line later this turn walks them). */
   private placePawn(c: Character, animate: boolean, hold = false): number {
     let p = this.pawns.get(c.id);
     if (!p) {
@@ -710,7 +665,6 @@ export class RoomScene extends Phaser.Scene {
     return this.walkPawn(p, route, animate);
   }
 
-  /** Walk a pawn tile by tile along a route. Returns walk time in ms. */
   private walkPawn(p: Pawn, route: [number, number][], animate = true): number {
     if (!route.length) return 0;
     const start = p.tile;
@@ -719,14 +673,13 @@ export class RoomScene extends Phaser.Scene {
     let i = 0;
     const pushed = this.followers.get(p.id) ?? [];
     const step = () => {
-      if (i > 0) this.repaint(...route[i - 1]); // the floor they just reached (mowed grass)
+      if (i > 0) this.repaint(...route[i - 1]);
       if (i >= route.length) return;
       if (i > 0) for (const id of pushed) this.moveThing(id, ...route[i - 1], animate); // one tile behind
       const from = i > 0 ? route[i - 1] : start;
       const to = route[i++];
       const [x, y] = center(...to);
       if (Math.abs(to[0] - from[0]) + Math.abs(to[1] - from[1]) > 1 && this.floorAt(to) !== this.floorAt(from)) {
-        // up or down the stairs: they arrive on the other floor at once, and the view follows the player
         p.root.setPosition(x, y);
         if (p.id === this.playerId) this.showFloor((this.playerFloor = this.floorAt(to)?.name ?? ""));
         else this.onFloors();
@@ -740,7 +693,6 @@ export class RoomScene extends Phaser.Scene {
     return route.length * STEP_MS;
   }
 
-  /** After the lines: everyone walks the rest of the way to where they end up this turn. */
   private settle() {
     for (const c of this.world?.characters ?? []) this.placePawn(c, true);
     if (this.world) { // anything the lines didn't show (skipped, or changed after the last line): as the turn ended
@@ -757,7 +709,6 @@ export class RoomScene extends Phaser.Scene {
     const mine = me ? this.floorAt(me.pos)?.name ?? "" : "";
     if (me && mine !== this.playerFloor) this.showFloor(mine);
     this.playerFloor = mine;
-    // once everyone has stopped walking: floors nobody walked onto, and objects not yet where they ended up
     this.time.delayedCall(Math.max(0, this.walksEnd - this.time.now) + 50, () => {
       for (const [x, y] of [...this.changed.values()]) this.repaint(x, y);
       for (const f of this.world?.room.furniture ?? []) {
@@ -767,19 +718,15 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
-  /** The kind to draw a held thing as: its own, or (for "a dinner roll" someone brought out, a plain "thing"
-   * until then) the kind drawn for it since, before the next turn makes it that kind. "" if there's none yet. */
   private heldKind(t: { kind: string; label: string }): string {
     if (KINDS[t.kind] && !(t.kind === "thing" && t.label)) return t.kind;
     const n = t.label.toLowerCase().replace(/^(a|an|some|the)\s+/, "").trim();
     if (KINDS[n]) return n;
-    return Object.keys(KINDS).find((k) => KINDS[k].aliases?.includes(n)) ?? ""; // drawn as a kind it's another name for
+    return Object.keys(KINDS).find((k) => KINDS[k].aliases?.includes(n)) ?? "";
   }
 
   private catalogTimer?: Phaser.Time.TimerEvent;
 
-  /** While someone holds a thing the catalog can't draw, the backend is drawing it: check every few seconds
-   * (for two minutes at most), then show it. */
   private watchCatalog() {
     const waiting = () => [...this.shown.values()].some((t) => t.held_by && !this.heldKind(t));
     if (this.catalogTimer || !waiting()) return;
@@ -799,8 +746,6 @@ export class RoomScene extends Phaser.Scene {
     });
   }
 
-  /** Show what a line changed: an object taken off the map, put down, moved, switched on, or finished; and what
-   * everyone holds. */
   private applyChanges(changes: ObjectChange[]) {
     if (!changes.length) return;
     for (const c of changes) {
@@ -808,7 +753,7 @@ export class RoomScene extends Phaser.Scene {
       else this.shown.delete(c.id);
       const f = c.after && onMap(c.after) ? c.after : null;
       if (f && hasStates(f.kind)) { this.drawStateful(f); continue; }
-      if (!f) { // off the map now (in someone's hands, in the bin, gone)
+      if (!f) {
         this.things.get(c.id)?.g.destroy();
         this.things.delete(c.id);
         this.doors.get(c.id)?.destroy();
@@ -822,8 +767,6 @@ export class RoomScene extends Phaser.Scene {
     for (const p of this.pawns.values()) this.drawHands(p);
   }
 
-  /** What someone holds, drawn small at their sides from the object's own look: the first in the right hand,
-   * the second in the left. */
   private drawHands(p: Pawn) {
     const held = [...this.shown.values()].filter((t) => t.held_by === p.id);
     const key = held.map((t) => `${t.id}:${this.heldKind(t)}:${t.state}:${t.condition}`).join("|");
@@ -835,7 +778,6 @@ export class RoomScene extends Phaser.Scene {
       const w = Math.max(1, t.w), h = Math.max(1, t.h);
       const kind = this.heldKind(t);
       drawObject(g, kind || t.kind, kind === t.kind || !kind ? t.label : "", (-w * TILE) / 2, (-h * TILE) / 2, w, h, TILE, { state: t.state });
-      // small things (an apple, a mug) at about their size on the map; bigger ones shrunk to fit by the body
       const size = w * h === 1 ? 0.9 : 0.5 / Math.max(w, h);
       const item = this.add.container(i === 0 ? 19 : -19, 8, [g]).setScale(size);
       if (/eaten|bitten|half/.test(t.condition)) item.setAlpha(0.75);
@@ -849,7 +791,6 @@ export class RoomScene extends Phaser.Scene {
 
     const shadow = this.add.graphics();
     shadow.fillStyle(0x000000, 0.2).fillEllipse(0, 18, 34, 10);
-    // a plain figure until their portrait is ready (it's drawn from their looks once, then reused)
     const g = this.add.graphics();
     g.fillStyle(hex(c.color)).fillRoundedRect(-13, -2, 26, 20, 8);
     g.fillStyle(hex(c.looks?.skin_hex || "#f0c896")).fillCircle(0, -10, 10);
@@ -857,7 +798,6 @@ export class RoomScene extends Phaser.Scene {
     this.withFace(c, (key) => {
       if (!body.active) return;
       g.destroy();
-      // animals come in sizes; people are all drawn the same size
       const animal = !!c.looks.species && c.looks.species !== "person";
       const px = animal ? { small: 30, medium: 36, large: 42 }[c.looks.size ?? ""] ?? 36 : 46;
       body.add(this.add.image(0, 20 - px / 2 - 3, key).setDisplaySize(px, px));
@@ -879,7 +819,6 @@ export class RoomScene extends Phaser.Scene {
     return { id: c.id, root, moodBar, ring, thinking, tile: c.pos, hands, handsKey: "" };
   }
 
-  /** Make (once) a texture of this person's portrait, then call back with its key. */
   private withFace(c: Character, done: (key: string) => void) {
     if (!c.looks) return;
     const l = c.looks;
@@ -902,14 +841,12 @@ export class RoomScene extends Phaser.Scene {
     p.moodBar.fillStyle(color).fillRect(-16, -30, 32 * m, 5);
   }
 
-  // ---------------------------------------------------------------- speech
 
   private showLines(lines: LogLine[], startDelay: number) {
     this.stopPlayback(false);
     for (const b of this.bubbles.values()) b.destroy();
     this.bubbles.clear();
     for (const p of this.pawns.values()) p.root.setDepth(10);
-    // this turn's lines appear one after another, like people taking turns
     let delay = startDelay;
     const schedule = (run: () => void) => {
       const entry = { at: delay, run, t: this.time.delayedCall(delay, () => { run(); this.timers = this.timers.filter((x) => x !== entry); }) };
@@ -917,7 +854,6 @@ export class RoomScene extends Phaser.Scene {
     };
     for (const line of lines) {
       const p = line.speaker ? this.pawns.get(line.speaker) : undefined;
-      // they walk over first, then the line plays
       if (p && line.walk && line.walk.length > 1) {
         const route = line.walk;
         schedule(() => this.walkPawn(p, route));
@@ -944,7 +880,6 @@ export class RoomScene extends Phaser.Scene {
     schedule(() => { this.settle(); this.onPlaybackDone(true); });
   }
 
-  /** Stop playing this turn's lines. finish=true shows the rest at once (as text, not bubbles). */
   stopPlayback(finish = true) {
     const rest = [...this.timers];
     this.timers = [];
@@ -955,10 +890,9 @@ export class RoomScene extends Phaser.Scene {
     }
   }
 
-  /** A dimmed bubble under the mouse shows at full strength (and on top) until the mouse leaves it. */
   private hoverBubbles(x: number, y: number) {
     for (const [p, b] of this.bubbles) {
-      if (b === this.newest) continue; // the newest line is always clear
+      if (b === this.newest) continue;
       const over = b.getBounds().contains(x, y);
       if (over && !b.getData("lifted")) {
         b.setData("lifted", true).setAlpha(1);
@@ -971,8 +905,7 @@ export class RoomScene extends Phaser.Scene {
   }
 
   private bubble(p: Pawn, text: string, isAction: boolean) {
-    this.bubbles.get(p)?.destroy(); // one bubble per person: the newest replaces the last
-    // older bubbles from other people fade back, so the newest line is the one you read
+    this.bubbles.get(p)?.destroy();
     for (const [other, b] of this.bubbles) if (other !== p) { b.setAlpha(DIM); other.root.setDepth(15); }
     const t = this.add.text(0, 0, text, {
       fontSize: "13px", color: isAction ? "#555" : "#111", fontStyle: isAction ? "italic" : "normal",
@@ -992,15 +925,12 @@ export class RoomScene extends Phaser.Scene {
   }
 }
 
-/** What an object's drawing depends on, besides where it is. */
 function lookKey(f: Furniture) {
   return `${f.kind}|${f.label}|${f.w}|${f.h}`;
 }
 
-/** On the map, not in someone's hands or inside something. */
 const onMap = (t: Thing | Furniture) => !(t as Thing).held_by && !(t as Thing).inside;
 
-/** Every object at the end of a turn, by id, as the backend's log lines describe them (engine.objects). */
 function endObjects(w: World): Map<string, Thing> {
   const all = [...w.room.furniture, ...(w.things ?? [])] as Thing[];
   return new Map(all.filter((t) => !t.carried_by).map((t) => [t.id, t]));

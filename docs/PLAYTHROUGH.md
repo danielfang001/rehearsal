@@ -37,7 +37,10 @@ folder). It fails if the page shows any error.
 
 **It runs its own copy of the app**: an offline backend on port 8100 with an empty temporary save folder, and a
 web server on port 5174. Your own servers (8000 and 5173), your saves in `backend/sessions/` and your scenarios
-in `backend/scenarios/mine/` are never touched, so you can keep playing while it runs.
+in `backend/scenarios/mine/` are never touched, so you can keep playing while it runs. It does this with
+environment variables that move each save folder: `REHEARSAL_SESSIONS` (the game in progress, saved to
+`current.json` after every change and loaded again when the server restarts, and the builder's draft),
+`REHEARSAL_MINE` (your scenarios) and `REHEARSAL_CHARACTERS` (the character library).
 
 Needs Google Chrome. If it isn't in the usual macOS place, set `CHROME=/path/to/chrome`.
 

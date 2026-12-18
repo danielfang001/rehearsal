@@ -1,5 +1,4 @@
-"""Offline checks of the replay stages that don't need Claude: playing a script, the number checks, what a
-variant changed, and the report.
+"""Offline checks of the replay stages that don't need Claude.
 
     cd backend && REHEARSAL_BACKEND=mock uv run pytest ../eval/replay/test_replay.py -q
 """
@@ -70,15 +69,13 @@ def test_play_checks_variants_report(tmp_path):
     assert [c["field"] for c in diff["identity"]] == ["voice"]  # a variant shouldn't change how he talks
     (tmp_path / "no-to-leo" / "identity.json").write_text(json.dumps({"upset": diff}))
 
-    # judge by hand: base runs read as "fine", the upset variant's as "fine" and a new reaction
     for r, closest in zip(runs, ["fine", "fine", "fine", "new"]):
         r["judge"] = {"believable": 4, "believable_why": "", "in_character": True, "character_note": "",
                       "closest": closest, "new_label": "sulks" if closest == "new" else "", "note": ""}
         r["fits"] = stages.check([ck("opinion_change", of="You", lo=-5, hi=20)], r, "You") if closest == "fine" else []
-    # beat by beat: "fine" has two beats, both after the player's first line (step 1)
     steps = stages.step_of_lines(runs[0]["lines"], m.script)
-    assert steps[0] == 1 and max(steps) == 3  # the first line is the player's own (step 1); all 3 steps found, in order
-    first_after = steps.index(1)  # the player's line itself
+    assert steps[0] == 1 and max(steps) == 3
+    first_after = steps.index(1)
     leo = next(i for i, l in enumerate(runs[0]["lines"]) if i > first_after and not l["player"] and l["kind"] == "speech")
     beats = {"fine": [{"id": "1", "what": "says it's fine", "words": "No worries", "after_step": 1, "tone": "warm", "lines": ""},
                       {"id": "2", "what": "changes the subject", "words": "", "after_step": 3, "tone": "neutral", "lines": ""}]}

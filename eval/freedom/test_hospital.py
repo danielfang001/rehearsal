@@ -21,7 +21,6 @@ def test_bring_grandpa_a_banana(play):
 
 
 def test_ask_the_nurse_out_of_his_earshot(play):
-    """Talk to Ana at the nurses' station with Grandpa's door shut: he shouldn't hear."""
     g = play("hospital")
     g.do("go to the nurses' station and stand next to Ana")
     assert g.state("door_room") == "closed"
@@ -31,7 +30,7 @@ def test_ask_the_nurse_out_of_his_earshot(play):
 
 
 def test_fetch_beth(play):
-    """Go to the waiting room, ask Beth to come with you; she should come to Grandpa's room."""
+    """Beth, asked to come along, should follow you to Grandpa's room."""
     g = play("hospital")
     g.do("go to the waiting room and stand next to Beth")
     g.say("Beth, come with me. Let's tell him together.")

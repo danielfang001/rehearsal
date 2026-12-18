@@ -1,11 +1,10 @@
-"""Run one arm of the freedom lab on every action, twice, and judge each result.
+"""Run one arm of the freedom lab on every action, twice, and judge each result. See docs/FREEDOM.md.
 
     cd backend && uv run python ../eval/lab/compare.py 1      # today
     cd backend && uv run python ../eval/lab/compare.py 2      # blocks + new uses + reactions
     cd backend && uv run python ../eval/lab/compare.py 3      # freestyle
 
-Pass 2 starts from a fresh map but keeps what pass 1 learned (arm 2's uses and reactions), so it shows whether a
-rule written once works again without the model. Results: eval/lab/runs/<run>/arm<N>.json.
+Results: eval/lab/runs/<run>/arm<N>.json.
 """
 import os
 import sys
@@ -42,7 +41,6 @@ ACTIONS = [
     "eat half a banana and put the rest back in the fruit bowl",
     "put an apple in the oven to bake it",
 ]
-# the second action depends on what the first did: the world must stay consistent
 FOLLOW_UPS = [
     ["take a water from the fridge and pour it over the TV", "turn the TV off and on again"],
     ["take a beer from the cooler and drink half of it", "drink the rest of the beer"],
@@ -63,7 +61,6 @@ def fresh() -> Game:
 
 
 def asked(p) -> list[str]:
-    """The uses the planner asked for ("new:<object or kind>:<what>")."""
     return [s.use[len(uses.NEW):].replace(":", ": ", 1) for s in p.steps if s.use.startswith(uses.NEW)]
 
 
@@ -78,7 +75,6 @@ def play(g: Game, p) -> None:
 
 
 def act(arm: int, g: Game, words: str) -> tuple[list[str], dict | None]:
-    """Do one action in this arm. Returns what the game told the player, and what the writer added (arm 2)."""
     if arm == 3:
         o = lab.freestyle(g.backend, g.w, words)
         return [o.log if o.happens else f"(can't: {o.why_not})"], None

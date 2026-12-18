@@ -1,11 +1,4 @@
-"""Make a job's map and cast with the game's own builder, from a description, the way a player would ask for it.
-
-    cd backend && uv run python games/build_job.py bank       # writes games/built/bank/
-
-The builder runs in a private backend (eval/replay's Backend), answers its own questions from the description, and
-saves scenario.json, map.png and builder.json (its chat, steps and problems) in games/built/<job>/. Kinds it makes
-and its gap reports go there too, never into your own catalog. Then the job is edited by hand on top.
-"""
+"""Make a job's map and cast with the game's own builder (docs/GAME_FRAMEWORK.md, "What's built")."""
 import os
 import sys
 from pathlib import Path
@@ -71,7 +64,7 @@ def main(job: str) -> None:
     os.environ["REHEARSAL_CATALOG_MINE"] = str(out / "catalog")  # kinds the builder makes stay with the job
     os.environ["REHEARSAL_GAPS"] = str(out / "gaps")
     os.environ["REPLAY_DATA"] = str(HERE / "built")  # where stages prints paths from
-    import stages  # eval/replay: the private backend and the builder loop
+    import stages  # eval/replay; imported here, after the env vars it reads on import
     stages._builder(out, request, SimpleNamespace(before=request, player=player))
 
 

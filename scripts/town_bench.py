@@ -1,10 +1,8 @@
-"""How the game copes with a town-sized map: build one with the builder's own tools, then time everything.
-Background and results: docs/SCALE.md.
+"""How the game copes with a town-sized map. Background and results: docs/SCALE.md.
 
     cd backend && REHEARSAL_BACKEND=mock uv run python ../scripts/town_bench.py <map size> <houses> <people>
     e.g. 200 90 60.  SPLIT=1 also breaks the scene prompt down by part; CALLS=1 counts scenes and calls.
-
-For the test it lifts the 120 x 120 limit and adds tile letters (both break today's game past ~28 houses)."""
+"""
 import inspect, json, random, statistics, sys, time
 from rehearsal import draft, server, state, perception, scenes as scenes_mod, engine, world_map, picture
 from rehearsal.state import Character, World
@@ -71,7 +69,6 @@ room = w.room
 print(f"map {room.width}x{room.height}, houses {built}, furniture {len(room.furniture)}, areas {len(room.areas)}, problems {len(problems)}")
 print(f"look: {len(look):,} chars")
 
-# people: spread over houses and the streets
 rng = random.Random(1)
 walk = [t for t in ((x, y) for y in range(room.height) for x in range(room.width)) if world_map.walkable(room, t)]
 p = w.player()

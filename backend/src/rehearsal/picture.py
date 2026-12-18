@@ -1,6 +1,4 @@
-"""Pictures for the builder agent: the whole map (see_map) and one object (see_object). The text map from `look`
-is exact; a picture shows shape, balance and how things look at a glance. Objects are drawn from their catalog
-looks, as in the game."""
+"""Pictures for the builder agent: the whole map (see_map) and one object (see_object)."""
 
 import io
 
@@ -17,7 +15,6 @@ def _hex(c: str, default=(192, 169, 131)) -> tuple[int, int, int]:
 
 
 def _floor(f: str, row: int = 0) -> tuple[int, int, int]:
-    """A floor's colour: a tile kind's name ("cut grass", striped on every other row) or a colour."""
     if f in TILES:
         t = TILES[f]
         return _hex(t.stripe if t.stripe and row % 2 else t.color)
@@ -25,8 +22,6 @@ def _floor(f: str, row: int = 0) -> tuple[int, int, int]:
 
 
 def png(w: World) -> bytes:
-    """The map: floors, walls, every object drawn from its look in its current state, people as dots (you with a
-    white ring)."""
     from PIL import Image, ImageDraw
     r = w.room
     S = 2  # drawn at twice the size, then shrunk: smooth edges
@@ -48,19 +43,19 @@ def png(w: World) -> bytes:
             col = floor_at(tx, ty)
             d.rectangle([tx * P, ty * P, (tx + 1) * P - 1, (ty + 1) * P - 1], fill=col)
             c = r.cell((tx, ty))
-            if not c.wall and c.area:  # faint tile lines on floors
+            if not c.wall and c.area:
                 d.line([tx * P, ty * P, (tx + 1) * P - 1, ty * P], fill=tuple(max(0, v - 12) for v in col), width=S)
 
     def solid(tx, ty):
         return r.cell((tx, ty)).wall or any(o.kind in ("wall", "glass", "window") and o.x <= tx < o.x + o.w and o.y <= ty < o.y + o.h
                                             for o in r.furniture)
-    for f in sorted(r.furniture, key=lambda f: bool(f.kind in KINDS and KINDS[f.kind].on_top)):  # on top last
+    for f in sorted(r.furniture, key=lambda f: bool(f.kind in KINDS and KINDS[f.kind].on_top)):
         if f.kind not in KINDS:
             continue
         k = KINDS[f.kind]
         state = f.state or k.default_state
         wall, under = "flat", FLOOR_BG
-        if k.in_wall:  # as the map does it: which way the wall runs, and the floor on the inner side
+        if k.in_wall:
             upright = False if f.w > f.h else True if f.h > f.w else not (solid(f.x - 1, f.y) or solid(f.x + 1, f.y))
             wall = "upright" if upright else "flat"
             under = floor_at(f.x - 1, f.y) if upright else floor_at(f.x, f.y - 1)
@@ -76,26 +71,20 @@ def png(w: World) -> bytes:
     return buf.getvalue()
 
 
-# ---------------------------------------------------------------- objects drawn from their looks
-# The browser draws the same looks (web/src/catalog.ts drawObject). The two must agree: the playthrough compares
-# them for every kind and state (sheet_png here, web/drawtest.html there).
+# Mirrors web/src/catalog.ts drawObject; the playthrough compares the two (docs/PLAYTHROUGH.md).
 
 OBJ_TILE = 48  # pixels per tile, as in the browser, so formulas like "w-12" look the same
-FLOOR_BG = (201, 162, 122)  # the floor under objects in these pictures (#c9a27a); also what fill "floor" means
+FLOOR_BG = (201, 162, 122)
 MARGIN = 12  # room around an object's tiles: some looks draw a little outside them (shadows)
 
 
 def looks_of(kind: str) -> dict[str, list]:
-    """A kind's looks by state ("" when it has one look)."""
     k = KINDS[kind]
     return k.look if isinstance(k.look, dict) else {"": k.look}
 
 
 def draw_kind(d, kind: str, state: str, ox: float, oy: float, S: float = 1, label: str = "",
               wall: str = "flat", floor: tuple[int, int, int] = FLOOR_BG, size: tuple[int, int] | None = None) -> None:
-    """Draw one state of a kind with its top-left tile corner at (ox, oy), scale S. Same rules as drawObject:
-    shapes in order, `when` checked, `repeat` with i, `colors` by i. `wall`: which way the wall runs, for things
-    in a wall; `floor`: what fill "floor" means; `size`: this one's size in tiles, if not the kind's."""
     from rehearsal.catalog import eval_formula
     fw, fh = size or KINDS[kind].size
     T = OBJ_TILE
@@ -150,8 +139,6 @@ def draw_kind(d, kind: str, state: str, ox: float, oy: float, S: float = 1, labe
 
 
 def sheet_cells() -> list[tuple[str, str, int, int, int, int]]:
-    """Every kind and state, one cell each, stacked top to bottom: (kind, state, x, y, w, h). The browser's
-    drawtest page lays out the same cells from the same catalog (sorted by name)."""
     out, y = [], 0
     for kind in sorted(KINDS):
         fw, fh = KINDS[kind].size
@@ -163,7 +150,6 @@ def sheet_cells() -> list[tuple[str, str, int, int, int, int]]:
 
 
 def sheet_png() -> bytes:
-    """Every kind in every state, as sheet_cells lays them out, on a plain floor."""
     from PIL import Image, ImageDraw
     cells = sheet_cells()
     S = 4  # drawn larger, then shrunk: smooth edges, like the browser's
@@ -179,11 +165,7 @@ def sheet_png() -> bytes:
     return buf.getvalue()
 
 
-# ---------------------------------------------------------------- one object, for the workshop
-
 def object_icon(kind: str, size: int = 160) -> bytes:
-    """Just the object, in its first state, on a clear background, cropped to what's drawn and scaled to fit
-    `size` pixels: for the objects tab, where a 1x1 apple would be a dot on a floor tile."""
     from PIL import Image, ImageDraw
     fw, fh = KINDS[kind].size
     T, S = OBJ_TILE, 4
@@ -200,8 +182,6 @@ def object_icon(kind: str, size: int = 160) -> bytes:
 
 
 def object_png(kind: str, label: str = "") -> bytes:
-    """An object drawn from its catalog look, once per state, side by side on a plain floor, with each state's
-    name under it. Raises ValueError if a formula can't be worked out."""
     from PIL import Image, ImageDraw, ImageFont
     fw, fh = KINDS[kind].size
     looks = looks_of(kind)
@@ -213,7 +193,7 @@ def object_png(kind: str, label: str = "") -> bytes:
     for n, state in enumerate(looks):
         ox, oy = (n * cw + pad) * S, pad * S
         draw_kind(d, kind, state, ox, oy, S, label)
-        d.rectangle([ox, oy, ox + fw * T * S, oy + fh * T * S], outline=(0, 0, 0, 60), width=1)  # its tiles
+        d.rectangle([ox, oy, ox + fw * T * S, oy + fh * T * S], outline=(0, 0, 0, 60), width=1)
         if state:
             d.text((ox, oy + (fh * T + 4) * S), state, fill=(40, 40, 40), font=ImageFont.load_default(size=13 * S))
     img = img.resize((img.width // S, img.height // S), Image.LANCZOS)
