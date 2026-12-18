@@ -67,6 +67,39 @@ This and fake success are what the freedom tests (eval/freedom) look for.
 
 ## Entries
 
+### Freedom maps' fridges hold only beer and water, so soda and sandwich tests fail
+- **Seen:** v0.0.1 freedom run (2026-12-18): test_cold_drink_from_the_kitchen, test_lunch_from_the_fridge,
+  test_soda_from_the_fridge_then_bin_the_can and test_put_the_sandwich_back_in_the_fridge refused: "The fridge
+  only has beers and waters, no sandwich." The refusals are honest: those fridges hold only that.
+- **Tags:** test fix
+- **Cause:** PR #7 made `fridge` its own kind with `contains: {beer: 2, water: 2}` (catalog/base.json). Before, it
+  was an alias of `counter`, whose "Get something from {the}" handed over "a drink". The freedom maps
+  (eval/freedom/scenarios: office, studio, roommates) don't say what their fridges hold, so they get the default.
+  There are no soda or sandwich kinds to put in them.
+- **Proposed fix:** add soda and sandwich kinds, and give those maps' fridges `contains` with them.
+- **Check:** the four tests pass, 3 runs each (`FREEDOM_RUNS=3 uv run pytest ../eval/freedom -k "fridge or
+  cold_drink"`).
+- **Status:** open
+
+### Dana is handed a coffee that doesn't exist
+- **Seen:** v0.0.1 freedom run, test_bring_dana_a_coffee: "Make a coffee for Dana" at the counter was cut by an
+  interruption; the pause line said "Dana takes the coffee even though she already has one", but at the end
+  neither Dana nor the player held a coffee.
+- **Tags:** fake success
+- **Status:** unchecked
+
+### Beth agrees to come along, then stays in the waiting room
+- **Seen:** v0.0.1 freedom run, test_fetch_beth: "Beth, come with me." Beth: "Okay, fine. But you say it. I'll just
+  be there." The player walked to Grandpa's room; Beth never moved.
+- **Tags:** said but not done
+- **Status:** unchecked
+
+### The writer makes a wooden spoon that isn't a real kind
+- **Seen:** v0.0.1 freedom run, test_sequence[tv] (Thanksgiving, writer on): the sequence's check failed with
+  "wooden_spoon_1 (the wooden spoon) is new and not a real kind".
+- **Tags:** invented world
+- **Status:** unchecked
+
 ### Dad talks about Mom at the oven, which he can't hear
 - **Seen:** 2026-12-17, eval/lab sequence "beer" (Thanksgiving, writer on): asked how much beer is left, Dad said
   "Half" (right), then "Sounds like your mother's guarding the oven again". He's on the sofa; nothing he hears or
